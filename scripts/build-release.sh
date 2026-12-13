@@ -25,4 +25,4 @@ get_source larp-phone aaddrruuss/larp-phone-mod 4406d43eea249800cb8f4a37fd61f701
 ./build.sh
 ./phone/build.sh
 ./package.sh
-(cd "$CLUB_BUILD/FishingClub-0.3.0-test" && sha256sum -c SHA256SUMS)
+(cd "$CLUB_BUILD/FishingClub-0.3.1-test" && sha256sum -c SHA256SUMS)

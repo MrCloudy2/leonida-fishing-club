@@ -32,6 +32,8 @@ end
 local licences={{"Shore",100,75},{"Coastal",250,200},{"Offshore",500,450}}
 local level,expiry,deadline,rotation,target=0,0,0,0,"-"
 local cooler,offer={},nil
+local capacity=6
+local upgrades={[6]={9,100},[9]={12,200}}
 local minute,revision=nil,0
 local function clock()
     if not vh.native then return end
@@ -45,6 +47,13 @@ local function clock()
 end
 local function legalTier()
     return minute and expiry>minute and level or 0
+end
+local function keepBlock()
+    if not offer or vh.ticks()>=offer.untilTick then return "No recent catch" end
+    if not minute then return "Checking licence" end
+    local tier=guide[offer.key].tier
+    if legalTier()<tier then return "Buy "..licences[tier][1].." licence to keep this fish" end
+    if #cooler>=capacity then return "Cooler full" end
 end
 local function licenceText()
     if level>0 and not minute then return "Checking expiry" end
@@ -62,6 +71,8 @@ local function restore()
         level,expiry,deadline,rotation,target=tonumber(t),tonumber(e),tonumber(d),tonumber(r),k
         assert(level<=#licences and (target=="-" or fish[target]),"Invalid membership")
     end
+    local slots=tonumber(old:match("\ncapacity (%d+)"))
+    if slots==9 or slots==12 then capacity=slots end
     for key,oz,permit in old:gmatch("\nkept (%x+) (%d+) (%d+)") do
         cooler[#cooler+1]={key=key,oz=tonumber(oz),legal=permit=="1"}
     end
@@ -135,6 +146,7 @@ local function save()
         lastCatch,claim,"serial "..serial,
         string.format("cup %d %d %d %d %d",round,entered,leader,previous,record)}
     lines[#lines+1]=string.format("member %d %d %d %d %s",level,expiry,deadline,rotation,target)
+    lines[#lines+1]="capacity "..capacity
     for _,entry in ipairs(cooler) do
         lines[#lines+1]=string.format("kept %s %d %d",entry.key,entry.oz,entry.legal and 1 or 0)
     end
@@ -175,20 +187,8 @@ local function publish()
     add(licenceText())
     add("# LAST THREE")
     for j=1,3 do add(history[j] or (j==1 and "Land a fish to start your log" or "–")) end
-    add("# COOLER   /   "..#cooler.." OF 6")
-    local stored=cooler[#cooler]
-    if stored then
-        add((stored.legal and "Legal  /  " or "Illicit  /  ")..fish[stored.key])
-    else add("Empty") end
-    if offer and #cooler<6 and minute then
-        local current=offer
-        local legal=legalTier()>=guide[current.key].tier
-        button("keep",legal and "Keep last catch" or "Keep illegally",function()
-            if offer~=current or vh.ticks()>=current.untilTick or #cooler>=6 or not minute or legal~=(legalTier()>=guide[current.key].tier) then return end
-            cooler[#cooler+1]={key=current.key,oz=current.oz,legal=legal}
-            offer=nil
-        end)
-    end
+    add("# NEXT LICENCE")
+    add(nextTier and (nextTier[1].."   /   $"..nextTier[3].."   /   7 days") or "Highest tier owned")
     for i,t in ipairs(licences) do
         if minute and total*10>=t[2] and i>legalTier() and claim=="idle" and pending>=t[3] then
             button("tier"..i,"Buy "..t[1].." 7d  $"..t[3],function()
@@ -197,9 +197,6 @@ local function publish()
                 level,expiry=i,minute+7*1440
             end)
         end
-    end
-    if #cooler>0 then
-        button("release","Free oldest slot",function()table.remove(cooler,1)end)
     end
     add("@Species")
     local found=0
@@ -215,6 +212,40 @@ local function publish()
         end
     end
     for i=found+1,#keys do add(">~") end
+    add("@Cooler")
+    add("# LAST CATCH")
+    add(offer and (fish[offer.key].."   "..weight(offer.oz)) or "No catch waiting")
+    local current,reason=offer,keepBlock()
+    if current then
+        if reason then
+            add("!|Keep   /   "..reason)
+        else
+            button("keep","Keep this fish",function()
+                if offer~=current or keepBlock() then return end
+                cooler[#cooler+1]={key=current.key,oz=current.oz,legal=true}
+                offer=nil
+            end)
+        end
+    end
+    local upgrade=upgrades[capacity]
+    add("# STORED   /   "..#cooler.." OF "..capacity)
+    for i,v in ipairs(cooler) do
+        add(i..".  "..(v.legal and "" or "[Illicit] ")..fish[v.key].."   "..weight(v.oz))
+    end
+    if #cooler==0 then add("Empty") end
+    if upgrade then
+        local slots,cost=table.unpack(upgrade)
+        local label="Upgrade to "..slots.." slots   $"..cost
+        if claim=="idle" and pending>=cost then
+            button("expand",label,function()
+                if upgrades[capacity]~=upgrade or claim~="idle" or pending<cost then return end
+                pending,capacity=pending-cost,slots
+            end)
+        else add("!|"..label.."   /   "..(claim=="idle" and "Need credit" or "Claim pending")) end
+    end
+    if #cooler>0 then
+        button("release","Discard first fish",function()table.remove(cooler,1)end)
+    end
     add("@Competition\n# FIVE-FISH CUP    /    ROUND "..round.."\n"..entered.." / 5 fish landed")
     add("# HEAVIEST THIS ROUND\n"..score(leader).."\n# LAST ROUND\n"..score(previous))
     add("# BEST FINISHED ROUND\n"..score(record).."\n# SPECIES FOUND\n"..found.." / "..#keys)
@@ -293,9 +324,11 @@ display=function()
 end
 local function landed(id,key,lb)
     seq=id
+    offer=nil
     if not fish[key] or not lb or lb<=0 or lb==math.huge then
         vh.log("Unclassified landing",id,key,lb)
         save()
+        display()
         return
     end
     local oz=math.floor(lb*16+.5)
@@ -325,6 +358,7 @@ local function landed(id,key,lb)
     save()
     display()
     vh.log("Landing",run,id,key,lb,"pending",pending)
+    if offer then message=message.." | "..(keepBlock() or "Club > Cooler to keep") end
     vh.notify(message)
     if total==1 then vh.notify("First catch! Open Fishing Club on your phone.") end
 end

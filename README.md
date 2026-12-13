@@ -4,17 +4,17 @@
 
 A story-mode fishing mod for **GTA VI on LarpCity and VODKA**. Land fish, fill a field guide, beat your best five-fish round and earn rewards through Club contracts. The Club and Catch Log run on the in-game phone.
 
-**0.3.0 · private test build** · Xbox Series 1.0.2.1 · ViceMenu 0.9.0
+**0.3.1 · private test build** · Xbox Series 1.0.2.1 · ViceMenu 0.9.0
 
 [Roadmap](ROADMAP.md) · [Pick a Claude task](TASKS.md) · [Build and test](docs/development.md) · [Phone app API](phone/README.md) · [Fishing research](research/README.md)
 
-![Five screens from the offline renderer showing Overview, sorted Species, fish details, Cup and Quests](docs/club.png)
+![Six screens from the offline renderer showing Overview, sorted Species, fish details, Cooler, Cup and Quests](docs/club.png)
 
 *Offline render with sample catches. The Club tracks its own records, so the game's lifetime records may differ.*
 
 ## Your first trip
 
-1. Open **Fishing Club** on the phone. Overview shows your last three fish, XP, unclaimed rewards, licence and cooler.
+1. Open **Fishing Club** on the phone. Home shows your last three fish, XP, unclaimed rewards and licence.
 2. Land a fish and release it as usual. The detector records it automatically when it comes out of the water. A bite or a lost fish earns nothing.
 3. Open **Species**. Discovered fish come first. Pick one to see your latest and biggest catches, where to try again, a suggested lure and the licence tier for keeping it.
 4. Visit **Quests** to accept a three-day species challenge. Your passive contract keeps running alongside it. **Cup** scores your single heaviest fish every five landings.
@@ -41,9 +41,15 @@ Each recognised catch earns 10 XP. Rewards come from contracts. First Cast pays 
 | Coastal | 250 | $200 | 7 game days |
 | Offshore | 500 | $450 | 7 game days |
 
-Buy or upgrade in Overview. Upgrades start a new term at full price. Reserve some pending rewards before claiming cash. A full wallet claim leaves no Club credit for a licence.
+Buy or upgrade your licence on Home. Upgrades start a new term at full price. Reserve some pending rewards before claiming cash. A full wallet claim leaves no Club credit for a licence.
 
-**Keeping a fish is simulated.** After a catch, use Overview within 90 real seconds or before your next catch. The six-slot cooler is separate from the game inventory. The original throw-back animation still plays. A fish kept below its licence tier is marked illicit permanently. ViceMenu previews an illicit price of 60% of the legal value. Freeing the oldest slot discards that entry without payment. Buyers, police reports and true in-game retention are planned.
+## Cooler
+
+Open **Cooler** within 90 real seconds of landing a fish, before the next catch. Choose **Keep this fish** with A and confirm with A again. A grey button tells you which licence to buy or whether the cooler is full. The Club checks the licence again on confirmation. New unlicensed keeps are blocked. Existing illicit entries retain their original status.
+
+Use up and down to select an upgrade or discard the first fish without payment. Six slots are free. Nine slots cost $100 in pending rewards and the final upgrade to twelve costs another $200. Upgrades survive licence expiry.
+
+**Keeping is simulated.** The original Throw Back animation still plays. A works inside the app only. Native catch controls, vendors and an optional dealer introduction are planned.
 
 ## Install on a test profile
 

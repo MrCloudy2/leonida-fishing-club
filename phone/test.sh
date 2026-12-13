@@ -32,7 +32,7 @@ fn main(){
     assert_eq!(frame.len(),432*768*4);
     std::fs::write(format!("{n}.bgra"),frame).unwrap();
  };
- assert_eq!(tabs.len(),4);
+ assert_eq!(tabs.len(),5);
  assert_eq!(tabs[0].name,"Overview");
  draw("home",&nav);
  if !tabs[0].buttons.is_empty(){
@@ -63,11 +63,19 @@ fn main(){
     draw("species",&nav);
     nav.apply(&tabs,88);
  }
- for name in ["Competition","Quests","Overview"] {
+ for name in ["Cooler","Competition","Quests","Overview"] {
     nav.apply(&tabs,39);
     assert_eq!(tabs[nav.tab].name,name);
     draw(name,&nav);
  }
+ let cooler=parse(include_str!("../../cooler.txt"));
+ let mut view=Nav{tab:2,..Nav::default()};
+ view.apply(&cooler,13);
+ assert!(view.confirm.is_none() && view.action(&cooler).is_none());
+ std::fs::write("Cooler.bgra",render(&font,0,&cooler,&view)).unwrap();
+ view.apply(&cooler,40);
+ view.apply(&cooler,13);
+ assert!(view.action(&cooler).unwrap().ends_with(" expand"));
  let locked=parse("@Species\n>~\n>~");
  let mut other=Nav::default();
  other.apply(&locked,13);assert!(!other.detail);
@@ -78,7 +86,7 @@ fn main(){
 RS
 } > "$dir/src/main.rs"
 cd "$dir"; cargo run --locked --quiet
-for name in home species detail Competition Quests; do
+for name in home species detail Cooler Competition Quests; do
   magick -depth 8 -size 432x768 "bgra:$name.bgra" "$name.png"
 done
-magick montage home.png species.png detail.png Competition.png Quests.png -tile 5x1 -geometry 258x459+2+0 -background black check.png
+magick montage home.png species.png detail.png Cooler.png Competition.png Quests.png -tile 3x2 -geometry 258x459+2+0 -background black check.png

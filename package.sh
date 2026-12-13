@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 build="${CLUB_BUILD:-../mod-dev/build-club}"
-dest="$build/FishingClub-0.3.0-test"
+dest="$build/FishingClub-0.3.1-test"
 mkdir -p "$dest"/{mods/scripts/Club,notices,phone-source,phone,docs,research}
 cp "$build/out/ViceHook.dll" "$build/phone/club_phone.dll" "$dest/mods/"
 cp Club/{main.lua,manifest.ini,species.txt,guide.txt} "$dest/mods/scripts/Club/"

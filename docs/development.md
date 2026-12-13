@@ -23,7 +23,7 @@ Install Git, clang-cl, lld-link, the x64 MSVC libraries and headers, and Windows
 rustup target add x86_64-pc-windows-msvc
 export CLUB_ENV="$HOME/.config/fishing-club/env.sh"
 ./scripts/build-release.sh
-unzip -t .build/release/FishingClub-0.3.0-test.zip
+unzip -t .build/release/FishingClub-0.3.1-test.zip
 ```
 
 CLUB_ENV is a trusted Bash script. The default local fallback is ../larp-build/env.sh. The release script fetches pinned ViceHook, MinHook and larp-phone-mod revisions into .build/release, checks for local edits, builds both DLLs and checks the package hashes. Start with a fresh .build/release when changing revisions. The script does not install or launch anything. Follow the [test profile instructions](../README.md#install-on-a-test-profile) for installation and rollback.

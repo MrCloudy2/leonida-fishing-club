@@ -84,7 +84,7 @@ fn parse(body: &str) -> Vec<Tab<'_>> {
     let mut tabs = Vec::new();
     for line in body.lines() {
         if let Some(name) = line.strip_prefix('@') {
-            if tabs.len() == 4 {
+            if tabs.len() == 5 {
                 break;
             }
             tabs.push(Tab {
@@ -165,7 +165,9 @@ impl Nav {
                 self.item = 0;
             }
             13 if count > 0 => self.detail = true,
-            13 if !t.buttons.is_empty() => self.confirm = Some(t.buttons[self.item].0.into()),
+            13 if !t.buttons.is_empty() && !t.buttons[self.item].0.is_empty() => {
+                self.confirm = Some(t.buttons[self.item].0.into())
+            }
             27 if self.confirm.is_some() => self.confirm = None,
             27 if self.detail => self.detail = false,
             27 => return false,
@@ -175,7 +177,7 @@ impl Nav {
     }
     fn action<'a>(&self, tabs: &[Tab<'a>]) -> Option<&'a str> {
         let id = tabs.get(self.tab)?.buttons.get(self.item)?.0;
-        (self.confirm.as_deref() == Some(id)).then_some(id)
+        (!id.is_empty() && self.confirm.as_deref() == Some(id)).then_some(id)
     }
 }
 fn render(font: &Font, i: usize, tabs: &[Tab], nav: &Nav) -> Vec<u8> {
@@ -198,7 +200,10 @@ fn render(font: &Font, i: usize, tabs: &[Tab], nav: &Nav) -> Vec<u8> {
     rect(24, 152, 384, 2, [43, 69, 76]);
     let stride = 384 / tabs.len();
     if tabs.len() > 1 {
-        rect(24 + nav.tab * stride, 151, stride - 6, 4, mint)
+        for n in 1..tabs.len() {
+            rect(24 + n * stride, 119, 2, 19, [59, 91, 96]);
+        }
+        rect(30 + nav.tab * stride, 151, stride - 12, 4, mint)
     }
     if list {
         if tab.entries.iter().any(|e| e.0 != "~") {
@@ -215,6 +220,13 @@ fn render(font: &Font, i: usize, tabs: &[Tab], nav: &Nav) -> Vec<u8> {
         }
         rect(18, 174, 4, 89, mint);
         rect(18, 271, 4, 89, amber);
+    } else if tab.name == "Cooler" {
+        rect(18, 174, 396, 89, [16, 47, 56]);
+        rect(18, 174, 4, 89, mint);
+        rect(18, 271, 396, 368, [16, 47, 56]);
+        for n in 0..6 {
+            rect(19, 308 + n * 54, 394, 27, [20, 57, 65]);
+        }
     } else if tab.name == "Quests" {
         for (y, h) in [(174, 144), (326, 180), (514, 114)] {
             rect(18, y, 396, h, [16, 47, 56])
@@ -224,13 +236,16 @@ fn render(font: &Font, i: usize, tabs: &[Tab], nav: &Nav) -> Vec<u8> {
             rect(18, y, 396, 91, [16, 47, 56])
         }
     }
+    let disabled = tab.buttons.get(nav.item).is_some_and(|b| b.0.is_empty());
     if !tab.buttons.is_empty() {
         rect(
             18,
             651,
             396,
             52,
-            if nav.confirm.is_some() {
+            if disabled {
+                [42, 55, 62]
+            } else if nav.confirm.is_some() {
                 [109, 56, 47]
             } else {
                 [22, 81, 80]
@@ -281,17 +296,22 @@ fn render(font: &Font, i: usize, tabs: &[Tab], nav: &Nav) -> Vec<u8> {
     };
     line(title(i).to_str().unwrap(), 92, 90, 35., 313., paper);
     for (n, t) in tabs.iter().enumerate() {
-        let text = if t.name == "Competition" {
-            "Cup"
-        } else {
-            t.name
+        let text = match t.name {
+            "Competition" => "Cup",
+            "Overview" if tabs.len() == 5 => "Home",
+            name => name,
         };
+        let limit = (stride - 14) as f32;
+        let width: f32 = text
+            .chars()
+            .map(|c| font.metrics(c, 17.).advance_width)
+            .sum();
         line(
             text,
-            26 + stride * n,
-            136,
-            18.,
-            (stride - 8) as f32,
+            24 + stride * n + (stride - width.min(limit).ceil() as usize) / 2,
+            135,
+            17.,
+            limit,
             if n == nav.tab { mint } else { grey },
         );
     }
@@ -343,7 +363,13 @@ fn render(font: &Font, i: usize, tabs: &[Tab], nav: &Nav) -> Vec<u8> {
         };
         for (n, s) in rows
             .iter()
-            .take(if nav.detail { 8 } else { 10 })
+            .take(if nav.detail {
+                8
+            } else if tab.name == "Cooler" {
+                15
+            } else {
+                10
+            })
             .enumerate()
         {
             let (text, size, col) = if let Some(h) = s.strip_prefix("# ") {
@@ -353,6 +379,13 @@ fn render(font: &Font, i: usize, tabs: &[Tab], nav: &Nav) -> Vec<u8> {
             };
             let y = if nav.detail {
                 260 + n / 2 * 102 + n % 2 * 41
+            } else if tab.name == "Cooler" {
+                match n {
+                    0 => 202,
+                    1 => 242,
+                    2 => 297,
+                    _ => 328 + (n - 3) * 27,
+                }
             } else if tab.name == "Overview" {
                 [202, 242, 300, 340, 398, 439, 479, 519, 577, 617][n]
             } else if tab.name == "Quests" {
@@ -360,15 +393,37 @@ fn render(font: &Font, i: usize, tabs: &[Tab], nav: &Nav) -> Vec<u8> {
             } else {
                 205 + n / 2 * 97 + n % 2 * 38
             };
-            line(text, 32, y, size, 366., col);
+            line(
+                text,
+                32,
+                y,
+                if tab.name == "Cooler" && n >= 3 {
+                    18.
+                } else {
+                    size
+                },
+                366.,
+                col,
+            );
         }
         if let Some((_, label)) = tab.buttons.get(nav.item) {
-            let caption = if nav.confirm.is_some() {
+            let caption = if disabled {
+                let (action, reason) = label.split_once("   /   ").unwrap_or((label, ""));
+                line(reason, 30, 696, 17., 370., grey);
+                format!("A   {}", action)
+            } else if nav.confirm.is_some() {
                 format!("A   Confirm   {}", label)
             } else {
                 format!("A   {}    {}/{}", label, nav.item + 1, tab.buttons.len())
             };
-            line(&caption, 30, 685, 22., 370., paper);
+            line(
+                &caption,
+                30,
+                if disabled { 673 } else { 685 },
+                22.,
+                370.,
+                if disabled { grey } else { paper },
+            );
         }
         let hint = if !nav.message.is_empty() {
             nav.message.as_str()

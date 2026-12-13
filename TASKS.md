@@ -46,13 +46,13 @@ Build a normaliser for time-stamped reel, steering, struggle onset, calm, landin
 
 ## E01 — Real keep and release
 
-**After S01.** Locate the release decision and mission exclusions. Design a six-slot cooler transaction with stable catch ID and legality fixed at retention. Keep the original release path available if the integration is unavailable.
+**After S01.** Locate the release decision and mission exclusions. Show A Keep alongside B Throw Back only for ordinary landings. Disable A and explain the required licence or full cooler when blocked. Respect saved capacities of 6, 9 and 12 in a transaction with stable catch ID and legality fixed at retention. Keep the original release path available if the integration is unavailable.
 
 **Done when** keeping, releasing, losing, expiring, full storage, double input and mission captures all have tests. One landing cannot produce two items. No mission item can be sold.
 
 ## E02 — Docks, tackle and deliveries
 
-**After E01 and S01.** Build a supplier and a separate illicit buyer in a simulated location fixture. Add a delivery contract and one better lure. Check proximity at hand-in, prevent expired deliveries and use a receipt for inventory and money.
+**After E01 and S01.** Build a supplier with the existing cooler upgrades and a separate illicit buyer in a simulated location fixture. Keep illegal retention disabled until a future dealer contact is explicitly accepted. Add a delivery contract and one better lure. Check proximity at hand-in, prevent expired deliveries and use a receipt for inventory and money.
 
 **Done when** illegal entries are refused at a legal dock, the illicit preview rounds down to 60%, and reloading or retrying never duplicates cash or removes an unpaid fish. Bring location candidates to the user before attaching map markers.
 
