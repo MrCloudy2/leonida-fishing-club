@@ -43,3 +43,12 @@ s=s[:a]+'''    let mut base_col=lerp_rgb((0.028,0.07,0.12),(0.06,0.24,0.26),(1.-
 p.write_text(s.replace('(0.96, 0.96, 0.98)','(0.39, 0.93, 0.8)').replace('let show_cursor = cursor.2 && !show_splash;', 'let show_cursor = false;'))
 # Held Return must not also confirm the selected purchase.
 change('src/input.rs',('if wparam == VK_ESCAPE {','if (wparam==13 || wparam==88) && lparam & (1<<30)!=0 {return Some(0);}\n            if wparam == VK_ESCAPE {'))
+# Reuse values already read by the phone module. Keep game calls and their results intact.
+change('src/phone_yt/mod.rs', ('mod apps;', 'mod apps;\nmod hud_probe;'),
+       ('apps::start();','hud_probe::start();\n    apps::start();'))
+change('src/phone_yt/hooks.rs',
+       ('let pair = (parent_hash, child_hash);',
+        'super::hud_probe::observe("node",parent_hash,child_hash,handle);\n        let pair = (parent_hash, child_hash);'),
+       ('let key = (channel_hash, ev.event_type, ev.hash_param);',
+        'super::hud_probe::observe("event",channel_hash,ev.event_type,ev.hash_param);\n            let key = (channel_hash, ev.event_type, ev.hash_param);'),
+       ('let hit_phone_app = w.iter()', 'super::hud_probe::observe("item",vtbl_rva as u32,count_before,w[0]);\n    let hit_phone_app = w.iter()'))

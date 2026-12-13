@@ -11,6 +11,7 @@ cp "${CLUB_FONT:-/usr/share/fonts/TTF/DejaVuSans-Bold.ttf}" "$dest/DejaVuSans-Bo
 cp "${CLUB_FONT_LICENSE:-/usr/share/licenses/ttf-dejavu/LICENSE}" "$dest/FONT-LICENSE"
 cp Cargo.lock "$dest/"
 cp apps.rs "$dest/src/phone_yt/apps.rs"
+cp hud_probe.rs "$dest/src/phone_yt/hud_probe.rs"
 for art in club log; do
     cp "$art.svg" "$dest/"
     rsvg-convert "$art.svg" | magick png:- -depth 8 "rgba:$dest/$art.rgba"

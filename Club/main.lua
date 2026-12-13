@@ -128,7 +128,7 @@ if old then
         -- Carry older results over when the new process has replaced the rolling journal.
         local function import(journal,limit)
             for id,k,v in journal:gmatch("\n(%d+) (%x+) (%S+) %d+") do
-                if tonumber(id)<=limit and fish[k] and tonumber(v) then remember(k,math.floor(tonumber(v)*16+.5)) end
+                if tonumber(id)<=limit and fish[k] and tonumber(v) then remember(k,math.floor(tonumber(v)*16)) end
             end
         end
         local seed=vh.read_file("previous.txt") or ""
@@ -331,7 +331,7 @@ local function landed(id,key,lb)
         display()
         return
     end
-    local oz=math.floor(lb*16+.5)
+    local oz=math.floor(lb*16)
     lastCatch=fish[key].." "..weight(oz)
     remember(key,oz)
     total=total+1
