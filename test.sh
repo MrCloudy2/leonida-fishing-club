@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p .build
+"${CXX:-c++}" -std=c++17 -O2 test.cpp -o .build/test-landing
+.build/test-landing
+lua5.4 test.lua
+lua5.4 test-season.lua
+python3 -m unittest discover -s research -p 'test_*.py'
+if [[ ${1:-} == --phone ]]; then phone/test.sh; fi

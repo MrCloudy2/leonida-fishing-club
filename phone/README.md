@@ -1,0 +1,22 @@
+# Local phone apps 0.3
+
+This test fork of aaddrruuss/larp-phone-mod at 4406d43eea249800cb8f4a37fd61f701cab47ef3 uses its two 3D tiles, controller input and renderer. It replaces the running web apps with local screens. No network service or WebView2 is needed. The phone module is GPL-3.0-only. See the included modified sources and license. Build the bundled phone-source directory with cargo build --locked --release --no-default-features --features phone --lib --target x86_64-pc-windows-msvc.
+
+## Install
+
+Place club_phone.dll next to ViceHook.dll in mods. Set CLUB_PHONE=1 before launching, with native mods enabled. Use one phone renderer at a time. Leave CLUB_PHONE unset to disable this module. Check logs/club-phone.log under the runtime folder and mods/ViceHook.log for initialization. VODKA rendered the 0.3 app on Proton. Controller flows and other builds still need live checks.
+
+Open the in-game phone and choose Fishing Club, or try F11 with the phone open. Switch tabs with left and right. Up and down select a species, A or Enter opens its detail, and up and down there cycle through species. B or Escape goes back. Catch Log shows the last ten fish. Controller support depends on the port forwarding input. Use the keyboard if needed.
+
+## Create an app
+
+Each of the two slots reads a text file from an individual ViceMenu script directory. The optional mods/phone-apps.txt contains one entry per line in slot order, with these defaults.
+
+    Fishing Club|Club|phone.txt
+    Catch Log|Club|logbook.txt
+
+Use a printable ASCII title of 1–18 characters, a folder name and a .txt filename. Use letters, numbers, underscores or hyphens for the folder and filename stem. The icons are fixed for this prototype. Write the view with vh.write_file in your Lua mod. For example, with slot two set to Marina|Marina|view.txt in mods/phone-apps.txt, write this in mods/scripts/Marina/main.lua.
+
+    vh.write_file("view.txt", "@Docks\n>North pier\n# HOURS\nOpen all day\n>South pier\nClosed\n@News\nRace on Saturday")
+
+The host reads up to 16 KiB of UTF-8 once per second while open. Use @ for up to four tabs, > for list entries and # followed by a space for a highlighted label. Each tab holds either ten lines or a list of entries with eight detail lines each. A page without tabs displays as a single sheet. A >~ entry shows a locked row without a name. The Species tab accepts >Name|recency|bestOunces|count and sorts via X. Fields use unsigned decimal numbers. The Club/phone.txt view alone accepts action rows of the form !ticket action|caption. Two confirmations send the short request to Club/action.txt. Lua matches only an outstanding action from the current view, rechecks requirements and replaces the ticket. Other slots remain read-only. No arbitrary commands are accepted.

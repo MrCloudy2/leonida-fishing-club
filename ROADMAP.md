@@ -1,0 +1,46 @@
+# Leonida Fishing Club roadmap
+
+The goal is a fishing career you can play alongside the story. Contracts should pay for a licence, a legal catch should be worth taking to a buyer, and discovering a new species should teach you how to catch it again.
+
+[Playable build](README.md) · [Task briefs](TASKS.md) · [Integration notes](docs/integration.md)
+
+## 0.3 · Current test build
+
+- [x] Automatic landing events with model, weight and duplicate suppression.
+- [x] Two local phone apps with a shared fish emblem and dedicated loading screens.
+- [x] Overview, 35 catalogue slots, hidden discoveries, four sorts, habitat and lure tips, top weights and catch history.
+- [x] Passive contracts, optional timed challenges, XP and the solo Five-Fish Cup.
+- [x] Three licence tiers paid from Club rewards, expiry and a virtual cooler.
+- [x] Experimental exact wallet claims with receipt checks.
+- [ ] Verify a purchase, expiry, full and blocked claims, and save/reload in live gameplay. Verify mission exclusions before broadly enabling rewards.
+
+## 0.4 · Understand the fight and protect progress
+
+**First research question** — does releasing the reel change the fish's behaviour, line tension, or both? Capture the first struggle, pause, recovery and loss reason on matched casts. Separate a line snap from a fish crossing under the boat. Keep uncertain results labelled. [Research protocol](research/README.md)
+
+- [ ] Measure time to calm, reel input, steering and tension cues. Test whether later bursts shorten or lengthen. Only show a fatigue meter if a stable signal survives another session.
+- [ ] Identify when species and weight are chosen. Record lure, water, time, weather and fishing area. Estimate species rarity and weight distributions with sample counts. Avoid treating only landed fish as all bites.
+- [ ] Scope the ledger to save and character, recover incomplete payments safely and test game-time jumps.
+- [ ] Compare matching warm-cache fishing sessions on LarpCity and VODKA using frame times, memory, swap and input responsiveness. Keep both supported until the results justify a change.
+
+**Exit test** — no duplicate credit on reload, no reward on a lost cast, and a documented distinction between observed mechanics and hypotheses.
+
+## 0.5 · A reason to visit the docks
+
+- [ ] Introduce the Club after reading *Off the Hook* and unlocking fishing spots. Send a one-time invitation after the magazine closes. Use first catch for returning saves. Explore a Club contact for invites and results.
+- [ ] Replace the simulated keep action with a native Keep / Release decision. Preserve story and quest requirements. Keep six separate cooler slots as the starting limit and evaluate upgrades.
+- [ ] Add a legal fish buyer and tackle counter at a fishing supplier, plus a lower-paying illicit buyer at a separate dock. Sell only eligible entries, once per receipt. Test pricing by species, weight and local demand.
+- [ ] Add better lures and location-based commissions. Give active missions an optional delivery leg, destination, remaining time and clear failure conditions.
+
+**Exit test** — earn a licence through contracts, buy it, legally keep a fish, unload it at a dock, buy a lure, save and reload without duplicating money or inventory.
+
+## 0.6 · Risk, competition and discovery
+
+- [ ] Prototype infrequent witnessed poaching reports. Log simulated reports first. No report without an actual observer, no repeat rolls and no interference with missions.
+- [ ] Add species and area competitions, personal records, entry rules and payouts. Keep the existing solo cup available.
+- [ ] Validate an additional species against a known catchable fish. Expand the guide only after selection, rendering, fighting, releasing and saving work. Consider original models later.
+- [ ] Stabilise the reusable phone API with a versioned format, example third-party app and controller tests. Keep Club purchases separate from generic app navigation.
+
+## Before public release
+
+Require a clean-source build, documented upgrade and rollback, third-party notices, save isolation, a compatibility matrix and a playtest checklist. Ship no personal state, diagnostic traces, game archives or copied game assets. Keep the repository private until the owner decides to publish.

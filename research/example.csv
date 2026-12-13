@@ -1,0 +1,5 @@
+cast,spot,lure,mode,response,struggle_ms,calm_ms,end_ms,outcome
+demo-1,pier,small,hold,pause,1000,2500,9500,landed
+demo-2,pier,small,hold,pause,1500,,3020,obstruction
+demo-3,pier,small,hold,reel,2100,,3900,snap
+demo-4,pier,small,hold,reel,950,2950,7150,escape

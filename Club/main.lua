@@ -1,0 +1,371 @@
+-- Persistent, catch-and-release club. Progress belongs to this mod installation.
+local fish = {}
+for key,name in assert(vh.read_file("species.txt")):gmatch("(%x+) ([^\r\n]+)") do
+    fish[key] = name
+end
+local jobs = {
+    {"First Cast", "Land 3 fish", 3, 75},
+    {"Mixed Bag", "Land 2 different species", 2, 120},
+    {"Heavy Lifter", "Land a fish of at least 5 lb", 1, 150}
+}
+local run = tostring(vh.session())
+local old = vh.read_file("club.txt")
+local last,seq,total,pending,stage,progress,first,best,lastCatch =
+    "0",0,0,0,1,0,"-",0,"None yet"
+if old then
+    local r,s,n,p,j,c,k,b,l = old:match("^v1 (%d+) (%d+) (%d+) (%d+) (%d+) (%d+) (%S+) (%d+)\n([^\n]+)")
+    assert(r and jobs[tonumber(j)] and tonumber(c)<jobs[tonumber(j)][3], "Invalid club.txt. Restore backup before continuing.")
+    last,seq,total,pending,stage,progress,first,best,lastCatch =
+        r,tonumber(s),tonumber(n),tonumber(p),tonumber(j),tonumber(c),k,tonumber(b),l
+end
+local function weight(oz)
+    if oz<16 then return oz.." oz" end
+    return (oz//16).." lb "..(oz%16).." oz"
+end
+local records,history={},{}
+local claim,serial="idle",0
+local guide={}
+for k,t,p,spot,lure in (vh.read_file("guide.txt") or ""):gmatch("(%x+)|(%d+)|(%d+)|([^|\n]+)|([^\r\n]+)") do
+    guide[k]={tier=tonumber(t),price=tonumber(p),spot=spot,lure=lure}
+end
+-- Licences are paid from the unclaimed Club ledger. No cash debit native.
+local licences={{"Shore",100,75},{"Coastal",250,200},{"Offshore",500,450}}
+local level,expiry,deadline,rotation,target=0,0,0,0,"-"
+local cooler,offer={},nil
+local minute,revision=nil,0
+local function clock()
+    if not vh.native then return end
+    local function get(name) return vh.native("CLOCK::GET_CLOCK_"..name) end
+    local y,m,d,h,n=get("YEAR"),get("MONTH"),get("DAY_OF_MONTH"),get("HOURS"),get("MINUTES")
+    if not (y and m and d and h and n) or y<1 or m<0 or m>11 or d<1 or d>31 or h<0 or h>23 or n<0 or n>59 then return end
+    -- Gregorian days since a March epoch. The game month is zero-based.
+    m=m+1
+    if m<3 then y=y-1; m=m+12 end
+    return (365*y+y//4-y//100+y//400+(153*(m-3)+2)//5+d)*1440+h*60+n
+end
+local function legalTier()
+    return minute and expiry>minute and level or 0
+end
+local function licenceText()
+    if level>0 and not minute then return "Checking expiry" end
+    if legalTier()>0 then
+        local days=(expiry-minute+1439)//1440
+        return licences[level][1].." owned  /  "..days..(days==1 and " day left" or " days left")
+    end
+    if total*10<licences[1][2] then return "Not eligible  /  100 XP needed" end
+    return level>0 and "Expired  /  renew" or "Not owned"
+end
+local function restore()
+    if not old then return end
+    local t,e,d,r,k=old:match("\nmember (%d+) (%d+) (%d+) (%d+) (%S+)")
+    if t then
+        level,expiry,deadline,rotation,target=tonumber(t),tonumber(e),tonumber(d),tonumber(r),k
+        assert(level<=#licences and (target=="-" or fish[target]),"Invalid membership")
+    end
+    for key,oz,permit in old:gmatch("\nkept (%x+) (%d+) (%d+)") do
+        cooler[#cooler+1]={key=key,oz=tonumber(oz),legal=permit=="1"}
+    end
+    for key,order in old:gmatch("\norder (%x+) (%d+)") do
+        if records[key] then records[key].order=tonumber(order) end
+    end
+    -- Upgrade older installations using the two archived sessions where available.
+    local seed=vh.read_file("previous.txt") or ""
+    if seed:match("^(%d+)\n")~=last then
+        local n=0
+        for key in seed:gmatch("\n%d+ (%x+) %S+ %d+") do
+            if records[key] then
+                n=n+1
+                records[key].seed=n
+            end
+        end
+    end
+    for i,line in ipairs(history) do
+        for key,r in pairs(records) do
+            local prefix=(fish[key] or "").."  "
+            if not r.order and line:sub(1,#prefix)==prefix then r.order=total-i+1 end
+        end
+    end
+end
+
+-- Five-fish cup. Only the heaviest fish per round scores.
+local round,entered,leader,previous,record=1,0,0,0,0
+local function remember(key,oz)
+    entered=entered+1
+    leader=math.max(leader,oz)
+    if entered==5 then
+        round,entered,previous,record,leader=round+1,0,leader,math.max(record,leader),0
+    end
+    local rec=records[key] or {count=0,biggest=0}
+    rec.count=rec.count+1
+    rec.latest=oz
+    rec.biggest=math.max(rec.biggest,oz)
+    records[key]=rec
+    table.insert(history,1,fish[key].."  "..weight(oz))
+    history[11]=nil
+end
+if old then
+    local saved,num=old:match("^[^\n]+\n[^\n]+\n([^\n]+)\nserial (%d+)\n")
+    if saved then
+        claim,serial=saved,tonumber(num)
+        local a,b,c,d,e=old:match("\ncup (%d+) (%d+) (%d+) (%d+) (%d+)")
+        if a then round,entered,leader,previous,record=tonumber(a),tonumber(b),tonumber(c),tonumber(d),tonumber(e) end
+        for k,n,l,b in old:gmatch("\nfish (%x+) (%d+) (%d+) (%d+)") do
+            records[k]={count=tonumber(n),latest=tonumber(l),biggest=tonumber(b)}
+        end
+        for line in old:gmatch("\nrecent ([^\n]+)") do history[#history+1]=line end
+    else
+        -- Carry older results over when the new process has replaced the rolling journal.
+        local function import(journal,limit)
+            for id,k,v in journal:gmatch("\n(%d+) (%x+) (%S+) %d+") do
+                if tonumber(id)<=limit and fish[k] and tonumber(v) then remember(k,math.floor(tonumber(v)*16+.5)) end
+            end
+        end
+        local seed=vh.read_file("previous.txt") or ""
+        local prior=seed:match("^(%d+)\n")
+        if prior and prior~=last then import(seed,32) end
+        local journal=vh.read_file("landings.txt") or ""
+        if journal:match("^(%d+)\n")==last then import(journal,seq) end
+    end
+end
+restore()
+for _,r in pairs(records) do r.order=r.order or r.seed or 0 end
+if last~=run then seq=0 end
+local function save()
+    local lines={string.format("v1 %s %d %d %d %d %d %s %d",run,seq,total,pending,stage,progress,first,best),
+        lastCatch,claim,"serial "..serial,
+        string.format("cup %d %d %d %d %d",round,entered,leader,previous,record)}
+    lines[#lines+1]=string.format("member %d %d %d %d %s",level,expiry,deadline,rotation,target)
+    for _,entry in ipairs(cooler) do
+        lines[#lines+1]=string.format("kept %s %d %d",entry.key,entry.oz,entry.legal and 1 or 0)
+    end
+    for k,r in pairs(records) do
+        lines[#lines+1]="order "..k.." "..(r.order or 0)
+        lines[#lines+1]=string.format("fish %s %d %d %d",k,r.count,r.latest,r.biggest)
+    end
+    for _,v in ipairs(history) do lines[#lines+1]="recent "..v end
+    vh.write_file("club.txt",table.concat(lines,"\n").."\n")
+end
+local keys={}
+for key in pairs(fish) do keys[#keys+1]=key end
+table.sort(keys,function(a,b)return fish[a]<fish[b] end)
+local actions={}
+local function nextTarget()
+    local unlocked={}
+    for _,k in ipairs(keys) do
+        if records[k] and guide[k] then unlocked[#unlocked+1]=k end
+    end
+    if #unlocked>0 then return unlocked[rotation%#unlocked+1] end
+end
+local function publish()
+    local job=jobs[stage]
+    local body={"@Overview"}
+    local function add(line) body[#body+1]=line end
+    local function score(v) return v>0 and weight(v) or "No entry" end
+    revision=revision+1
+    local ticket=run.."-"..vh.ticks().."-"..revision
+    actions={}
+    local function button(id,text,fn)
+        actions[ticket.." "..id]=fn
+        add("!"..ticket.." "..id.."|"..text)
+    end
+    add("# ANGLER   /   "..(total*10).." XP")
+    add(total.." landed   /   $"..pending.." pending")
+    local nextTier=licences[legalTier()+1]
+    add("# FISHING LICENCE"..(nextTier and ("    /    "..nextTier[1].."  "..nextTier[2].." XP") or ""))
+    add(licenceText())
+    add("# LAST THREE")
+    for j=1,3 do add(history[j] or (j==1 and "Land a fish to start your log" or "–")) end
+    add("# COOLER   /   "..#cooler.." OF 6")
+    local stored=cooler[#cooler]
+    if stored then
+        add((stored.legal and "Legal  /  " or "Illicit  /  ")..fish[stored.key])
+    else add("Empty") end
+    if offer and #cooler<6 and minute then
+        local current=offer
+        local legal=legalTier()>=guide[current.key].tier
+        button("keep",legal and "Keep last catch" or "Keep illegally",function()
+            if offer~=current or vh.ticks()>=current.untilTick or #cooler>=6 or not minute or legal~=(legalTier()>=guide[current.key].tier) then return end
+            cooler[#cooler+1]={key=current.key,oz=current.oz,legal=legal}
+            offer=nil
+        end)
+    end
+    for i,t in ipairs(licences) do
+        if minute and total*10>=t[2] and i>legalTier() and claim=="idle" and pending>=t[3] then
+            button("tier"..i,"Buy "..t[1].." 7d  $"..t[3],function()
+                if not minute or level>0 and legalTier()>=i or claim~="idle" or pending<t[3] then return end
+                pending=pending-t[3]
+                level,expiry=i,minute+7*1440
+            end)
+        end
+    end
+    if #cooler>0 then
+        button("release","Free oldest slot",function()table.remove(cooler,1)end)
+    end
+    add("@Species")
+    local found=0
+    for _,k in ipairs(keys) do
+        local r,g=records[k],guide[k]
+        if r then
+            found=found+1
+            add(">"..fish[k].."|"..(r.order or 0).."|"..r.biggest.."|"..r.count)
+            add("# MOST RECENT     /     "..r.count.." LANDED\n"..weight(r.latest).."\n# PERSONAL BEST\n"..weight(r.biggest))
+            if g then
+                add("# TRY HERE   /   "..licences[g.tier][1].." licence\n"..g.spot.."\n# SUGGESTED LURE\n"..g.lure)
+            end
+        end
+    end
+    for i=found+1,#keys do add(">~") end
+    add("@Competition\n# FIVE-FISH CUP    /    ROUND "..round.."\n"..entered.." / 5 fish landed")
+    add("# HEAVIEST THIS ROUND\n"..score(leader).."\n# LAST ROUND\n"..score(previous))
+    add("# BEST FINISHED ROUND\n"..score(record).."\n# SPECIES FOUND\n"..found.." / "..#keys)
+    add("@Quests\n# PASSIVE   /   $"..job[4].."\n"..job[1].."   "..progress.." / "..job[3].."\n"..job[2])
+    local pick=target~="-" and target or nextTarget()
+    if pick then
+        add("# "..(target=="-" and "OFFER" or "ACTIVE").."   /   $125")
+        add("Land one "..fish[pick])
+        add(guide[pick].spot)
+        if not minute then add("Waiting for game clock")
+        elseif target=="-" then
+            add("3 in-game days from acceptance")
+            button("accept","Accept challenge",function()
+                if target=="-" and minute then target,deadline=pick,minute+4320 end
+            end)
+        else
+            local hours=math.max(0,(deadline-minute+59)//60)
+            add((hours//24).."d "..(hours%24).."h left")
+        end
+    else add("# TIMED CHALLENGE\nDiscover a species first") end
+    add("# NEXT PASSIVE\n"..jobs[stage%#jobs+1][1])
+    vh.write_file("phone.txt",table.concat(body,"\n").."\n")
+    vh.write_file("logbook.txt",#history>0 and table.concat(history,"\n") or "No club catches yet")
+end
+local page=vh.page("Leonida Fishing Club")
+local display
+local function request()
+    if claim~="idle" or pending<1 then return end
+    local ped=vh.native("PLAYER::PLAYER_PED_ID")
+    local inv=vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED",ped)
+    if not inv or inv==0 then return vh.notify("Wallet unavailable") end
+    local cash=vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID",inv,0x7C407083,true)
+    if not cash or cash<0 or cash+pending>20000 then return vh.notify("Make room in your wallet first") end
+    serial=serial+1
+    claim=string.format("claim %s %d %d %d %d",run,serial,pending,cash,vh.ticks())
+    save()
+    display()
+end
+local function reconcile()
+    if claim=="idle" then return end
+    local r,id,a,b=claim:match("^claim (%d+) (%d+) (%d+) (%d+) %d+$")
+    if not r then return end
+    local raw=vh.read_file("receipt.txt") or ""
+    local status=raw:match("^"..r.." "..id.." "..a.." "..b.." (%a+)\n$")
+    if status=="paid" and tonumber(a)<=pending then
+        pending=pending-tonumber(a)
+        vh.notify("Club paid $"..a.." into your wallet")
+    elseif status=="blocked" then vh.notify("Payment blocked. Rewards kept.")
+    elseif status=="review" or r~=run then
+        claim="review "..claim
+        save()
+        display()
+        return
+    else return end
+    claim="idle"
+    save()
+    display()
+end
+display=function()
+    publish()
+    local job=jobs[stage]
+    page:clear()
+    page:info(job[1].."  |  $"..job[4])
+    page:info(job[2].."  "..progress.."/"..job[3])
+    page:info("Landed: "..total.."   XP: "..(total*10))
+    page:info("Pending rewards: $"..pending)
+    page:info("Last: "..lastCatch)
+    if best>0 then page:info("Club best: "..weight(best)) end
+    page:info("Licence: "..licenceText())
+    for _,v in ipairs(cooler) do
+        local price=guide[v.key].price
+        page:info(fish[v.key].." "..weight(v.oz)..(v.legal and " legal $"..price or " illicit $"..(price*60//100)))
+    end
+    if claim~="idle" then page:info("Payment awaiting verification")
+    elseif pending>0 then page:action("Claim $"..pending.." for current character",request) end
+end
+local function landed(id,key,lb)
+    seq=id
+    if not fish[key] or not lb or lb<=0 or lb==math.huge then
+        vh.log("Unclassified landing",id,key,lb)
+        save()
+        return
+    end
+    local oz=math.floor(lb*16+.5)
+    lastCatch=fish[key].." "..weight(oz)
+    remember(key,oz)
+    total=total+1
+    records[key].order=total
+    offer=guide[key] and {key=key,oz=oz,untilTick=vh.ticks()+90000} or nil
+    best=math.max(best,oz)
+    local job=jobs[stage]
+    if stage==1 or (stage==2 and first~=key) or (stage==3 and lb>=5) then
+        progress=progress+1
+        first=key
+    end
+    local message=lastCatch.." | "..job[1].." "..progress.."/"..job[3]
+    if progress==job[3] then
+        pending=pending+job[4]
+        stage=stage%#jobs+1
+        first,progress="-",0
+        message=lastCatch.." | $"..job[4].." pending"
+    end
+    if minute and key==target and minute<deadline then
+        pending=pending+125
+        target,deadline,rotation="-",0,rotation+1
+        message=message.." | Challenge +$125"
+    end
+    save()
+    display()
+    vh.log("Landing",run,id,key,lb,"pending",pending)
+    vh.notify(message)
+    if total==1 then vh.notify("First catch! Open Fishing Club on your phone.") end
+end
+local nextRead=0
+vh.on_frame(function()
+    local now=vh.ticks()
+    if now<nextRead then return end
+    nextRead=now+250
+    local ok,stamp=pcall(clock)
+    local refresh=false
+    if ok and stamp then
+        refresh=not minute or minute//60~=stamp//60 or (minute<expiry and stamp>=expiry)
+        minute=stamp
+        if target~="-" and stamp>=deadline then
+            target,deadline,rotation="-",0,rotation+1
+            save()
+            refresh=true
+            vh.notify("Challenge expired. New offer available.")
+        end
+    end
+    if minute and (not ok or not stamp) then minute=nil;refresh=true end
+    if offer and now>=offer.untilTick then offer=nil;refresh=true end
+    reconcile()
+    local input=vh.read_file("action.txt")
+    if input and actions[input] then
+        local fn=actions[input]
+        actions={}
+        fn()
+        save()
+        display()
+    elseif refresh then display() end
+    local text=vh.read_file("landings.txt")
+    if not text or text:match("^(%d+)\n")~=run then return end
+    for s,k,v in text:gmatch("\n(%d+) (%x+) (%S+) %d+") do
+        local id=tonumber(s)
+        if id>seq then
+            if id>seq+1 then vh.log("Missing landings",seq+1,id-1) end
+            landed(id,k,tonumber(v))
+        end
+    end
+end)
+if old and not old:find("\nserial ") then save() end
+display()
+vh.log("Club ready",run,"next contract",jobs[stage][1])

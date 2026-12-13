@@ -1,0 +1,35 @@
+7EFE132328B8A025|1|10|Nehrling River|Small freshwater
+F2ECFE4F3DADC788|1|10|Lake Tallaloko|Small freshwater
+763AEC56FEF02612|1|14|Gullet Marsh|Small freshwater
+A7CF530F0F0C474F|1|10|Upper Emerald River|Small freshwater
+04739EA95782A9C9|2|18|Near Buckskin Swamp|Small freshwater
+A6DA38950FE0CD06|2|32|Cottonmouth Lake|Medium freshwater
+7DB8AF74BA896E37|1|24|Buckskin Swamp|Medium freshwater
+B6E532E2CA5A44DB|2|36|Grassrivers, west of Hamlet|Medium freshwater
+9C2151090FF80B2A|3|58|Lake Leonida|Medium freshwater
+0B135E2D42816BCB|3|150|Lake Leonida, near Ambrosia|Candy Cane
+C70D3751ADB2F360|1|12|Jason's dock or Key Lento|Small saltwater
+D2EB9FFBE65A59E4|1|10|Off Vice Beach|Small or large saltwater*
+20A01E0A3DFB74DF|1|12|Abismo Key|Small saltwater
+4B600D7CC43F914B|1|12|South of the Crude Islands|Small saltwater
+394D5729078711DB|2|18|West of Watson Bay|Small saltwater
+55583DCC6F7F4F4D|1|12|Gambit Bay|Small saltwater
+16F688DD327AB1AF|2|18|Abismo Key toward Mile Zero|Small saltwater
+C141C11066A12B8F|1|24|South of Key Lento|Medium saltwater
+6BF3296CA050F086|1|26|Leonida Bay, north of Mile Zero|Medium saltwater
+8B19306E7F81E808|1|24|North of Starfish Island|Medium saltwater
+F9E6D0D00315F95F|2|32|East of Gambit Bay|Medium saltwater
+150551C453EA7AF1|2|36|Northwest Leonida Bay|Medium saltwater
+43593B465A4CAEE5|3|55|West of Bobcat Key|Medium saltwater
+E07715A62483A78F|3|55|Off Leonard County|Medium saltwater
+31A72D634EE06CFC|1|24|Partridge Bay|Medium saltwater
+B6A3DAC55A48CBAF|2|34|West Draper Bay|Medium saltwater
+00A7CA802D95CF65|3|90|Draper Island Bridge|Large saltwater
+590C4FEC573771A1|2|45|Okchiloha Bay|Large saltwater
+14DD6EE78894DBED|2|48|East of Vice Beach|Large saltwater
+7F9C9A53448B095E|2|68|Straits near Key Lento|Large saltwater
+5768F373FBEB1D09|2|65|Southeast of Dalton Island|Small or large saltwater*
+3483B991545EB8C3|3|90|Millport Basin|Large saltwater
+7443A70527844EB4|2|70|South of Riquezas Keys|Large saltwater
+8D8BB9C60CC63D76|2|45|South of Vice-Dale County|Large saltwater
+E3B9AC6FEE19E020|3|100|West of Tola Bay|Large saltwater
