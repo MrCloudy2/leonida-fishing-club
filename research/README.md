@@ -34,3 +34,14 @@ The script groups by spot, lure, mode and response. It reports every ending sepa
 For instrumentation, the installed native list contains TASK::_GET_HOLD_TO_REEL_SETTING_ENABLED and bait operations. The setting describes input mode. A named setting is not a tension measurement. Start with a read-only, opt-in recorder outside the reward path. Keep timestamps in milliseconds. Use bounded buffers and flush away from gameplay callbacks. Compare candidates on unseen casts and a new session. Report uncertainty or no signal when warranted.
 
 Species and weight are unknown on many losses. Matching only by successful catch weight can hide the hardest fights. Avoid conditioning the primary comparison on successful landings. Any later risk estimate needs a defined time horizon, labelled attempts including losses, enough independent trials, and validation on held-out sessions.
+
+## Find the Throw Back decision
+
+For a single offline debug session, create an empty prompt.on beside the installed Club/main.lua before launch. Archive any old prompt.log first. Verify the observer count and automatic landing readiness in ViceHook.log. Remove prompt.on before the next launch to disable the probe. No manual trace keys are required.
+
+1. Land a normal free-roam fish. Leave Throw Back visible for about five seconds. Press B once. Stay out of menus for another five seconds.
+2. Repeat with ten seconds of holding. Keep A untouched in both trials.
+3. Run `python3 research/prompts.py /path/to/Club/prompt.log`. Compare the first positive prompt query with the control binding, disappearance and deletion events. Look for an interval that follows the player's delay across both catches. Handles can change. A control press alone cannot establish that the fish screen was open.
+4. Before adding a Keep control, check a quick release, a lost fish, an unrelated B press, a menu and a mission catch. Leave the game’s controls unchanged until ordinary catch prompts can be distinguished reliably.
+
+The opt-in probe samples selected script calls. It keeps up to four seconds of recent events before the landing journal update and observes up to sixty seconds afterwards, subject to buffer capacity. Identical samples can be suppressed for 250 ms. Logging stops around 16 MiB per session. Timestamps use the game process tick clock. The landing marker is written on the next Club tick, so some related events can precede it. Missing samples are inconclusive. Keep logs local.

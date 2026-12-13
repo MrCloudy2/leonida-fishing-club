@@ -18,6 +18,7 @@ void clubTick() {
         for(auto s:targets) {
             if(MH_QueueEnableHook(s->target)!=MH_OK) {vhLog("Fishing Club: observer unavailable"); return;}
         }
+        prompt::start(dir);
         if(MH_ApplyQueued()!=MH_OK) {vhLog("Fishing Club: observer unavailable"); return;}
         clubActive=true;
         vhLog("Club story wallet: %s",rewards::supported()?"supported":"disabled");
@@ -30,9 +31,10 @@ void clubTick() {
     {
         std::lock_guard<std::mutex> lock(fishLock);
         seq=fish.sequence;
-        if(seq==saved) return;
-        copy=fish.recent;
+        if(seq!=saved) copy=fish.recent;
     }
+    prompt::flush(seq);
+    if(seq==saved) return;
     const auto temp=path+L".tmp";
     bool ok=false;
     FILE* f=nullptr;
