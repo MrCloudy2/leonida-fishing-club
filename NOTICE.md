@@ -17,3 +17,7 @@ The [MIT licence](LICENSE) covers original Leonida Fishing Club work outside pho
 EasyFishing and ViceJobs are research references at publication. No code from either is bundled. See the [reuse workflow](CONTRIBUTING.md#reusing-other-mods) before importing anything.
 
 This independent story-mode project is unaffiliated with Rockstar Games, Take-Two and the referenced projects.
+
+## M01 standalone demo
+
+[ACDevkit and Kerosene contributors](https://github.com/ACDevkit/Kerosene/blob/fa6cc9adc9f4b1e6673873126b0fb9be2789e404/src/engine_vicehook.cpp) supply the MIT pointer-cell removal code in capabilities/markers/demo.cpp. M01 checks existence before retiring ownership. Include [Kerosene-LICENSE](Kerosene-LICENSE). The demo selects handler IDs from ScriptHook VI NativeDB through the ViceHook 0.9.0 SDK for availability checks, with attribution and licensing as above. ViceJobs informed the one-marker design. No landmark data or ViceJobs code is included.
