@@ -1,0 +1,3 @@
+{"cast":"a","source":"synthetic","spot":"pier","lure":"small","mode":"hold","events":[[120,"bite",""],[140,"steer","neutral"],[174,"reel","on"],[1013,"struggle",""],[1123,"reel","off"],[2231,"calm",""],[2301,"reel","on"],[3139,"struggle",""],[5477,"calm",""],[6343,"end","landed"]]}
+{"cast":"b","source":"synthetic","spot":"pier","lure":"small","mode":"hold","events":[[120,"bite",""],[140,"steer","left"],[174,"reel","on"],[1013,"struggle",""],[1399,"steer","right"],[1907,"boat",""],[2321,"end","loss"]]}
+{"cast":"c","source":"synthetic","spot":"pier","lure":"small","mode":"hold","events":[[6343,"end","no-bite"]]}
