@@ -19,20 +19,27 @@ static bool supported() {
             return false;
         // Locally derived FNV-1a fingerprints, not copies of executable code.
         // The first eight match F04b. The last three cover the tension setter,
-        // the flag setter and the tension shake comparison read here.
+        // the flag setter's bit writes (after its thread-local access) and the tension shake comparison read here.
         struct Check { unsigned rva, size, hash; };
         constexpr Check checks[] = {
             {0x4ab25f0,127,0xb5a8b0a0}, {0x31fd00,60,0x85820ce1},
             {0x526e340,49,0x1a8f4758}, {0x4a83160,65,0x9293d2ba},
             {0x2c5eab0,54,0x76b6677f}, {0x2c66800,8,0xa487e7e9},
             {0x2c66750,31,0x19f1650a}, {0x2553d60,114,0x69d377b0},
-            {0x4aa2480,101,0x918dce5d}, {0x4aa22d0,421,0xcad9bc58}, {0x2c6be17,56,0x18f94c8d}
+            {0x4aa2480,101,0x918dce5d}, {0x4aa2353,290,0xdf6772cf}, {0x2c6be17,56,0x18f94c8d}
         };
+        bool ok = true;
         for (auto c : checks) {
             unsigned h = 2166136261u;
             for (unsigned i = 0; i < c.size; ++i) h = (h ^ image[c.rva+i]) * 16777619u;
-            if (h != c.hash) return false;
+            if (h != c.hash) {
+                char why[96];
+                snprintf(why, sizeof why, "F02 check failed rva=0x%x", c.rva);
+                logLine(why);
+                ok = false;
+            }
         }
+        if (!ok) return false;
     } __except(EXCEPTION_EXECUTE_HANDLER) { return false; }
     // ScriptHook VI NativeDB via ViceHook 0.9.0, CC BY 4.0, see NOTICE.md.
     constexpr uint64_t ids[] = {
@@ -40,7 +47,7 @@ static bool supported() {
         0x582C0998B0981713, 0x6F9A64F38E2B40A7, 0xAD6886E212DF34E0,
         0x0430B50DC8065BD9, 0x26A8372BB81C7A4F, 0x93551A734004CA67
     };
-    for (auto id : ids) if (!nativeExists(id)) return false;
+    for (auto id : ids) if (!nativeExists(id)) { logLine("F02 check failed: native"); return false; }
     return true;
 }
 
