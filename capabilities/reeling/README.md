@@ -10,7 +10,7 @@ python3 capabilities/reeling/skill.py
 ./test.sh --phone
 ```
 
-The first command runs 18 isolated tests. The last runs the existing regression suite including the offline renderer. It does not install or exercise this feature in the phone. The middle command prints the following provisional balance.
+The first command runs 18 progression tests plus the [F04b observation replay tests](observation.md). The last runs the existing regression suite including the offline renderer. It does not install or exercise this feature in the phone. The middle command prints the following provisional balance.
 
 Landings | Rank | Bonus | Input | To next
 ---:|---:|---:|---:|---:
