@@ -1,6 +1,6 @@
 # Task board
 
-**Testing slot free.** F01 and S04 are merged. The next live fight trial needs synchronized player annotations. Defer more load trials until independent delivery and application evidence is available.
+**Current pair** · [E01a](tasks/E01a.md) implements Keep acknowledgement offline. [F02](tasks/F02.md) has the exclusive live slot. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -13,10 +13,11 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [S03 — Load evidence replay](tasks/S03.md) | [Merged #5](https://github.com/MrCloudy2/leonida-fishing-club/pull/5) · offline replay | Load completion validation |
 | [S04 — Confirm a selected load](tasks/S04.md) | [Merged #8](https://github.com/MrCloudy2/leonida-fishing-club/pull/8) · completion unproven | Save ownership |
 | [E01 — Real keep and release](tasks/E01.md) | Prototype only · final integration requires S01 implementation | 0.5 legal retention |
+| [E01a — Keep acknowledgement](tasks/E01a.md) | Offline implementation | Before native Keep activation |
 | [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | 0.5 dock loop |
 | [E03 — Witnessed poaching](tasks/E03.md) | After E01 and dealer consent | 0.6 log-only witness trials |
 | [F01 — Reel, struggle and recovery](tasks/F01.md) | [Merged #7](https://github.com/MrCloudy2/leonida-fishing-club/pull/7) · offline normaliser | 0.4 cast dataset |
-| [F02 — Test for fatigue and line tension](tasks/F02.md) | After F01 | 0.4 fight evidence |
+| [F02 — Test for fatigue and line tension](tasks/F02.md) | Exclusive live slot · read-only | 0.4 fight evidence |
 | [F03 — Species selection and weight](tasks/F03.md) | After F01 | 0.4 selection evidence |
 | [F04a — Offline skill prototype](tasks/F04a.md) | [Merged #3](https://github.com/MrCloudy2/leonida-fishing-club/pull/3) · simulation | F04 rank and adapter tests |
 | [F04b — Reel input observation](tasks/F04b.md) | [Merged #6](https://github.com/MrCloudy2/leonida-fishing-club/pull/6) · six baseline fights | Before native scaling |

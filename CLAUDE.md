@@ -10,7 +10,7 @@ A brief's fresh-branch instruction applies only on first start. Preserve uncommi
 
 ## Current assignments
 
-Read the selected brief in tasks/ and any local checkpoint before resuming. Use a Requires input prompt when owner testing is needed. Wait for the answer before proceeding with dependent steps. Never infer live access from an earlier assignment.
+Read the selected brief in tasks/ and any local checkpoint before resuming. Automate routine setup, menus, capture and verification. Use a Requires input prompt only when the owner must perform gameplay. Wait for the answer before proceeding with dependent steps. Never infer live access from an earlier assignment.
 
 ## Returning work
 

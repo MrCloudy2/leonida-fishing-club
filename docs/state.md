@@ -28,3 +28,8 @@ Keep [E01](../tasks/E01.md) on the local prototype. Require a visible locked A w
 The owner authorized public main on 14 December 2026. Keep local research branches separate. The original core uses MIT and phone/ uses GPL-3.0-only. See [notices](../NOTICE.md) and [binary release gates](../ROADMAP.md#before-public-release). Before publication the remote held only main, with no releases, Actions runs or artifacts. A pattern scan of the 94 historical file blobs through 4d29483 found no common credential or home-path matches. This was a limited review.
 
 F04a merged in #3 at 2023841 with 18 passing simulator tests. F04b merged in #6 at f69ce2c. Six VODKA fights yielded 810 button and 671 stick intervals under conservative replay. The coefficient is shared. No live scaling. F01 merged in #7 at 498bcfb. All 13 archival segments lacked independent annotations. Use the five-minute pilot in research/fight-events.md when the live slot is free. Preserve ordinary loss conditions. Its proposed balance needs playtesting. All agents may adapt compatible features under the [reuse workflow](../CONTRIBUTING.md#reusing-other-mods).
+
+
+## Current assignments
+
+[E01a](../tasks/E01a.md) builds the Keep reservation offline against simulated transport. [F02](../tasks/F02.md) owns live tests for the first annotated struggle trials. Automate routine work and reserve owner prompts for gameplay.
