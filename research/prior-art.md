@@ -13,3 +13,8 @@ Searched GitHub for GTA VI and GTA6 fishing, ViceHook, blips, phone and model im
 | [Phone demonstration coverage](https://www.techradar.com/phones/ios/gta-6-player-adds-ios-27-to-in-game-phone-watch-them-play-subway-surfers-temple-run-and-more-in-vice-city) | A reported phone replacement with interactive apps. | P01 can compare navigation. Coexistence with our renderer and transaction safety remain unknown. |
 
 No specific Instagram reel could be attributed from the search. For new clips record creator, permalink, build, loader, source or release, visible behaviour and missing proof. Check [mod listings](https://gta6mods.sh/) and upstream releases for corroboration. A video of a fish in hand cannot establish a persistent inventory change.
+
+## Reuse checks · 14 December 2026
+
+- [EasyFishing licence](https://github.com/Koma431/GTA6-EasyFishing/blob/5356af64d990539f43f6754773cb7d843b0d31d6/LICENSE) is MIT, copyright 2026 EasyFishing Contributors. Its [configuration](https://github.com/Koma431/GTA6-EasyFishing/blob/5356af64d990539f43f6754773cb7d843b0d31d6/EasyFishing.ini) defaults to 2.2× reel, zero fish pull and no line snap. The source scales reel input and fish pull separately and restores saved values. [F04](../tasks/F04.md) should adapt only the reel behaviour for earned progression. Do not assume disabling one option neutralizes the entire plugin.
+- [ViceJobs licence](https://github.com/Picerus/ViceJobs/blob/2c44755d205e347b232689787ab38dcac12d7032/LICENSE) specifies MIT for code and CC BY 4.0 for landmark positions. M01 can adapt the marker lifecycle with attribution and use its own test coordinates. Check the [other notices](https://github.com/Picerus/ViceJobs/blob/2c44755d205e347b232689787ab38dcac12d7032/NOTICE.md) before importing.

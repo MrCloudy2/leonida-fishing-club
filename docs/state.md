@@ -1,6 +1,6 @@
 # Coordinator handoff · 14 December 2026
 
-Early alpha, no public release. At takeover the private remote had only main at 0e3f9f8, no open issues or PRs. Two clean local development tips share that base. The separate Larp checkout has a local Wine rendering fix and is outside this integration.
+Early alpha, public source only. No binary release. At takeover the private remote had only main at 0e3f9f8, no open issues or PRs. Two clean local development tips share that base. The separate Larp checkout has a local Wine rendering fix and is outside this integration.
 
 | Baseline | Evidence | Limits |
 |---|---|---|
@@ -21,4 +21,6 @@ Start [S01](../tasks/S01.md). Then [E01](../tasks/E01.md) on the local prototype
 
 ## Source publication
 
-GitHub identifies Kerosene-LICENSE as the repository licence. It covers the attributed Kerosene work. The phone component is GPL-3.0-only. No project-wide licence was selected here. Before changing visibility, settle terms for original work with the owner, check catalogue and other third-party provenance, inspect all refs and hosted artifacts for private material, and confirm the intended audience. The initial main history path and common credential-pattern checks were limited. Do not publish local research branches by default. See [release gates](../ROADMAP.md#before-public-release).
+The owner authorized public main on 14 December 2026. Keep local research branches separate. The original core uses MIT and phone/ uses GPL-3.0-only. See [notices](../NOTICE.md) and [binary release gates](../ROADMAP.md#before-public-release). Before publication the remote held only main, with no releases, Actions runs or artifacts. A pattern scan of the 94 historical file blobs through 4d29483 found no common credential or home-path matches. This was a limited review.
+
+[F04](../tasks/F04.md) is available for a standalone reel-speed trial. Preserve ordinary loss conditions. Its proposed balance needs playtesting. All agents may adapt compatible features under the [reuse workflow](../CONTRIBUTING.md#reusing-other-mods).

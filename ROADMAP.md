@@ -6,7 +6,7 @@ The goal is a fishing career you can play alongside the story. Contracts should 
 
 ## 0.3.1 · Early alpha
 
-Checked items describe implementation. See [evidence by branch](docs/state.md) for live coverage. No public release.
+Checked items describe implementation. See [evidence by branch](docs/state.md) for live coverage. Source is public. No binary has been released.
 
 - [x] Automatic landing events with model, weight and duplicate suppression.
 - [x] Two local phone apps with a shared fish emblem and dedicated loading screens.
@@ -22,6 +22,7 @@ Checked items describe implementation. See [evidence by branch](docs/state.md) f
 
 **Fight research question** — does releasing the reel change the fish's behaviour, line tension, or both? Capture the first struggle, pause, recovery and loss reason on matched casts. Separate a line snap from a fish crossing under the boat. Keep uncertain results labelled. [Research protocol](research/README.md)
 
+- [ ] Prototype [earned reel speed](tasks/F04.md) using the EasyFishing research. Reward practice while preserving tension and loss. Verify save ownership before persisting ranks.
 - [ ] Measure time to calm, reel input, steering and tension cues. Test whether later bursts shorten or lengthen. Only show a fatigue meter if a stable signal survives another session.
 - [ ] Identify when species and weight are chosen. Record lure, water, time, weather and fishing area. Estimate species rarity and weight distributions with sample counts. Avoid treating only landed fish as all bites.
 - [ ] Scope the ledger to save and character, recover incomplete payments safely and test game-time jumps.
@@ -55,4 +56,4 @@ Checked items describe implementation. See [evidence by branch](docs/state.md) f
 
 ## Before public release
 
-Require a clean-source build, documented upgrade and rollback, third-party notices, save isolation, a compatibility matrix and a playtest checklist. Ship no personal state, diagnostic traces, game archives or copied game assets. Keep the repository private until the owner decides to publish.
+Require a clean-source build, documented upgrade and rollback, third-party notices, save isolation, a compatibility matrix and a playtest checklist. Ship no personal state, diagnostic traces, game archives or copied game assets. Public source availability does not imply a supported binary release.

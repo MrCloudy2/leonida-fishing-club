@@ -1,6 +1,6 @@
 # Local phone apps 0.3
 
-This test fork of aaddrruuss/larp-phone-mod at 4406d43eea249800cb8f4a37fd61f701cab47ef3 uses its two 3D tiles, controller input and renderer. It replaces the running web apps with local screens. No network service or WebView2 is needed. The phone module is GPL-3.0-only. See the included modified sources and license. Build the bundled phone-source directory with cargo build --locked --release --no-default-features --features phone --lib --target x86_64-pc-windows-msvc.
+This test fork of aaddrruuss/larp-phone-mod at 4406d43eea249800cb8f4a37fd61f701cab47ef3 uses its two 3D tiles, controller input and renderer. It replaces the running web apps with local screens. No network service or WebView2 is needed. The phone module and changes here are [GPL-3.0-only](LICENSE). See [attribution and modifications](../NOTICE.md). See the included modified sources and license. Build the bundled phone-source directory with cargo build --locked --release --no-default-features --features phone --lib --target x86_64-pc-windows-msvc.
 
 ## Install
 

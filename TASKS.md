@@ -15,6 +15,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [F01 — Reel, struggle and recovery](tasks/F01.md) | Ready · independent | 0.4 cast dataset |
 | [F02 — Test for fatigue and line tension](tasks/F02.md) | After F01 | 0.4 fight evidence |
 | [F03 — Species selection and weight](tasks/F03.md) | After F01 | 0.4 selection evidence |
+| [F04 — Earned reel speed](tasks/F04.md) | Ready for isolated prototype · persistence after S01 and mission checks | 0.4 skill trials |
 | [C01 — Field guide and additional species](tasks/C01.md) | Ready · independent | 0.6 species validation |
 | [P01 — Magazine introduction and phone SDK](tasks/P01.md) | Ready · independent | 0.5 invitation and 0.6 app API |
 | [Q01 — Port and release checks](tasks/Q01.md) | Ready · repeat on candidate build | Port comparison and release checks |

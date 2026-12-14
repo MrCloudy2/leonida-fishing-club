@@ -6,13 +6,13 @@ dest="$build/FishingClub-0.3.1-test"
 mkdir -p "$dest"/{mods/scripts/Club,notices,phone-source,phone,docs,research}
 cp "$build/out/ViceHook.dll" "$build/phone/club_phone.dll" "$dest/mods/"
 cp Club/{main.lua,manifest.ini,species.txt,guide.txt} "$dest/mods/scripts/Club/"
-cp README.md ROADMAP.md TASKS.md CLAUDE.md AGENTS.md CONTRIBUTING.md Kerosene-LICENSE "$dest/"
+cp README.md ROADMAP.md TASKS.md CLAUDE.md AGENTS.md CONTRIBUTING.md LICENSE NOTICE.md Kerosene-LICENSE "$dest/"
 mkdir -p "$dest"/{tasks,capabilities/{markers,models}}
 cp tasks/*.md "$dest/tasks/"
 for area in markers models; do cp "capabilities/$area/README.md" "$dest/capabilities/$area/"; done
 cp docs/{development.md,integration.md,state.md,club.png} "$dest/docs/"
 cp research/{README.md,prior-art.md,example.csv,fights.py} "$dest/research/"
-cp phone/{README.md,club.svg} "$dest/phone/"
+cp phone/{README.md,LICENSE,club.svg} "$dest/phone/"
 cp -r "$build"/phone/{club.rgba,log.rgba,club.svg,log.svg,Cargo.lock,Cargo.toml,src,LICENSE,FONT-LICENSE,DejaVuSans-Bold.ttf} "$dest/phone-source/"
 cp Kerosene-LICENSE "$build"/vicehook/{LICENSE,NOTICE.md,data/LICENSE-nativedb} "$dest/notices/"
 cp "$build/minhook/LICENSE.txt" "$dest/notices/MinHook.txt"
@@ -24,7 +24,7 @@ root=Path(sys.argv[1])
 with zipfile.ZipFile(str(root)+'.zip','w',zipfile.ZIP_DEFLATED) as z:
     files = [
         "README.md", "ROADMAP.md", "TASKS.md", "CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md",
-        "Kerosene-LICENSE", "phone/club.svg", "phone/README.md", "docs/development.md",
+        "LICENSE", "NOTICE.md", "Kerosene-LICENSE", "phone/LICENSE", "phone/club.svg", "phone/README.md", "docs/development.md",
         "docs/integration.md", "docs/state.md", "docs/club.png", "research/README.md",
         "research/prior-art.md", "research/example.csv", "research/fights.py",
         "capabilities/markers/README.md", "capabilities/models/README.md", "SHA256SUMS",

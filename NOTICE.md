@@ -1,0 +1,19 @@
+# Licences and attribution
+
+The [MIT licence](LICENSE) covers original Leonida Fishing Club work outside phone/ unless otherwise marked. This includes the standalone Club logic, native bridge, research tools and documentation. The [phone component](phone/LICENSE) is GPL-3.0-only. Separate dependencies and third-party material retain their own terms. GitHub's repository label describes only the default.
+
+## Included work
+
+- [Kerosene](https://github.com/ACDevkit/Kerosene/blob/main/src/wallet.cpp) by ACDevkit and contributors. The story wallet in wallet.inc adapts its approach and code. Keep the [MIT notice](Kerosene-LICENSE).
+- [larp-phone-mod](https://github.com/aaddrruuss/larp-phone-mod/tree/4406d43eea249800cb8f4a37fd61f701cab47ef3) by aaddrruuss, based on [ReVIctory](https://github.com/ReTerryDavis/ReVIctory) by zeex64, SovietBearz0r and contributors. Club modifications in December 2026 replace web content with local views, adapt input and icons, and add diagnostic support. The source and build changes in phone/ use GPL-3.0-only. Preserve upstream notices and include the corresponding source, modification notices, licence and build instructions when distributing the modified phone binary.
+- Club/species.txt contains 35 model identifiers and fish names cross-referenced with [DurtyFree's ped catalogue](https://github.com/DurtyFree/gta-vi-data-dumps/blob/main/peds.json). Club/guide.txt combines location and lure observations with Club-authored tiers and prices. See [sources and uncertainty](docs/integration.md#guide-quality). No licence for the upstream databases, guides, game content or trademarks is granted here. Do not redistribute those sources under the Club licence.
+
+## Build dependencies
+
+[scripts/build-release.sh](https://github.com/MrCloudy2/leonida-fishing-club/blob/main/scripts/build-release.sh) pins the inputs. The build modifies [ViceHook](https://github.com/0x000NULL/vicehook/tree/c4f35328796b0b5119c0e2b1412a7839b10870fe) by Ethan Aldrich (MIT) and uses [MinHook](https://github.com/TsudaKageyu/minhook/tree/9fbd087432700d73fc571118d6a9697a36443d88) by Tsuda Kageyu (BSD-2-Clause and bundled notices). Preserve both licences and ViceHook's NOTICE, including attribution for [ScriptHook VI NativeDB](https://github.com/modpapi/scripthook-vi) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The phone build carries the DejaVu font licence. Check the locked Rust dependencies and corresponding source before any public binary release.
+
+## Research references
+
+EasyFishing and ViceJobs are research references at publication. No code from either is bundled. See the [reuse workflow](CONTRIBUTING.md#reusing-other-mods) before importing anything.
+
+This independent story-mode project is unaffiliated with Rockstar Games, Take-Two and the referenced projects.

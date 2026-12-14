@@ -4,7 +4,7 @@
 
 A story-mode fishing mod for **GTA VI on LarpCity and VODKA**. Land fish, fill a field guide, beat your best five-fish round and earn rewards through Club contracts. The Club and Catch Log run on the in-game phone.
 
-**EARLY ALPHA · 0.3.1 internal test build · no public release** · Xbox Series 1.0.2.1 · ViceMenu 0.9.0
+**EARLY ALPHA · public source · 0.3.1 internal test build · no binary release** · Xbox Series 1.0.2.1 · ViceMenu 0.9.0
 
 [Roadmap](ROADMAP.md) · [Task board](TASKS.md) · [Contributing](CONTRIBUTING.md) · [Branch evidence](docs/state.md) · [Mod survey](research/prior-art.md) · [Build and test](docs/development.md) · [Phone app API](phone/README.md) · [Fishing research](research/README.md)
 
@@ -66,6 +66,10 @@ To uninstall, close the game and restore the old mods directory. Keep a copy of 
 ## Current evidence
 
 The detector has logged landings on both ports. VODKA loaded the 0.3 phone module and drew app frames. Offline tests cover navigation, migration, receipts, timed contracts, licence expiry and cooler capacity. Exact payouts, timing across story changes and the full controller flow still need live verification. A mission fish may count. An unfamiliar model or a different landing sequence can be missed.
+
+## Licence and reuse
+
+Original core code is available under [MIT](LICENSE). The [phone component](phone/LICENSE) is GPL-3.0-only. See [third-party notices and data sources](NOTICE.md) and [how to reuse features from other mods](CONTRIBUTING.md#reusing-other-mods). This is an independent, unofficial story-mode project.
 
 ## Credits
 

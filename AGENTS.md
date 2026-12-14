@@ -19,3 +19,7 @@ Before designing a feature or investigating game internals, survey existing impl
 On the maintainer's CachyOS machine use the existing isolated launcher and its service and process checks. For VODKA phone sessions this is the sibling vodka-test/play-phone.sh. Verify the staged package matches the tested commit first. If busy, defer. External contributors use their own isolated setup.
 
 Follow [contribution and evidence rules](CONTRIBUTING.md). Update the relevant research notes and report back. Standalone demonstrations need separate integration and regression testing.
+
+## Reuse across all assignments
+
+Actively seek and reuse compatible features from other mods where they improve the assigned work. Follow [the reuse workflow](CONTRIBUTING.md#reusing-other-mods) and [component licences](NOTICE.md). Include the licence decision and pinned source in every survey. Verify coexistence with the original mod and fall back safely if both would control the same behaviour.
