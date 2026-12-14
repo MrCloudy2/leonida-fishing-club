@@ -13,6 +13,8 @@ Use one fishing spot, lure, controller mode and frame cap. Prefer open water whe
 
 ## Recording and analysis
 
+Use the [F01 event normalizer](fight-events.md) to retain all bursts, input changes and exclusions before summarizing the first response.
+
 Copy [example.csv](example.csv) into an ignored captures/ folder, keeping the header and replacing the illustrative rows. The example is fabricated test data. Use a unique cast ID, a consistent spot and lure, hold or tap mode, and the actual pause or reel response. Only the first eligible struggle goes into this summary so longer fights do not count as extra fish.
 
 ```sh
