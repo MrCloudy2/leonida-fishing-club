@@ -18,7 +18,7 @@ Checked items describe implementation. See [evidence by branch](docs/state.md) f
 
 ## 0.4 · Understand the fight and protect progress
 
-**First priority** — establish save and character ownership and rehearse payment recovery in [S01](tasks/S01.md). Review the migration before changing live state. The local Keep demo makes this more urgent than adding a buyer.
+**First priority** — validate save and character identity with [S02](tasks/S02.md) after the merged S01 offline recovery model. Review the migration before changing live state. The local Keep demo makes this more urgent than adding a buyer.
 
 **Fight research question** — does releasing the reel change the fish's behaviour, line tension, or both? Capture the first struggle, pause, recovery and loss reason on matched casts. Separate a line snap from a fish crossing under the boat. Keep uncertain results labelled. [Research protocol](research/README.md)
 
@@ -49,7 +49,7 @@ Checked items describe implementation. See [evidence by branch](docs/state.md) f
 
 ## Independent capabilities
 
-- Start [one native marker](tasks/M01.md) before 0.5 dock navigation. Review ownership and removal before integrating a supplier. The dock transaction must work without the marker.
+- The [standalone marker](tasks/M01.md) works on VODKA. Test route preservation and coexistence before 0.5 dock navigation. Review ownership and removal before integrating a supplier. The dock transaction must work without the marker.
 - Start [original model feasibility](tasks/A01.md) early. Existing-species research can proceed separately. Require original geometry, distinct entity registration, rigging and animation before scaling up custom species.
 - Investigate native stow and interruption before completing Keep. Extend to cutscenes, custom equipment and audio when a concrete interaction needs them. A reusable prompt API follows a second working use case.
 - Review each standalone result before scheduling its own Club integration and regression tests.

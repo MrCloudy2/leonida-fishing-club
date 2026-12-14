@@ -1,6 +1,6 @@
 # Task board
 
-**Next · [S01](tasks/S01.md)**. Resolve who owns a catch and how to recover a payment before enabling native retention or sales. No implementation is assigned. The owner selects the brief and starts the work.
+**Next pair** · [S02](tasks/S02.md) has the live testing slot. [F04a](tasks/F04a.md) runs offline in a separate worktree. The owner starts each assignment. Submit separate GitHub PRs against main.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -8,14 +8,16 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 
 | Brief | Status | Needed for |
 |---|---|---|
-| [S01 — Save isolation and payment recovery](tasks/S01.md) | Ready · first | 0.4 ledger design and migration tests |
+| [S01 — Save isolation and payment recovery](tasks/S01.md) | [Merged #1](https://github.com/MrCloudy2/leonida-fishing-club/pull/1) · offline only | 0.4 ledger design and migration tests |
+| [S02 — Read-only identity probe](tasks/S02.md) | Ready · exclusive live slot | Before production ledger changes |
 | [E01 — Real keep and release](tasks/E01.md) | Prototype only · final integration requires S01 implementation | 0.5 legal retention |
 | [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | 0.5 dock loop |
 | [E03 — Witnessed poaching](tasks/E03.md) | After E01 and dealer consent | 0.6 log-only witness trials |
 | [F01 — Reel, struggle and recovery](tasks/F01.md) | Ready · independent | 0.4 cast dataset |
 | [F02 — Test for fatigue and line tension](tasks/F02.md) | After F01 | 0.4 fight evidence |
 | [F03 — Species selection and weight](tasks/F03.md) | After F01 | 0.4 selection evidence |
-| [F04 — Earned reel speed](tasks/F04.md) | Ready for isolated prototype · persistence after S01 and mission checks | 0.4 skill trials |
+| [F04a — Offline skill prototype](tasks/F04a.md) | Ready · offline only | F04 rank and adapter tests |
+| [F04 — Earned reel speed](tasks/F04.md) | After F04a · persistence requires verified ownership and mission checks | 0.4 skill trials |
 | [C01 — Field guide and additional species](tasks/C01.md) | Ready · independent | 0.6 species validation |
 | [P01 — Magazine introduction and phone SDK](tasks/P01.md) | Ready · independent | 0.5 invitation and 0.6 app API |
 | [Q01 — Port and release checks](tasks/Q01.md) | Ready · repeat on candidate build | Port comparison and release checks |
@@ -24,10 +26,10 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 
 | Brief | Start | Required by | Standalone deliverable |
 |---|---|---|---|
-| [M01 · Map marker](tasks/M01.md) | Ready now · high, ViceHook only | 0.5 dock navigation | One owned, movable marker with reload and teardown evidence |
+| [M01 · Map marker](tasks/M01.md) | [Merged #2](https://github.com/MrCloudy2/leonida-fishing-club/pull/2) · standalone VODKA demo | 0.5 dock navigation | One owned, movable marker with reload and teardown evidence |
 | [A01 · Original model](tasks/A01.md) | Ready now · high uncertainty, original fixture only | Before original species production | Import feasibility report and reversible geometry demo if supported |
 
-Both are unstarted. Commission separate integration briefs after standalone review. See the [roadmap](ROADMAP.md) for animation, entity and audio dependencies.
+M01 needs route, coexistence and ownership checks before integration. A01 is unstarted. Commission separate integration briefs after standalone review. See the [roadmap](ROADMAP.md) for animation, entity and audio dependencies.
 
 ## Integrated baseline
 

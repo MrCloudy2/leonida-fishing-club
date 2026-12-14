@@ -17,10 +17,14 @@ Early alpha, public source only. No binary release. At takeover the private remo
 
 ## Decisions and next review
 
-Start [S01](../tasks/S01.md). Then [E01](../tasks/E01.md) on the local prototype. Require a visible locked A with the reason, preserve B and verify cleanup. Keep shops behind both gates. Review [independent leads](../research/prior-art.md) before commissioning capabilities. Show the owner a prompt API draft before any upstream PR. Update this page at handoff with new tips, evidence and unresolved risks.
+[PR #1](https://github.com/MrCloudy2/leonida-fishing-club/pull/1) merged at 7b8b130. Nine ledger tests passed. Accept the installation-wide lock on uncertain claims for the simulation. The synthetic checkpoint receipt cannot authorize real payouts. Run [S02](../tasks/S02.md) before production ledger work.
+
+[PR #2](https://github.com/MrCloudy2/leonida-fishing-club/pull/2) merged at f84f832. The [marker demo](../capabilities/markers/README.md) passed offline checks and cross-build. VODKA logs support objective movement, removal and recreation. Scale zero failed. Store icons, active routes, coexistence and ownership across reload remain open. No Club integration.
+
+Keep [E01](../tasks/E01.md) on the local prototype. Require a visible locked A with the reason, preserve B and verify cleanup. Keep shops behind both gates. Review [independent leads](../research/prior-art.md) before commissioning capabilities. Show the owner a prompt API draft before any upstream PR. Update this page at handoff with new tips, evidence and unresolved risks.
 
 ## Source publication
 
 The owner authorized public main on 14 December 2026. Keep local research branches separate. The original core uses MIT and phone/ uses GPL-3.0-only. See [notices](../NOTICE.md) and [binary release gates](../ROADMAP.md#before-public-release). Before publication the remote held only main, with no releases, Actions runs or artifacts. A pattern scan of the 94 historical file blobs through 4d29483 found no common credential or home-path matches. This was a limited review.
 
-[F04](../tasks/F04.md) is available for a standalone reel-speed trial. Preserve ordinary loss conditions. Its proposed balance needs playtesting. All agents may adapt compatible features under the [reuse workflow](../CONTRIBUTING.md#reusing-other-mods).
+Run [F04a](../tasks/F04a.md) offline alongside S02 before a live reel-speed trial. Preserve ordinary loss conditions. Its proposed balance needs playtesting. All agents may adapt compatible features under the [reuse workflow](../CONTRIBUTING.md#reusing-other-mods).
