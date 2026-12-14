@@ -20,6 +20,8 @@ def slot(path):
 
 
 def containers(root):
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("need a disposable directory")
     found = {}
     for path in root.rglob("SARC*"):
         number = slot(path)
@@ -47,24 +49,28 @@ def snapshot(root):
         if len(data) < 0x170 or data[:4] != b"ASAV":
             result[number] = None
             continue
-        result[number] = (hashlib.sha256(data).digest(), data[0x15c], data[0x152])
+        result[number] = (hashlib.sha256(data).digest(), data[0x15c], data[0x152],
+                          data[0x154:0x158], int(version.name[1:]))
     return result
 
 
 def compare(roots):
-    labels, history = {}, {}
+    labels, history, progress = {}, {}, {}
     for step, root in enumerate(roots):
-        for number, row in sorted(snapshot(root).items()):
+        rows = snapshot(root)
+        for number in sorted(history.keys() | rows.keys()):
+            row = rows.get(number)
             if row is None:
                 yield step, number, "unknown"
                 continue
-            digest, embedded, auto = row
+            digest, embedded, auto, field, version = row
+            group = progress.setdefault(field, f"P{len(progress)+1}")
             label = labels.setdefault(digest, f"C{len(labels)+1}")
             seen = history.setdefault(number, [])
             state = ("first" if not seen else "same" if label == seen[-1]
                      else "return" if label in seen else "changed")
             seen.append(label)
-            yield step, number, label, embedded, auto, state
+            yield step, number, label, embedded, auto, state, group, version
 
 
 def watch(root):
@@ -123,7 +129,7 @@ def watch(root):
         os.close(fd)
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["watch", "compare"])
     parser.add_argument("copies", type=Path, nargs="+")
@@ -135,3 +141,12 @@ if __name__ == "__main__":
     else:
         for record in compare(args.copies):
             print(*record)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except (OSError, ValueError, RuntimeError, KeyError):
+        raise SystemExit("unknown: check the disposable path, layout and watch coverage")
