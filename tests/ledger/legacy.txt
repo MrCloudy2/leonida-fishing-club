@@ -1,0 +1,12 @@
+v1 888 4 16 345 3 0 - 106
+Atlantic Spadefish 4 lb 2 oz
+idle
+serial 7
+cup 4 1 66 106 106
+member 2 1234567 1234500 1 C70D3751ADB2F360
+capacity 9
+kept 8B19306E7F81E808 66 1
+kept 8B19306E7F81E808 66 0
+order 8B19306E7F81E808 16
+fish 8B19306E7F81E808 16 66 106
+recent Atlantic Spadefish  4 lb 2 oz
