@@ -135,11 +135,12 @@ inline uint64_t landingFor(uint64_t now, uint64_t latestSeq, uint64_t latestMs, 
     return latestSeq;
 }
 
-enum class State { Idle, Opening, Ready, Locked, Vanilla, Confirming, Closing, Holding, Committing,
+enum class State { Idle, Opening, Ready, Locked, Vanilla, Confirming, Exiting, Closing, Holding, Committing,
                    Committed, Released, Cancelled, Quarantined };
 inline const char* name(State s) {
-    static const char* names[] = {"idle", "opening", "ready", "locked", "vanilla", "confirming", "closing",
-                                  "holding", "committing", "committed", "released", "cancelled", "quarantined"};
+    static const char* names[] = {"idle", "opening", "ready", "locked", "vanilla", "confirming", "exiting",
+                                  "closing", "holding", "committing", "committed", "released", "cancelled",
+                                  "quarantined"};
     return names[int(s)];
 }
 
@@ -152,6 +153,7 @@ struct Out {
 struct Timing {
     uint64_t openMs = 1500;     // no ack to OPEN: stay vanilla
     uint64_t confirmMs = 1500;  // no ack to CONFIRM: cancel before touching anything
+    uint64_t exitMs = 500;      // after the screen closes, a release for this ped may still follow
     uint64_t closeMs = 1000;    // injected B must lead to this ped's release request
     uint64_t stowMs = 10000;    // stow evidence after the hold ends, else quarantine
     uint64_t retryMs = 250;     // resend an unacknowledged message (same nonce)
@@ -168,7 +170,7 @@ public:
     State state() const { return state_; }
     const std::string& reason() const { return reason_; }
     uint64_t screen() const { return screen_; }
-    bool busy() const { return pending_ || interfering(); }
+    bool busy() const { return pending_ || interfering() || state_ == State::Exiting; }
 
     std::vector<Out> take() {
         std::vector<Out> out;
@@ -178,12 +180,15 @@ public:
 
     // The fishing script made Throw Back for ped. landing from landingFor().
     void screenOpened(uint64_t now, Ref ped, Ref player, uint64_t landing) {
+        expire(now);
         if (busy()) {
             ++screen_;
+            stale_ = true;  // events of this unbound screen must not touch the older state
             log("screen while busy stays vanilla");
             return;
         }
         ++screen_;
+        stale_ = false;
         ped_ = ped;
         landing_ = landing;
         gen_.clear();
@@ -200,9 +205,11 @@ public:
 
     // The fishing script also made its own Keep prompt: a mission screen.
     void missionEvidence(uint64_t now) {
+        expire(now);
+        if (stale_) return;
         if (interfering()) return log("mission evidence after confirmation ignored");
         if (state_ == State::Opening || state_ == State::Ready || state_ == State::Locked ||
-            state_ == State::Confirming) {
+            state_ == State::Confirming || state_ == State::Exiting) {
             const bool reserved = state_ != State::Locked;
             hidePrompt();
             state_ = State::Vanilla;
@@ -211,15 +218,19 @@ public:
         }
     }
 
+    // The game closes the screen before it asks for the release in the same frame, so an exit
+    // is decided only when no release for this ped follows within exitMs.
     void screenClosed(uint64_t now) {
+        expire(now);
+        if (stale_) return;
         open_ = false;
         switch (state_) {
         case State::Opening:
         case State::Ready:
         case State::Confirming:
             hidePrompt();
-            finish(State::Cancelled, "exit");
-            send(now, Kind::Cancel, "exit");
+            state_ = State::Exiting;
+            deadline_ = now + t_.exitMs;
             break;
         case State::Locked:
         case State::Vanilla:
@@ -232,8 +243,10 @@ public:
 
     // Raw pad state, sampled on the script fiber.
     void pad(uint64_t now, bool a, bool b) {
+        expire(now);
         const bool edge = a && !aWasDown_;
         aWasDown_ = a;
+        if (stale_) return;
         if (state_ == State::Confirming && b) {
             bSeen_ = true;  // A+B: B wins, nothing touched yet
             hidePrompt();
@@ -251,7 +264,7 @@ public:
 
     // Observer: the script asks to release the fish for ped. true holds the request back.
     bool releaseRequest(uint64_t now, Ref ped) {
-        if (ped != ped_ || !ped.valid()) return false;
+        if (ped != ped_ || !ped.valid() || stale_) return false;
         if (state_ == State::Closing && now > deadline_) {
             // Too late to be ours: the fish goes back as in vanilla and nothing was held.
             effects_.push_back({Effect::StopInject, ""});
@@ -265,7 +278,10 @@ public:
             effects_.push_back({Effect::EndHold, ""});
             return true;
         }
-        if (state_ == State::Opening || state_ == State::Ready || state_ == State::Confirming) {
+        expire(now);
+        // Before any interference a release is the player's B, also after a cancel was sent.
+        if (state_ == State::Opening || state_ == State::Ready || state_ == State::Confirming ||
+            state_ == State::Exiting || state_ == State::Cancelled) {
             hidePrompt();
             finish(State::Released, "b");
             send(now, Kind::Cancel, "release");
@@ -277,12 +293,14 @@ public:
 
     // Positive evidence that this ped stowed this landing. Never a timer or a task clear.
     void stowEvidence(uint64_t now, Ref ped, uint64_t landing) {
+        expire(now);  // late evidence after the stow window does not commit
         if (state_ != State::Holding || ped != ped_ || landing != landing_) return log("stow evidence ignored");
         state_ = State::Committing;
         send(now, Kind::Stowed, "-");
     }
 
     void deliver(uint64_t now, const std::string& line) {
+        expire(now);  // an answer after its deadline finds the request already superseded
         Ack a;
         if (!parseAck(line, a) || a.session != session_) return;
         if (!gen_.empty() && a.gen != gen_) {
@@ -309,7 +327,27 @@ public:
         // Cancel: the state was already final.
     }
 
-    void tick(uint64_t now) {
+    void tick(uint64_t now) { expire(now); }
+
+    // Transport. Returns the line to write now, if any.
+    bool outgoing(uint64_t now, std::string& line) {
+        expire(now);
+        if (!pending_ || now < sendAt_) return false;
+        line = line_;
+        return true;
+    }
+    void written(uint64_t now, bool ok) {
+        sendAt_ = now + t_.retryMs;
+        if (!ok) {
+            ++failures_;
+            log(std::string("write failed: ") + name(kind_));
+        }
+    }
+    int failures() const { return failures_; }
+
+private:
+    // Deadlines, applied at the start of every event so no decision depends on tick order.
+    void expire(uint64_t now) {
         switch (state_) {
         case State::Opening:
             if (now > deadline_) {
@@ -322,6 +360,12 @@ public:
                 hidePrompt();
                 finish(State::Cancelled, "no-ack");
                 send(now, Kind::Cancel, "timeout");
+            }
+            break;
+        case State::Exiting:
+            if (now > deadline_) {
+                finish(State::Cancelled, "exit");
+                send(now, Kind::Cancel, "exit");
             }
             break;
         case State::Closing:
@@ -353,22 +397,6 @@ public:
         }
     }
 
-    // Transport. Returns the line to write now, if any.
-    bool outgoing(uint64_t now, std::string& line) {
-        if (!pending_ || now < sendAt_) return false;
-        line = line_;
-        return true;
-    }
-    void written(uint64_t now, bool ok) {
-        sendAt_ = now + t_.retryMs;
-        if (!ok) {
-            ++failures_;
-            log(std::string("write failed: ") + name(kind_));
-        }
-    }
-    int failures() const { return failures_; }
-
-private:
     std::string session_, gen_, reason_, line_, arg_;
     Timing t_;
     State state_ = State::Idle;
@@ -376,7 +404,7 @@ private:
     uint64_t landing_ = 0, screen_ = 0, nonce_ = 0, deadline_ = 0, sendAt_ = 0, first_ = 0;
     uint64_t nonceCounter_ = 0;
     Kind kind_ = Kind::Open;
-    bool pending_ = false, open_ = false, aWasDown_ = true, bSeen_ = false, prompt_ = false;
+    bool pending_ = false, open_ = false, aWasDown_ = true, bSeen_ = false, prompt_ = false, stale_ = false;
     int failures_ = 0;
     std::vector<Out> effects_;
 

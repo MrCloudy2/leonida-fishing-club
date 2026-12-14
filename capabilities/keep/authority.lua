@@ -87,12 +87,16 @@ M.text = {
     ["licence-2"] = "Buy Coastal licence to keep this fish", ["licence-3"] = "Buy Offshore licence to keep this fish",
     full = "Cooler full", kept = "Already kept", released = "Released", busy = "Keeping on catch screen",
     quarantined = "Keep under review", ["wrong-screen"] = "Different catch screen", ["no-grant"] = "Keep not confirmed",
-    ["no-species"] = "Not a Club species",
+    ["no-species"] = "Not a Club species", ["owner-changed"] = "Save owner changed",
+    ["no-ticket"] = "Keep request not recognised", ["ticket-reused"] = "Keep request not recognised",
+    ["no-outcome"] = "Keep not confirmed in time",
 }
 function M.describe(reason) return M.text[reason] or reason end
 
 local Authority = {}
 Authority.__index = Authority
+
+local function active(state) return state == "reserved" or state == "confirmed" end
 
 -- config:
 --   session      process session token (string of digits), as in landings.txt
@@ -119,6 +123,7 @@ function M.new(config)
     self.landings = {}   -- seq -> record
     self.order = {}      -- seqs, oldest first, for pruning
     self.latest = nil
+    self.highest = 0     -- newest landing sequence ever accepted
     self.lastNonce = 0
     self.review = {}     -- quarantined outcomes for manual review
     self.log = {}
@@ -139,30 +144,38 @@ function Authority:hello()
     return M.encodeAck("HELLO", self.session, 0, 0, "0.0", 0, self.gen, "ready", "-")
 end
 
--- A new landing replaces the offer. Unconfirmed reservations for older
--- landings are released; confirmed ones stay until their outcome arrives.
+-- A new landing replaces the offer. Landing events must arrive in sequence
+-- order: a replayed or older sequence is ignored, even after its record was
+-- pruned, so it can never reopen, replace or supersede anything. Unconfirmed
+-- reservations for older landings are released; confirmed ones stay until
+-- their outcome arrives. Returns true when the landing was accepted.
 function Authority:landed(seq, key, oz)
+    if math.type(seq) ~= "integer" or seq < 1 or seq <= self.highest then
+        self:note("landing ignored", tostring(seq))
+        return false
+    end
+    self.highest = seq
     local now = self.c.now()
     for _, s in ipairs(self.order) do
         local r = self.landings[s]
-        if r.state == "reserved" then
-            r.state, r.reason = "open", "superseded"
-            r.screen, r.player = nil, nil
-        end
+        if r.state == "reserved" then self:reopen(r, "superseded") end
     end
     local r = {seq = seq, key = key, oz = oz, state = "open", untilTick = now + self.offerMs}
     if not self.c.tierOf(key) then r.state, r.reason = "closed", "no-species" end
     self.landings[seq] = r
     self.order[#self.order + 1] = seq
     self.latest = seq
+    -- Keep the newest 32 records plus any live reservation.
     while #self.order > 32 do
-        local old = table.remove(self.order, 1)
-        local o = self.landings[old]
-        if o and o.state ~= "confirmed" then self.landings[old] = nil else table.insert(self.order, 1, old) break end
+        local index
+        for i, s in ipairs(self.order) do
+            if not active(self.landings[s].state) then index = i break end
+        end
+        if not index then break end
+        self.landings[table.remove(self.order, index)] = nil
     end
+    return true
 end
-
-local function active(state) return state == "reserved" or state == "confirmed" end
 
 function Authority:held(except)
     local n = 0
@@ -170,6 +183,12 @@ function Authority:held(except)
         if s ~= except and active(r.state) then n = n + 1 end
     end
     return n
+end
+
+-- An unconfirmed reservation goes back to open. The screen that held it is
+-- remembered, so the landing is never silently rebound to another screen.
+function Authority:reopen(r, why)
+    r.state, r.reason, r.screen, r.player, r.owner = "open", why, nil, nil, nil
 end
 
 -- Context gates apply to the native path. Unknown means vanilla.
@@ -180,6 +199,13 @@ function Authority:context(m)
     if mission ~= "free" then return "mission-unknown" end
     local p = self.c.player and self.c.player()
     if p ~= nil and m and m.player ~= p then return "wrong-player" end
+end
+
+-- A message must come from the screen and player the landing is bound to.
+function Authority:mismatch(r, m)
+    local screen, player = r.screen or r.lastScreen, r.player or r.lastPlayer
+    if player and m.player ~= player then return "wrong-player" end
+    if screen and m.screen ~= screen then return "wrong-screen" end
 end
 
 -- Landing gates: latest, unexpired and still undecided.
@@ -218,25 +244,48 @@ function Authority:quarantine(seq, why, r)
     self:note("quarantined", seq, why)
 end
 
+-- Deadlines are enforced before every message and phone call, not only on
+-- tick. Unconfirmed holds lapse with the offer; a confirmed hold without an
+-- outcome is uncertain and goes to review, never to the cooler.
+function Authority:expire()
+    local now = self.c.now()
+    for seq, r in pairs(self.landings) do
+        if r.state == "reserved" and now > r.untilTick + self.graceMs then
+            self:reopen(r, "expired")
+        elseif r.state == "confirmed" and now > r.deadline then
+            self:quarantine(seq, "no-outcome", r)
+        end
+    end
+end
+Authority.tick = Authority.expire
+
 function Authority:apply(m)
     local r = self.landings[m.seq]
-    local bound = r and active(r.state) and r.screen
-    if bound and (m.player ~= r.player) then return "denied", "wrong-player" end
     if m.kind == "OPEN" or m.kind == "CONFIRM" then
-        if r and r.state == "confirmed" then
-            if r.screen ~= m.screen then return "denied", "wrong-screen" end
-            return "confirmed", "-"
+        if r then
+            local bad = self:mismatch(r, m)
+            if bad then return "denied", bad end
         end
+        -- Once confirmed, never retracted: the native side may already act on it.
+        if r and r.state == "confirmed" then return "confirmed", "-" end
         local gate = self:context(m)
-        if gate then return "vanilla", gate end
+        if gate then
+            if r and r.state == "reserved" then self:reopen(r, gate) end
+            return "vanilla", gate
+        end
+        if r and r.state == "reserved" and r.owner ~= self.c.owner() then
+            self:reopen(r, "owner-changed")
+            return "vanilla", "owner-changed"
+        end
         local live, why = self:landing(m.seq)
         if not live then return "denied", why end
         local rule = self:rules(live)
         if rule then
-            if live.state == "reserved" then live.state, live.screen, live.player = "open", nil, nil end
+            if live.state == "reserved" then self:reopen(live, rule) end
             return "locked", rule
         end
-        live.screen, live.player = m.screen, m.player
+        live.screen, live.player, live.owner = m.screen, m.player, self.c.owner()
+        live.lastScreen, live.lastPlayer = m.screen, m.player
         if m.kind == "OPEN" then
             live.state = "reserved"
             return "ready", "-"
@@ -247,33 +296,43 @@ function Authority:apply(m)
         self:note("confirmed", m.seq, m.screen)
         return "confirmed", "-"
     end
+    if not r then
+        if m.kind == "CANCEL" then return "cancelled", "-" end
+        self:quarantine(m.seq, m.kind == "STOWED" and "no-grant" or m.arg)
+        return "quarantined", m.kind == "STOWED" and "no-grant" or m.arg
+    end
+    local bad = self:mismatch(r, m)
+    if bad then return "denied", bad end
     if m.kind == "CANCEL" then
-        if not r or not active(r.state) then
-            return r and r.state == "committed" and "committed" or "cancelled", "-"
-        end
-        if r.screen ~= m.screen then return "denied", "wrong-screen" end
-        if m.arg == "release" then
-            r.state = "released"
-        else
-            r.state, r.reason, r.screen, r.player = "open", m.arg, nil, nil
+        if r.state == "committed" then return "committed", "-" end
+        if r.state == "quarantined" then return "quarantined", r.reason end
+        if m.arg == "release" and (active(r.state) or r.state == "open") then
+            -- Also a release that follows an earlier exit cancel: the fish went back.
+            r.state, r.reason, r.screen, r.player = "released", "release", nil, nil
+        elseif active(r.state) then
+            self:reopen(r, m.arg)
         end
         self:note("cancelled", m.seq, m.arg)
         return "cancelled", "-"
     end
     if m.kind == "STOWED" then
-        if r and r.state == "committed" and r.by == "native" and r.screen == m.screen then return "committed", "-" end
-        if not r or r.state ~= "confirmed" or r.screen ~= m.screen then
-            if r and r.state == "quarantined" then return "quarantined", r.reason end
-            self:quarantine(m.seq, "no-grant", r and r.state ~= "committed" and r or nil)
+        if r.state == "committed" and r.by == "native" then return "committed", "-" end
+        if r.state == "quarantined" then return "quarantined", r.reason end
+        if r.state ~= "confirmed" then
+            self:quarantine(m.seq, "no-grant", r.state ~= "committed" and r or nil)
             return "quarantined", "no-grant"
+        end
+        if r.owner ~= self.c.owner() then
+            self:quarantine(m.seq, "owner-changed", r)
+            return "quarantined", "owner-changed"
         end
         self:commit(r, "native")
         return "committed", "-"
     end
     -- UNSURE: the native side interfered and cannot show the outcome.
-    if r and r.state == "committed" then return "committed", "-" end
-    if r and r.state == "quarantined" then return "quarantined", r.reason end
-    self:quarantine(m.seq, m.arg, r and r.state == "confirmed" and r or nil)
+    if r.state == "committed" then return "committed", "-" end
+    if r.state == "quarantined" then return "quarantined", r.reason end
+    self:quarantine(m.seq, m.arg, r.state == "confirmed" and r or nil)
     return "quarantined", m.arg
 end
 
@@ -282,33 +341,39 @@ function Authority:handle(line)
     local m = M.parseRequest(line)
     if not m or m.session ~= self.session then return nil end
     if m.line == self.baseline then return nil end
+    self:expire()
     if m.nonce < self.lastNonce then return nil end
     if m.nonce == self.lastNonce then
-        return m.line == self.lastLine and self.lastAck or nil
+        if m.line ~= self.lastLine then return nil end
+        local r = self.landings[m.seq]
+        local state = r and r.state or "none"
+        if state == self.lastState then return self.lastAck end
+        -- The landing moved on (a deadline passed): answer the retry with the current state.
+        local status = state == "quarantined" and "quarantined" or state == "committed" and "committed" or "denied"
+        self.lastState = state
+        self.lastAck = M.encodeAck("ACK", m.session, m.seq, m.screen, m.player, m.nonce, self.gen, status,
+            r and r.reason or state)
+        return self.lastAck
     end
     local status, reason = self:apply(m)
-    self.lastNonce, self.lastLine = m.nonce, m.line
+    local r = self.landings[m.seq]
+    self.lastNonce, self.lastLine, self.lastState = m.nonce, m.line, r and r.state or "none"
     self.lastAck = M.encodeAck("ACK", m.session, m.seq, m.screen, m.player, m.nonce, self.gen, status, reason)
     self:note(m.kind, m.seq, m.screen, m.nonce, "->", status, reason)
     return self.lastAck
 end
 
--- Timeouts. Unconfirmed holds lapse with the offer; a confirmed hold without
--- an outcome is uncertain and goes to review, never to the cooler.
-function Authority:tick()
-    local now = self.c.now()
-    for seq, r in pairs(self.landings) do
-        if r.state == "reserved" and now > r.untilTick + self.graceMs then
-            r.state, r.reason, r.screen, r.player = "open", "expired", nil, nil
-        elseif r.state == "confirmed" and now > r.deadline then
-            self:quarantine(seq, "no-outcome", r)
-        end
-    end
+local function validTicket(t)
+    return type(t) == "string" and #t > 0 and #t <= 80 and t:match("^[%w%-]+$") ~= nil
 end
 
--- Phone path. The ticket is bound to the landing, not to the view revision,
--- so republishing the view does not invalidate it. Returns ticket or nil, reason.
+-- Phone path. The ticket is issued for one landing and bound to it, not to
+-- the view revision, so republishing the view does not invalidate it.
+-- fresh is the view's new ticket, used only if the landing has none yet.
+-- Returns ticket or nil, reason.
 function Authority:phoneTicket(fresh)
+    self:expire()
+    if not validTicket(fresh) then return nil, "no-ticket" end
     local seq = self.latest
     if not seq then return nil, "no-offer" end
     local r, why = self:landing(seq)
@@ -317,20 +382,27 @@ function Authority:phoneTicket(fresh)
     if self.c.mission() == "mission" then return nil, "mission" end
     local rule = self:rules(r)
     if rule then return nil, rule end
-    r.ticket = r.ticket or fresh
+    if not r.ticket then
+        for _, x in pairs(self.landings) do
+            if x.ticket == fresh then return nil, "ticket-reused" end
+        end
+        r.ticket = fresh
+    end
     return r.ticket
 end
 
 -- The phone's keep is simulated (the game still plays Throw Back) and commits
--- at once. It wins over an unconfirmed native reservation, never over a
--- confirmed one. Returns true or false, reason.
+-- at once. Only a ticket issued by phoneTicket for this landing is accepted.
+-- It wins over an unconfirmed native reservation, never over a confirmed one.
+-- Returns true or false, reason.
 function Authority:phoneKeep(ticket)
+    self:expire()
+    if not validTicket(ticket) then return false, "no-ticket" end
     local r
-    for _, s in ipairs(self.order) do
-        local x = self.landings[s]
+    for _, x in pairs(self.landings) do
         if x.ticket == ticket then r = x end
     end
-    if not r then return false, "no-offer" end
+    if not r then return false, "no-ticket" end
     if r.state == "confirmed" then return false, "busy" end
     local live, why = self:landing(r.seq)
     if not live then return false, why end

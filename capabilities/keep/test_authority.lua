@@ -85,7 +85,7 @@ do
     local same = K.encodeRequest("CANCEL", SESSION, 7, 1, ME, w.nonce, "release")
     eq(w.auth:handle(same), nil, "same nonce, different content ignored")
     eq(w.auth:status(7), "confirmed")
-    eq(select(2, w.send("STOWED", 7, {screen = 2})), "no-grant", "other screen cannot commit")
+    eq(select(2, w.send("STOWED", 7, {screen = 2})), "wrong-screen", "other screen cannot commit")
     eq(#w.cooler, 0)
     print("keep authority: wrong player, stale, partial, duplicate and reordered OK")
 end
@@ -105,7 +105,8 @@ do
     assert(w.cooler[1].landing ~= w.cooler[2].landing)
     eq(select(2, w.send("STOWED", 8, {screen = 3})), "no-grant", "phone keep is not a native grant")
     eq(#w.cooler, 2)
-    eq(select(2, w.send("OPEN", 7, {screen = 4})), "kept")
+    eq(select(2, w.send("OPEN", 7, {screen = 4})), "wrong-screen")
+    eq(select(2, w.send("OPEN", 7)), "kept")
     print("keep authority: two identical fish OK")
 end
 
@@ -260,8 +261,9 @@ do
     local w4 = world()
     w4.auth:landed(7, "AAAA", 20)
     eq(w4.send("OPEN", 7, {nonce = 5000}), "ready")
-    eq(w4.send("OPEN", 7, {nonce = 3, screen = 2}), nil, "restarted counter without a base is ignored")
-    eq(w4.send("OPEN", 7, {nonce = 900000, screen = 2}), "ready")
+    w4.auth:landed(8, "AAAA", 20)
+    eq(w4.send("OPEN", 8, {nonce = 3, screen = 1}), nil, "restarted counter without a base is ignored")
+    eq(w4.send("OPEN", 8, {nonce = 900000, screen = 1}), "ready")
     print("keep authority: reload and crash boundaries OK")
 end
 
@@ -286,8 +288,151 @@ do
     eq(w.send("CONFIRM", 7), "confirmed")
     eq(w.send("UNSURE", 7, {arg = "no-stow"}), "quarantined")
     eq(w.send("STOWED", 7), "quarantined")
-    eq(w.send("CANCEL", 7, {arg = "exit"}), "cancelled")
+    eq(w.send("CANCEL", 7, {arg = "exit"}), "quarantined", "a quarantined outcome stays under review")
     eq(w.auth:status(7), "quarantined")
     eq(#w.cooler, 0)
     print("keep authority: timeouts and quarantine OK")
+end
+
+-- Review of c2dcb1e, finding 1: replayed or older landing events never replace state
+do
+    local w = world()
+    assert(w.auth:landed(1, "AAAA", 12))
+    assert(w.auth:phoneKeep(assert(w.auth:phoneTicket("t1"))))
+    eq(w.auth:landed(1, "AAAA", 12), false, "replayed landing ignored")
+    local t, why = w.auth:phoneTicket("t2")
+    assert(not t and why == "kept")
+    assert(not w.auth:phoneKeep("t2"))
+    eq(#w.cooler, 1, "replay cannot produce a second item")
+    assert(w.auth:landed(2, "AAAA", 12))
+    eq(w.send("OPEN", 2), "ready")
+    eq(w.auth:landed(1, "AAAA", 12), false, "older landing ignored")
+    eq(w.auth:status(2), "reserved", "older event does not supersede the newer reservation")
+    for seq = 3, 45 do assert(w.auth:landed(seq, "AAAA", 12)) end
+    eq(w.auth.landings[1], nil, "pruned")
+    eq(w.auth:landed(1, "AAAA", 12), false, "replay after pruning ignored")
+    eq(w.auth:landed(30, "AAAA", 12), false)
+    eq(w.auth.latest, 45)
+    assert(w.auth:landed(46, "AAAA", 12), "distinct newer sequence accepted")
+    eq(w.auth:landed(0, "AAAA", 12), false)
+    eq(w.auth:landed(47.5, "AAAA", 12), false)
+    print("keep authority: replayed, older and pruned landings ignored OK")
+end
+
+-- Finding 2: tickets must be issued for the landing before they redeem it
+do
+    local w = world()
+    w.auth:landed(1, "AAAA", 12)
+    for _, bad in ipairs({false, "", "unissued", "a b", string.rep("x", 81)}) do
+        local ok, why = w.auth:phoneKeep(bad or nil)
+        assert(not ok and why == "no-ticket", tostring(bad))
+    end
+    local t, why = w.auth:phoneTicket(nil)
+    assert(not t and why == "no-ticket")
+    t, why = w.auth:phoneTicket("")
+    assert(not t and why == "no-ticket")
+    eq(#w.cooler, 0)
+    local t1 = assert(w.auth:phoneTicket("t1"))
+    w.auth:landed(2, "AAAA", 12)
+    local ok
+    ok, why = w.auth:phoneKeep(t1)
+    assert(not ok and why == "stale-landing", "a ticket redeems only its own landing")
+    t, why = w.auth:phoneTicket("t1")
+    assert(not t and why == "ticket-reused")
+    local t2 = assert(w.auth:phoneTicket("t2"))
+    assert(w.auth:phoneKeep(t2))
+    eq(#w.cooler, 1)
+    print("keep authority: missing, empty and unissued tickets refused OK")
+end
+
+-- Finding 3: no silent rebinding, owner change between reservation and acknowledgement
+do
+    local w = world()
+    w.auth:landed(7, "AAAA", 20)
+    eq(w.send("OPEN", 7, {screen = 1}), "ready")
+    eq(select(2, w.send("CONFIRM", 7, {screen = 2})), "wrong-screen")
+    eq(w.auth:status(7), "reserved")
+    eq(select(2, w.send("CANCEL", 7, {screen = 2, arg = "release"})), "wrong-screen")
+    eq(select(2, w.send("CANCEL", 7, {screen = 1, arg = "exit"})), "-")
+    eq(select(2, w.send("CONFIRM", 7, {screen = 2})), "wrong-screen", "an exit does not free the landing for another screen")
+    eq(w.send("CONFIRM", 7, {screen = 1}), "confirmed")
+
+    w = world()
+    w.auth:landed(7, "AAAA", 20)
+    eq(w.send("OPEN", 7), "ready")
+    w.owner = "lucia"
+    local s, r = w.send("CONFIRM", 7)
+    assert(s == "vanilla" and r == "owner-changed")
+    eq(w.auth:status(7), "open")
+
+    w = world()
+    w.auth:landed(7, "AAAA", 20)
+    eq(w.send("CONFIRM", 7), "confirmed")
+    w.owner = "lucia"
+    s, r = w.send("STOWED", 7)
+    assert(s == "quarantined" and r == "owner-changed")
+    eq(#w.cooler, 0)
+
+    -- Reload stays safe: the new generation knows only new landings.
+    local w2 = world({gen = "g2", baseline = w.lastLine})
+    w2.nonce = w.nonce
+    w2.auth:landed(8, "AAAA", 20)
+    eq(w2.send("OPEN", 8, {screen = 5}), "ready")
+    eq(select(2, w2.send("CONFIRM", 7, {screen = 1})), "no-offer")
+    print("keep authority: screen binding and owner change OK")
+end
+
+-- Finding 4: deadlines hold at message handling, without a tick
+do
+    local w = world()
+    w.auth:landed(7, "AAAA", 20)
+    eq(w.send("CONFIRM", 7), "confirmed")
+    local confirm = w.lastLine
+    w.now = w.now + 31000
+    eq(w.send("STOWED", 7), "quarantined", "late stow before any tick")
+    eq(#w.cooler, 0)
+
+    w = world()
+    w.auth:landed(7, "AAAA", 20)
+    eq(w.send("CONFIRM", 7), "confirmed")
+    confirm = w.lastLine
+    w.now = w.now + 31000
+    local a = K.parseAck(w.auth:handle(confirm))
+    assert(a.status == "quarantined" and a.reason == "no-outcome", "cached confirmation not replayed past the deadline")
+
+    w = world()
+    w.auth:landed(7, "AAAA", 20)
+    eq(w.send("OPEN", 7), "ready")
+    w.now = w.now + 92000
+    eq(select(2, w.send("CONFIRM", 7)), "expired")
+    local t, why = w.auth:phoneTicket("t1")
+    assert(not t and why == "expired")
+    print("keep authority: deadlines enforced at message handling OK")
+end
+
+-- Finding 5: release after an exit cancel, stale releases
+do
+    local w = world()
+    w.auth:landed(7, "AAAA", 20)
+    eq(w.send("OPEN", 7), "ready")
+    eq(w.send("CANCEL", 7, {arg = "exit"}), "cancelled")
+    eq(w.send("CANCEL", 7, {arg = "release"}), "cancelled", "release after the exit was delivered")
+    eq(w.auth:status(7), "released")
+    local t, why = w.auth:phoneTicket("t1")
+    assert(not t and why == "released")
+    eq(#w.cooler, 0)
+
+    w = world()
+    w.auth:landed(1, "AAAA", 20)
+    eq(w.send("OPEN", 1, {screen = 1}), "ready")
+    local old = w.msg("CANCEL", 1, {screen = 1, arg = "release"})
+    w.auth:landed(2, "AAAA", 20)
+    eq(w.send("OPEN", 2, {screen = 2}), "ready")
+    eq(w.auth:handle(old), nil, "stale nonce")
+    eq(w.send("CANCEL", 1, {screen = 1, arg = "release"}), "cancelled")
+    eq(w.auth:status(2), "reserved", "an older release does not touch the newer landing")
+    eq(w.send("CONFIRM", 2, {screen = 2}), "confirmed")
+    eq(w.send("STOWED", 2, {screen = 2}), "committed")
+    eq(#w.cooler, 1)
+    print("keep authority: release after exit and stale releases OK")
 end

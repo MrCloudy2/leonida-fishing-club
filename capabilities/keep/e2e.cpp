@@ -286,6 +286,54 @@ void secondCatch() {
     assert(s.c.state() == State::Vanilla && s.c.reason() == "no-landing");
     std::puts("keep e2e: release then identical second catch, no rebinding OK");
 }
+// Review finding 5, end to end: screen off, then the release request in the same frame.
+void closeThenRelease() {
+    {
+        Sim s("6 1 jason free 11.22");
+        s.land(1);
+        s.open();
+        s.c.screenClosed(s.now);
+        assert(!s.release());
+        s.steps(20);
+        assert(s.c.state() == State::Released);
+        assert(s.lua.ask("PHONE 4242-1-1") == "NO released");
+        assert(s.state() == "COOLER 0 - REVIEW 0");
+    }
+    {  // the exit cancel is delivered and acknowledged before the release arrives
+        Sim s("6 1 jason free 11.22");
+        s.land(1);
+        s.open();
+        s.c.screenClosed(s.now);
+        s.steps(20);
+        assert(s.c.state() == State::Cancelled && !s.c.busy());
+        assert(!s.release());
+        s.steps(4);
+        assert(s.c.state() == State::Released);
+        assert(s.lua.ask("PHONE 4242-1-1") == "NO released");
+        assert(s.state() == "COOLER 0 - REVIEW 0");
+    }
+    {  // a stale release for the first landing cannot touch the second
+        Sim s("6 1 jason free 11.22");
+        s.land(1);
+        s.open();
+        s.c.screenClosed(s.now);
+        assert(!s.release());
+        s.steps(4);
+        const auto oldRelease = s.request;
+        s.land(2);
+        s.open();
+        assert(s.c.state() == State::Ready);
+        assert(s.lua.ask("REQ " + oldRelease) == "NONE");  // replayed line, old nonce
+        s.press();
+        s.steps(2);
+        assert(s.release());
+        s.c.stowEvidence(s.now, ped, 2);
+        s.steps(4);
+        assert(s.state() == "COOLER 1 native:4242:2:true REVIEW 0");
+        assert(s.lua.ask("PHONE 4242-9-9") == "NO kept");
+    }
+    std::puts("keep e2e: close before release, delivered exit cancel and stale release OK");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -300,4 +348,5 @@ int main(int argc, char** argv) {
     lockedAndVanilla();
     noStowAndDamage();
     secondCatch();
+    closeThenRelease();
 }

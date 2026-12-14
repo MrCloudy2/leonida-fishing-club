@@ -58,7 +58,16 @@ KEEP1 <ACK|HELLO> <session> <landing> <screen> <player> <nonce> <generation> <st
   landing sequence, unique per session, so two identical fish are two landings. screen counts
   catch screens on the native side. player is the ped's two cells. The native side drops a
   screen whose ped is not the player's, or with no landing in the last 15 s that an earlier
-  screen has not already used. A reply must match all five fields and the nonce.
+  screen has not already used. A reply must match all five fields and the nonce. Lua binds a
+  landing to the first screen and player that reserve it and refuses any other screen or player
+  for that landing, also after an exit cancel. It never rebinds silently.
+- **Landing order.** `landed` accepts only a sequence above every sequence seen so far. A
+  replayed or older landing event is ignored, also after its record was pruned, so it cannot
+  reopen a kept or released catch or supersede a newer reservation.
+- **Deadlines.** Both sides apply their deadlines at the start of every event: each message,
+  pad sample, release request, stow evidence, phone call and write. No decision depends on a
+  periodic tick having run first. A retried request whose landing has moved on since its
+  first answer gets the current state, not the cached `confirmed`.
 - **Ordering.** Nonces rise per session. Lua ignores older nonces, re-acknowledges an
   identical repeat and ignores a different message under a used nonce. Each request is
   self-contained, so a CONFIRM that overwrote an unread OPEN still works.
@@ -78,9 +87,13 @@ KEEP1 <ACK|HELLO> <session> <landing> <screen> <player> <nonce> <generation> <st
 | ready | Fresh A edge (a held A from the catch does not count) | confirming | CONFIRM sent. Nothing touched |
 | locked | A | locked | ignored and logged |
 | ready, confirming | B (release request for this ped) | released | release passes. CANCEL release |
+| opening, ready, confirming | screen closed | exiting (0.5 s) | prompt removed. Nothing sent yet |
+| exiting | release request for this ped | released | release passes. CANCEL release |
+| exiting | 0.5 s without a release | cancelled | CANCEL exit |
+| cancelled (before interference) | release request for this ped | released | release passes. CANCEL release |
 | confirming | B down before the answer (A+B) | released | release passes. Late `confirmed` ignored |
 | confirming | `locked r` (licence expired, cooler full) | locked | prompt locked. B vanilla |
-| confirming | no answer in 1.5 s, screen exit | cancelled | none. CANCEL |
+| confirming | no answer in 1.5 s, also when the late answer is the next event | cancelled | none. CANCEL timeout |
 | confirming | matching `confirmed`, screen open, no B | closing | prompt removed, B injected |
 | closing | release request for this ped within 1 s | holding | request held back, hold ended (task clear) |
 | closing | release for another ped | closing | that release passes |
@@ -88,33 +101,41 @@ KEEP1 <ACK|HELLO> <session> <landing> <screen> <player> <nonce> <generation> <st
 | closing | 1 s, screen still open | cancelled | injection stopped. CANCEL no-effect |
 | closing | 1 s, screen closed, no release seen | quarantined | UNSURE no-release |
 | holding | stow evidence for this ped and landing | committing | STOWED sent |
-| holding | 10 s without stow evidence | quarantined | UNSURE no-stow |
+| holding | 10 s without stow evidence, also when late evidence is the next event | quarantined | UNSURE no-stow |
 | closing, holding, committing | new Lua generation | quarantined | UNSURE lua-reload |
 | committing | `committed` / other | committed / quarantined | — |
 | any | mission evidence before confirmation | vanilla | prompt removed. CANCEL mission |
+| busy (outcome outstanding) | another screen opens | unchanged | that screen stays vanilla and its events are ignored |
 
 | Lua landing state | Message or call | Next | Cooler |
 |---|---|---|---|
 | open | OPEN, all gates pass | reserved (slot held) | 0 |
 | open/reserved | CONFIRM, all gates pass | confirmed, legality fixed | 0 |
-| any | OPEN/CONFIRM, owner or mission unknown, mission, wrong player | unchanged, `vanilla` | 0 |
+| — | `landed` with a sequence not above every earlier one | ignored | 0 |
+| bound | any message from another screen or player | unchanged, `denied wrong-screen/wrong-player` | 0 |
+| any | OPEN/CONFIRM, owner or mission unknown, mission, wrong player | `vanilla`, an unconfirmed hold reopens | 0 |
+| reserved | CONFIRM after the save owner changed | open, `vanilla owner-changed` | 0 |
 | open/reserved | licence tier, clock, capacity incl. other holds | open, `locked` | 0 |
-| reserved/confirmed | CANCEL release | released (final) | 0 |
+| reserved/confirmed/open | CANCEL release (also after an exit cancel) | released (final) | 0 |
 | reserved/confirmed | CANCEL other | open (phone fallback allowed) | 0 |
-| confirmed | STOWED, same screen and player | committed | +1 |
+| confirmed | STOWED, same screen, player and owner, before the deadline | committed | +1 |
+| confirmed | STOWED after the owner changed | quarantined, review record | 0 |
 | committed | STOWED again | committed | 0 |
 | not confirmed | STOWED | quarantined, review record | 0 |
-| confirmed | UNSURE, or 30 s without outcome | quarantined, review record | 0 |
+| confirmed | UNSURE, or any event 30 s after confirmation | quarantined, review record | 0 |
 | reserved | offer lapses (90 s + 1 s grace) | open | 0 |
-| open/reserved | phone Keep with the landing ticket | committed (phone) | +1 |
+| open/reserved | phone Keep with the ticket issued for this landing | committed (phone) | +1 |
+| any | phone Keep with a missing, empty, malformed or unissued ticket | `no-ticket` | 0 |
 | confirmed | phone Keep | `busy` | 0 |
 | released/committed/quarantined | phone Keep, OPEN, CONFIRM | refused with reason | 0 |
 
 Outcomes: **B** releases as in vanilla. **A+B** releases. A press that arrives with B,
 or B before the answer, never leads to interference. **Held A** from the catch is ignored
 until A is released. **Loss** before landing has no landing. A landing without a screen
-lapses with the offer and binds no later screen. **Screen exit** before confirmation cancels.
-After interference it quarantines unless the release followed. The task clear and timers never count as stow.
+lapses with the offer and binds no later screen. **Screen exit** before confirmation waits
+0.5 s for the release that the game sends after closing the screen. A release makes it final,
+so the phone cannot keep a fish the player threw back. Without a release it cancels and the
+phone fallback stays available. After interference an exit quarantines unless the release followed. The task clear and timers never count as stow.
 
 ## Integration points for a later opt-in build
 
@@ -143,6 +164,22 @@ After interference it quarantines unless the release followed. The task clear an
   is enforced by the native check and by consistency of every later message with the OPEN.
 - Show locked reasons with a lock icon and a translated text. The prompt keeps the prototype's
   global "Store" label while the "Keep" text table is not loaded.
+
+## Remaining limits
+
+- **Stow evidence** is still missing (see above). Native keeps quarantine until it exists.
+- **Landing order across a Lua reload.** The authority is in memory, so a new generation starts
+  from the first sequence it is given. On main the Club only passes landings above the sequence
+  saved in club.txt, which blocks a replay of a catch kept before the reload. The module alone
+  cannot, without production persistence.
+- **Exit window.** The 0.5 s wait assumes the observed order (screen off, then the release in
+  the same frame, 6/6 VODKA catches on the prototype). A later release still ends as released,
+  but a phone Keep in the gap after an exit cancel would commit first. Needs a live check.
+- **Owner** is compared by equality of whatever `owner()` returns. Its meaning comes from S01/S04.
+- **Unbound screens.** A screen that opens while an earlier outcome is outstanding stays vanilla
+  and its events are ignored. If it had a landing, that landing lapses with the offer and the
+  phone fallback stays open for it.
+- The Lua side cannot compare the player's ped cells (see `player` above).
 
 ## Compatibility and rollback
 

@@ -257,6 +257,8 @@ void screenExit() {
         r.press();
         r.c.screenClosed(r.now);
         r.step();
+        assert(r.c.state() == State::Exiting && r.last().kind == "CONFIRM");
+        r.step(500);
         assert(r.c.state() == State::Cancelled && r.last().arg == "exit");
         r.c.deliver(r.now, r.ack("cancelled"));
         assert(!r.c.busy());
@@ -269,8 +271,8 @@ void screenExit() {
         auto confirmed = r.ack("confirmed");
         r.c.screenClosed(r.now);
         r.c.deliver(r.now, confirmed);
-        r.step();
-        assert(r.count(Effect::InjectB) == 0 && r.c.state() == State::Cancelled);
+        r.step(600);
+        assert(r.count(Effect::InjectB) == 0 && r.c.state() == State::Cancelled && r.last().arg == "exit");
     }
     {  // Injected B had no effect while the screen stayed open
         Rig r;
@@ -375,6 +377,96 @@ void reloadAndMission() {
     }
     std::puts("keep native: Lua reload, mission evidence and busy screens OK");
 }
+// Review of c2dcb1e, finding 4: deadlines hold without a tick in between
+void deadlinesWithoutTick() {
+    {
+        Rig r;
+        r.open();
+        r.reply("ready");
+        r.press();
+        const auto confirmed = r.ack("confirmed");
+        r.now += 5000;
+        r.c.deliver(r.now, confirmed);  // first event after the deadline
+        assert(r.c.state() == State::Cancelled && r.c.reason() == "no-ack");
+        r.step();
+        assert(r.count(Effect::InjectB) == 0 && r.last().kind == "CANCEL" && r.last().arg == "timeout");
+        assert(!r.c.releaseRequest(r.now, ped));
+    }
+    {
+        Rig r;
+        r.open();
+        const auto ready = r.ack("ready");
+        r.now += 5000;
+        r.c.deliver(r.now, ready);
+        r.step();
+        assert(r.c.state() == State::Vanilla && r.count(Effect::ShowActive) == 0);
+    }
+    {
+        Rig r;
+        r.open();
+        r.reply("ready");
+        r.press();
+        r.reply("confirmed");
+        assert(r.c.releaseRequest(r.now, ped));
+        r.now += 20000;
+        r.c.stowEvidence(r.now, ped, 7);  // late evidence, no tick since the hold
+        assert(r.c.state() == State::Quarantined && r.c.reason() == "no-stow");
+        r.step();
+        assert(r.last().kind == "UNSURE");
+    }
+    std::puts("keep native: deadlines enforced at every event OK");
+}
+
+// Finding 5: the game closes the screen, then asks for the release in the same frame
+void closeBeforeRelease() {
+    {
+        Rig r;
+        r.open();
+        r.reply("ready");
+        r.c.screenClosed(r.now);
+        assert(!r.c.releaseRequest(r.now, ped));
+        r.step();
+        assert(r.c.state() == State::Released && r.last().kind == "CANCEL" && r.last().arg == "release");
+        r.step(1000);
+        assert(r.last().arg == "release");
+    }
+    {  // The exit cancel was already delivered when the release arrives
+        Rig r;
+        r.open();
+        r.reply("ready");
+        r.c.screenClosed(r.now);
+        r.step(600);
+        assert(r.c.state() == State::Cancelled && r.last().arg == "exit");
+        r.reply("cancelled");
+        assert(!r.c.busy() && !r.c.releaseRequest(r.now, ped));
+        r.step();
+        assert(r.c.state() == State::Released && r.last().arg == "release");
+    }
+    {  // A pressed, screen closed, release: B wins, nothing touched
+        Rig r;
+        r.open();
+        r.reply("ready");
+        r.press();
+        const auto confirmed = r.ack("confirmed");
+        r.c.screenClosed(r.now);
+        assert(!r.c.releaseRequest(r.now, ped));
+        r.c.deliver(r.now, confirmed);
+        r.step();
+        assert(r.c.state() == State::Released && r.count(Effect::InjectB) == 0 && r.last().arg == "release");
+    }
+    {  // An unbound screen while busy cannot move the older state
+        Rig r;
+        r.open();
+        r.reply("ready");
+        r.c.screenClosed(r.now);
+        r.c.screenOpened(r.now, ped, ped, 8);
+        r.c.screenClosed(r.now);
+        assert(!r.c.releaseRequest(r.now, ped));
+        r.step(600);
+        assert(r.c.state() == State::Cancelled && r.last().seq == 7 && r.last().arg == "exit");
+    }
+    std::puts("keep native: close before release resolves as release OK");
+}
 }  // namespace
 
 int main() {
@@ -386,4 +478,6 @@ int main() {
     releaseCases();
     screenExit();
     reloadAndMission();
+    deadlinesWithoutTick();
+    closeBeforeRelease();
 }
