@@ -3,6 +3,7 @@
 #include "marker.h"
 
 using m01::Point;
+using m01::Look;
 static Hash joaat(const char* name) {
     Hash h = 0;
     while (*name) { h += *name++; h += h << 10; h ^= h >> 6; }
@@ -34,8 +35,9 @@ struct Game {
         auto p = ENTITY::GET_ENTITY_COORDS(e, TRUE);
         return {p.x,p.y,p.z};
     }
-    int add(Point p) {
-        int id = MAP::BLIP_ADD_FOR_COORDS(joaat("blip_style_objective"), {p.x,p.y,p.z});
+    int add(Point p, Look look) {
+        const char* style = look == Look::StoreBoat ? "blip_style_store" : "blip_style_objective";
+        int id = MAP::BLIP_ADD_FOR_COORDS(joaat(style), {p.x,p.y,p.z});
         trace("add",id,p);
         return id;
     }
@@ -50,7 +52,10 @@ struct Game {
         trace("read", id, {p.x,p.y,p.z});
         return {p.x,p.y,p.z};
     }
-    void sprite(int id) { HUD::SET_BLIP_SPRITE(id, joaat("blip_objective"), FALSE); }
+    void sprite(int id, Look look) {
+        const char* icon = look == Look::StoreBoat ? "blip_boat" : "blip_objective";
+        HUD::SET_BLIP_SPRITE(id, joaat(icon), FALSE);
+    }
     bool move(int id, Point p) { return HUD::SET_BLIP_COORDS(id, {p.x,p.y,p.z}); }
     void remove(int id) {
         // Adapted from ACDevkit/Kerosene engine_vicehook.cpp (Kerosene-LICENSE).
@@ -86,7 +91,7 @@ static void run() {
         if (!f) continue;
         int key = fgetc(f);
         fclose(f);
-        if (!DeleteFileW(file) || key == EOF || !strchr("cmhsdp", key)) continue;
+        if (!DeleteFileW(file) || key == EOF || !strchr("cbmhsdp", key)) continue;
         auto result = marker.command(char(key));
         char line[200];
         snprintf(line, sizeof line, "M01 %c %s waypoint=%d route=%d", key, result,

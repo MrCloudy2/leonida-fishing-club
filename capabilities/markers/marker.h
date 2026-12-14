@@ -2,6 +2,7 @@
 #include <cmath>
 
 namespace m01 {
+enum class Look { Objective, StoreBoat };
 struct Point { float x, y, z; };
 inline bool valid(Point p) {
     return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z)
@@ -14,6 +15,7 @@ template<class Game> class Marker {
     using Owner = decltype(game.player());
     Owner owner{};
     Point at{};
+    Look look = Look::Objective;
     int id = 0;
     bool hidden = false;
     bool blocked = false;
@@ -44,7 +46,8 @@ public:
         }
         if (!id) {
             if (!hidden) {
-                if (key != 'c') return "empty";
+                if (key != 'c' && key != 'b') return "empty";
+                look = key == 'b' ? Look::StoreBoat : Look::Objective;
                 owner = game.player();
                 if (!owner.valid()) return "no player";
                 at = game.origin(owner);
@@ -52,7 +55,7 @@ public:
                 at.x += 32;
                 if (!game.claim()) return quarantine();
             }
-            id = game.add(at);
+            id = game.add(at, look);
             if (!id || id == -1) {
                 id = 0;
                 if (!hidden) game.release();
@@ -60,11 +63,12 @@ public:
             }
             hidden = false;
             if (!matches()) return quarantine();
-            game.sprite(id);
+            game.sprite(id, look);
             return "created";
         }
         if (!matches()) return quarantine();
         switch (key) {
+        case 'b':
         case 'c': return "already created";
         case 'm': {
             Point next = at;
