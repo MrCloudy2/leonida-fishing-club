@@ -1,6 +1,6 @@
 # Task board
 
-**Next pair** · [S02](tasks/S02.md) has the live testing slot. [F04a](tasks/F04a.md) runs offline in a separate worktree. The owner starts each assignment. Submit separate GitHub PRs against main.
+**Next pair** · [F04b](tasks/F04b.md) has the live testing slot. [S03](tasks/S03.md) runs offline in a separate worktree. The owner starts each assignment. Submit separate GitHub PRs against main.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -9,14 +9,16 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | Brief | Status | Needed for |
 |---|---|---|
 | [S01 — Save isolation and payment recovery](tasks/S01.md) | [Merged #1](https://github.com/MrCloudy2/leonida-fishing-club/pull/1) · offline only | 0.4 ledger design and migration tests |
-| [S02 — Read-only identity probe](tasks/S02.md) | Ready · exclusive live slot | Before production ledger changes |
+| [S02 — Read-only identity probe](tasks/S02.md) | [Merged #4](https://github.com/MrCloudy2/leonida-fishing-club/pull/4) · incomplete identity evidence | Before production ledger changes |
+| [S03 — Load evidence replay](tasks/S03.md) | Offline only | Load completion validation |
 | [E01 — Real keep and release](tasks/E01.md) | Prototype only · final integration requires S01 implementation | 0.5 legal retention |
 | [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | 0.5 dock loop |
 | [E03 — Witnessed poaching](tasks/E03.md) | After E01 and dealer consent | 0.6 log-only witness trials |
 | [F01 — Reel, struggle and recovery](tasks/F01.md) | Ready · independent | 0.4 cast dataset |
 | [F02 — Test for fatigue and line tension](tasks/F02.md) | After F01 | 0.4 fight evidence |
 | [F03 — Species selection and weight](tasks/F03.md) | After F01 | 0.4 selection evidence |
-| [F04a — Offline skill prototype](tasks/F04a.md) | Ready · offline only | F04 rank and adapter tests |
+| [F04a — Offline skill prototype](tasks/F04a.md) | [Merged #3](https://github.com/MrCloudy2/leonida-fishing-club/pull/3) · simulation | F04 rank and adapter tests |
+| [F04b — Reel input observation](tasks/F04b.md) | Exclusive live slot · read-only | Before native scaling |
 | [F04 — Earned reel speed](tasks/F04.md) | After F04a · persistence requires verified ownership and mission checks | 0.4 skill trials |
 | [C01 — Field guide and additional species](tasks/C01.md) | Ready · independent | 0.6 species validation |
 | [P01 — Magazine introduction and phone SDK](tasks/P01.md) | Ready · independent | 0.5 invitation and 0.6 app API |

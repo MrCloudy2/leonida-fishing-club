@@ -17,7 +17,7 @@ Early alpha, public source only. No binary release. At takeover the private remo
 
 ## Decisions and next review
 
-[PR #1](https://github.com/MrCloudy2/leonida-fishing-club/pull/1) merged at 7b8b130. Nine ledger tests passed. Accept the installation-wide lock on uncertain claims for the simulation. The synthetic checkpoint receipt cannot authorize real payouts. Run [S02](../tasks/S02.md) before production ledger work.
+[PR #1](https://github.com/MrCloudy2/leonida-fishing-club/pull/1) merged at 7b8b130. Nine ledger tests passed. Accept the installation-wide lock on uncertain claims for the simulation. The synthetic checkpoint receipt cannot authorize real payouts. S02 merged in #4 at 1eac0e3. Seven manual loads matched the slot read. Backups can mimic reads. Lucia, lineage, completion and transaction inclusion remain unverified. [S03](../tasks/S03.md) tests false positives offline.
 
 [PR #2](https://github.com/MrCloudy2/leonida-fishing-club/pull/2) merged at f84f832. The [marker demo](../capabilities/markers/README.md) passed offline checks and cross-build. VODKA logs support objective movement, removal and recreation. Scale zero failed. Store icons, active routes, coexistence and ownership across reload remain open. No Club integration.
 
@@ -27,4 +27,4 @@ Keep [E01](../tasks/E01.md) on the local prototype. Require a visible locked A w
 
 The owner authorized public main on 14 December 2026. Keep local research branches separate. The original core uses MIT and phone/ uses GPL-3.0-only. See [notices](../NOTICE.md) and [binary release gates](../ROADMAP.md#before-public-release). Before publication the remote held only main, with no releases, Actions runs or artifacts. A pattern scan of the 94 historical file blobs through 4d29483 found no common credential or home-path matches. This was a limited review.
 
-Run [F04a](../tasks/F04a.md) offline alongside S02 before a live reel-speed trial. Preserve ordinary loss conditions. Its proposed balance needs playtesting. All agents may adapt compatible features under the [reuse workflow](../CONTRIBUTING.md#reusing-other-mods).
+F04a merged in #3 at 2023841 with 18 passing simulator tests. [F04b](../tasks/F04b.md) has exclusive live access for baseline observations only. Preserve ordinary loss conditions. Its proposed balance needs playtesting. All agents may adapt compatible features under the [reuse workflow](../CONTRIBUTING.md#reusing-other-mods).

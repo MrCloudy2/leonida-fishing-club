@@ -18,11 +18,11 @@ Checked items describe implementation. See [evidence by branch](docs/state.md) f
 
 ## 0.4 · Understand the fight and protect progress
 
-**First priority** — validate save and character identity with [S02](tasks/S02.md) after the merged S01 offline recovery model. Review the migration before changing live state. The local Keep demo makes this more urgent than adding a buyer.
+**First priority** — distinguish completed loads from incidental reads in [S03](tasks/S03.md). S02 found a slot signal but could not verify character switching or story ownership. Review the migration before changing live state. The local Keep demo makes this more urgent than adding a buyer.
 
 **Fight research question** — does releasing the reel change the fish's behaviour, line tension, or both? Capture the first struggle, pause, recovery and loss reason on matched casts. Separate a line snap from a fish crossing under the boat. Keep uncertain results labelled. [Research protocol](research/README.md)
 
-- [ ] Prototype [earned reel speed](tasks/F04.md) using the EasyFishing research. Reward practice while preserving tension and loss. Verify save ownership before persisting ranks.
+- [ ] Validate [live reel input](tasks/F04b.md) after the offline rank prototype. Reward practice while preserving tension and loss. Verify save ownership before persisting ranks.
 - [ ] Measure time to calm, reel input, steering and tension cues. Test whether later bursts shorten or lengthen. Only show a fatigue meter if a stable signal survives another session.
 - [ ] Identify when species and weight are chosen. Record lure, water, time, weather and fishing area. Estimate species rarity and weight distributions with sample counts. Avoid treating only landed fish as all bites.
 - [ ] Scope the ledger to save and character, recover incomplete payments safely and test game-time jumps.
