@@ -12,7 +12,6 @@ struct Session {
 struct Stub {
     bool ready = true, live = false, claimed = false, stuck = false;
     int session = 1, result = 42, adds = 0, writes = 0;
-    float size = 1;
     Point point{};
     bool available() { return ready; }
     bool claim() { if (claimed) return false; return claimed = true; }
@@ -24,7 +23,6 @@ struct Stub {
     Point position(int id) { assert(exists(id)); return point; }
     void sprite(int id) { assert(exists(id)); ++writes; }
     bool move(int id, Point p) { assert(exists(id)); ++writes; point=p; return true; }
-    bool scale(int id, float n) { assert(exists(id)); ++writes; size=n; return true; }
     void remove(int id) { assert(exists(id)); ++writes; live=stuck; }
 };
 using Probe = m01::Marker<Stub>;
@@ -40,14 +38,19 @@ int main() {
     g.result=42;
     for (int i=1; i<=2; ++i) {
         expect('c',"created"); expect('c',"already created");
-        assert(g.adds==2+i && g.point.x==42 && g.point.y==20);
+        assert(g.adds==2*i+1 && g.point.x==42 && g.point.y==20);
         Probe reload(g);
         assert(!strcmp(reload.command('c'),"ownership uncertain; restart"));
         expect('m',"moved"); assert(g.point.y==52);
-        expect('h',"scale zero"); assert(g.live && !g.size);
-        expect('s',"scale one"); assert(g.size==1);
+        expect('h',"hidden; removed"); assert(!g.live && g.claimed);
+        expect('c',"hidden"); expect('h',"hidden");
+        expect('s',"created"); assert(g.live && g.point.y==52);
+        expect('s',"already visible");
         expect('d',"removed"); expect('d',"empty"); assert(!g.live && !g.claimed);
     }
+    expect('c',"created"); expect('h',"hidden; removed");
+    g.result=0; expect('s',"creation failed"); expect('p',"hidden");
+    expect('d',"disposed hidden"); assert(!g.live && !g.claimed);
     for (int fault=0; fault<4; ++fault) {
         Stub bad;
         Probe probe(bad);

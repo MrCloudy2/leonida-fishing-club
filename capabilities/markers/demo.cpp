@@ -17,7 +17,7 @@ struct Game {
         constexpr uint64_t ids[] = {
             0x6471F11FF69D8A77, 0x6C660BB25792A0F9, 0x09692FFDAAB262AC,
             0xBF7F4C4E327D05E8, 0x684259FCDFE3CE68, 0xF812ADA38B08B2CD,
-            0x1DC2B631B0098B0A, 0x84D05DA82C78BBE9, 0xB8555AB50D3C3625
+            0x1DC2B631B0098B0A, 0xB8555AB50D3C3625
         };
         for (auto hash : ids) if (!nativeExists(hash)) return false;
         return true;
@@ -51,7 +51,6 @@ struct Game {
         return {p.x,p.y,p.z};
     }
     void sprite(int id) { HUD::SET_BLIP_SPRITE(id, joaat("blip_objective"), FALSE); }
-    bool scale(int id, float n) { return HUD::SET_BLIP_SCALE(id, n); }
     bool move(int id, Point p) { return HUD::SET_BLIP_COORDS(id, {p.x,p.y,p.z}); }
     void remove(int id) {
         // Adapted from ACDevkit/Kerosene engine_vicehook.cpp (Kerosene-LICENSE).
