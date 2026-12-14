@@ -12,7 +12,9 @@ Read [README.md](README.md), then pick the assigned ID in [TASKS.md](TASKS.md). 
 
 ## Coordination
 
-The owner chooses and starts implementation agents. Work on one assigned brief. The coordinator maintains [state](docs/state.md), priorities and integration decisions. Use the base in the brief, especially for unmerged research. Keep shared Lua changes serial.
+The owner controls assignment and may authorize the coordinator to dispatch work. Work on one assigned brief. The coordinator maintains [state](docs/state.md), priorities and integration decisions. Use the base in the brief, especially for unmerged research. Keep shared Lua changes serial.
+
+Before every assignment, the coordinator compares a fresh context with the best available existing worker, including workers from other tasks. Record the choice and one short reason in the dispatch note. Estimate how much the worker must read or rediscover, including any likely repeat compaction. Check the latest handoff, relevant evidence and recent work first. Treat compaction as a signal to check what survived. Reuse a worker for a focused follow-up when useful context remains. Prefer fresh context when the brief and artifacts are sufficient and the old history adds little. Keep worktree continuity separate from context choice. Preserve pending edits, evidence and exclusive testing rights. This decision does not itself authorize a launch or provider change.
 
 Before designing a feature or investigating game internals, survey existing implementations. Start with [research leads](research/prior-art.md), then check current GTA VI repositories, releases, mod lists and discussions. Follow videos back to source. Use comparable RAGE work if needed. Record links, revisions, actual mechanisms, differences, evidence quality and the decision to adopt, adapt or reject. Document unsuccessful searches and continue the investigation. Verify assumptions locally. Never copy unlicensed code or proprietary assets.
 
