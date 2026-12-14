@@ -1,0 +1,21 @@
+{
+  "startup": [[0,"ready"],[1,"payload",8],[2,"payload",8],[3,"fade"],[4,"heartbeat"],[30000,"quiet"]],
+  "headers": [[0,"ready"],[1,"header",8],[2,"header",9],[3,"save_status"]],
+  "backup": [[0,"ready"],[1,"payload",8],[1,"payload",9],[1,"sweep"]],
+  "cancel": [[0,"ready"],[1,"begin",8,1,"a"],[2,"payload",8],[3,"cancel"],[4,"synthetic_applied",8,1,"a"]],
+  "failed": [[0,"ready"],[1,"begin",8,1,"a"],[2,"delivered",8,1,"a"],[3,"failed"],[4,"synthetic_applied",8,1,"a"]],
+  "loss": [[0,"ready"],[1,"begin",8,1,"a"],[2,"delivered",8,1,"a"],[3,"lost"],[4,"ready"],[5,"synthetic_applied",8,1,"a"]],
+  "reordered": [[0,"ready"],[1,"begin",8,1,"a"],[2,"synthetic_applied",8,1,"a"],[3,"delivered",8,1,"a"],[4,"synthetic_applied",8,1,"a"]],
+  "read_only": [[0,"ready"],[1,"begin",8,1,"a"],[2,"delivered",8,1,"a"],[3,"heartbeat"],[4,"fade"],[5,"quiet"]],
+  "save_as": [[0,"ready"],[1,"begin",8,1,"a"],[2,"delivered",8,1,"a"],[3,"synthetic_applied",8,1,"a"],[4,"destination",9],[5,"autosave",15]],
+  "A_B_A": [
+    [0,"ready"],[1,"begin",8,1,"a"],[2,"delivered",8,1,"a"],[3,"delivered",8,1,"a"],[4,"synthetic_applied",8,1,"a"],
+    [5,"begin",9,2,"a"],[6,"delivered",9,2,"a"],[7,"synthetic_applied",9,2,"a"],
+    [8,"begin",8,3,"a"],[9,"delivered",8,3,"a"],[10,"synthetic_applied",8,3,"a"]
+  ],
+  "rollback": [
+    [0,"ready"],[1,"begin",8,1,"old"],[2,"delivered",8,1,"old"],[3,"synthetic_applied",8,1,"old",195],
+    [4,"begin",8,2,"later"],[5,"delivered",8,2,"later"],[6,"synthetic_applied",8,2,"later",195],
+    [7,"restart"],[8,"ready"],[9,"begin",8,3,"old"],[10,"delivered",8,3,"old"],[11,"synthetic_applied",8,3,"old",195]
+  ]
+}
