@@ -1,6 +1,6 @@
 # Task board
 
-**Current pair** · [S04](tasks/S04.md) has exclusive live access. [F01](tasks/F01.md) is complete. Further live fight trials await the testing slot. Each assignment returns a separate GitHub PR against main. Use a Requires input prompt for any owner playtest.
+**Testing slot free.** F01 and S04 are merged. The next live fight trial needs synchronized player annotations. Defer more load trials until independent delivery and application evidence is available.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -11,7 +11,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [S01 — Save isolation and payment recovery](tasks/S01.md) | [Merged #1](https://github.com/MrCloudy2/leonida-fishing-club/pull/1) · offline only | 0.4 ledger design and migration tests |
 | [S02 — Read-only identity probe](tasks/S02.md) | [Merged #4](https://github.com/MrCloudy2/leonida-fishing-club/pull/4) · incomplete identity evidence | Before production ledger changes |
 | [S03 — Load evidence replay](tasks/S03.md) | [Merged #5](https://github.com/MrCloudy2/leonida-fishing-club/pull/5) · offline replay | Load completion validation |
-| [S04 — Confirm a selected load](tasks/S04.md) | Exclusive live slot · read-only | Save ownership |
+| [S04 — Confirm a selected load](tasks/S04.md) | [Merged #8](https://github.com/MrCloudy2/leonida-fishing-club/pull/8) · completion unproven | Save ownership |
 | [E01 — Real keep and release](tasks/E01.md) | Prototype only · final integration requires S01 implementation | 0.5 legal retention |
 | [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | 0.5 dock loop |
 | [E03 — Witnessed poaching](tasks/E03.md) | After E01 and dealer consent | 0.6 log-only witness trials |
