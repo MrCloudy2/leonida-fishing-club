@@ -32,4 +32,4 @@ F04a merged in #3 at 2023841 with 18 passing simulator tests. F04b merged in #6 
 
 ## Current assignments
 
-[E01a](../tasks/E01a.md) builds the Keep reservation offline against simulated transport. [F02](../tasks/F02.md) owns live tests for the first annotated struggle trials. Automate routine work and reserve owner prompts for gameplay.
+E01a merged in #9 at c311a58 after five review fixes. The offline C++ controller and Lua authority pass fault and replay tests. Before native integration verify stow evidence, ownership, mission exclusion, durable replay protection and the 500 ms exit window. Test phone actions racing a delayed release. No live activation. [F02](../tasks/F02.md) owns live tests for the first annotated struggle trials. Automate routine work and reserve owner prompts for gameplay.
