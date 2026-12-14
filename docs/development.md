@@ -38,5 +38,6 @@ CLUB_ENV is a trusted Bash script. The default local fallback is ../larp-build/e
 | Model keys and suggested fishing conditions | Club/species.txt and Club/guide.txt |
 | Phone input, rendering and icons | phone/apps.rs, phone/prepare.py and phone/*.svg |
 | Native build integration | prepare.py, build.sh and phone/build.sh |
+| Keep reservation and acknowledgement (offline, not wired in) | capabilities/keep/ |
 
 The catalogue, check-build and replay helpers are optional local investigations. They expect adjacent data or a particular recorded session. Keep those inputs outside version control. Use synthetic data for regression tests. Never copy a runtime Club directory into the source tree.
