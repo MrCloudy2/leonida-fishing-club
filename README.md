@@ -4,9 +4,9 @@
 
 A story-mode fishing mod for **GTA VI on LarpCity and VODKA**. Land fish, fill a field guide, beat your best five-fish round and earn rewards through Club contracts. The Club and Catch Log run on the in-game phone.
 
-**0.3.1 · private test build** · Xbox Series 1.0.2.1 · ViceMenu 0.9.0
+**EARLY ALPHA · 0.3.1 internal test build · no public release** · Xbox Series 1.0.2.1 · ViceMenu 0.9.0
 
-[Roadmap](ROADMAP.md) · [Pick a Claude task](TASKS.md) · [Build and test](docs/development.md) · [Phone app API](phone/README.md) · [Fishing research](research/README.md)
+[Roadmap](ROADMAP.md) · [Task board](TASKS.md) · [Contributing](CONTRIBUTING.md) · [Branch evidence](docs/state.md) · [Mod survey](research/prior-art.md) · [Build and test](docs/development.md) · [Phone app API](phone/README.md) · [Fishing research](research/README.md)
 
 ![Six screens from the offline renderer showing Overview, sorted Species, fish details, Cooler, Cup and Quests](docs/club.png)
 
@@ -49,13 +49,13 @@ Open **Cooler** within 90 real seconds of landing a fish, before the next catch.
 
 Use up and down to select an upgrade or discard the first fish without payment. Six slots are free. Nine slots cost $100 in pending rewards and the final upgrade to twelve costs another $200. Upgrades survive licence expiry.
 
-**Keeping is simulated.** The original Throw Back animation still plays. A works inside the app only. Native catch controls, vendors and an optional dealer introduction are planned.
+**Keeping is simulated.** The original Throw Back animation still plays. On main, A works inside the app only. An unmerged prototype adds a native Store prompt. Vendors and dealer introductions remain planned.
 
 ## Install on a test profile
 
 1. Close the game. Back up the entire test save and mods directory. Use a separate story-mode profile. The Club currently shares progress across characters and save slots in one installation.
 2. Start with ViceMenu.asi 0.9.0 and the matching supported game build. Build the [test package](docs/development.md) or use a trusted Club build. This repository contains source only.
-3. Copy the package's mods directory over the test profile's mods directory. Keep exactly one ViceHook.dll, the modified version in the package. Disable the previous CatchMonitor, manual traces and other phone renderers. Preserve the Club state files when updating.
+3. Copy the package's mods directory over the test profile's mods directory. Keep exactly one ViceHook.dll, the modified version in the package. Verify its hash after other installs. The [0.9.1 installer](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) can replace custom builds. Disable the previous CatchMonitor, manual traces and other phone renderers. Preserve the Club state files when updating.
 4. Enable native mods and set `CLUB_PHONE=1` in the launcher environment. On Linux use the port's supported Proton launcher. Allow the pipeline cache to warm up.
 5. Check `mods/ViceHook.log` for “Club ready” and “automatic landings ready”. Check `logs/club-phone.log` for “local phone apps started”. If troubleshooting, leave CLUB_PHONE unset to run the detector and ViceMenu without the phone renderer.
 

@@ -1,0 +1,24 @@
+# Coordinator handoff · 14 December 2026
+
+Early alpha, no public release. At takeover the private remote had only main at 0e3f9f8, no open issues or PRs. Two clean local development tips share that base. The separate Larp checkout has a local Wine rendering fix and is outside this integration.
+
+| Baseline | Evidence | Limits |
+|---|---|---|
+| main · 0e3f9f8 | Landing reports on LarpCity and VODKA. VODKA rendered 0.3 phone frames. Offline C++, Lua, four Python tests and phone suite passed at takeover. | 0.3.1 has simulated phone Keep. Wallet, full controller flow, time changes and mission exclusions need live checks. |
+| e01-event-probe · b6869c4 | Included in the Keep branch. Six reported VODKA releases share the catch-screen and release sequence. | Diagnostic only. No independent merge needed. |
+| e01-native-keep · 2b1ebf1 | Five reported VODKA catches. A Store above B, cooler write and recast without a throw demonstrated. Offline suite including seven Python tests and phone checks passed. | Local, opt-in, unmerged. No verified stow animation or Larp parity. No new game run or Windows build during takeover. |
+
+## Boundaries worth preserving
+
+- Xbox Series 1.0.2.1, timestamp 1794606036. The modified ViceHook observes both entity cells, correlates a model with a bone query and weight within 250 ms of the bone, and suppresses repeats for ten seconds. The bridge flushes a 32-event history outside the observer. Session and sequence identify events, not saves.
+- Club/main.lua owns progress and validation. The [phone](../phone/README.md) renders local views. A ticket authorizes a request against a view, not a durable catch or receipt. The wallet checks build, image size and code signatures. Keep build-specific offsets in wallet.inc. Preserve the ledger header.
+- On the Keep branch read research/natives.md and research/e01-keep.md. The B callback did not surface through ordinary queue polling. Script-fiber prompts must die with the screen. The mission label is unavailable in free roam. Hiding a prompt does not grey it. Current A simulates B for closure and interrupts the hold. The game still treats the fish as released.
+- The prototype logs success even if opening action.txt fails and starts closure without Lua acknowledgement. Release suppression checks a short time window and flag but does not bind the call to the captured ped. Treat both as integration blockers. A stale ticket, simultaneous B, or mission must never lose a fish or consume unrelated input.
+
+## Decisions and next review
+
+Start [S01](../tasks/S01.md). Then [E01](../tasks/E01.md) on the local prototype. Require a visible locked A with the reason, preserve B and verify cleanup. Keep shops behind both gates. Review [independent leads](../research/prior-art.md) before commissioning capabilities. Show the owner a prompt API draft before any upstream PR. Update this page at handoff with new tips, evidence and unresolved risks.
+
+## Source publication
+
+GitHub identifies Kerosene-LICENSE as the repository licence. It covers the attributed Kerosene work. The phone component is GPL-3.0-only. No project-wide licence was selected here. Before changing visibility, settle terms for original work with the owner, check catalogue and other third-party provenance, inspect all refs and hosted artifacts for private material, and confirm the intended audience. The initial main history path and common credential-pattern checks were limited. Do not publish local research branches by default. See [release gates](../ROADMAP.md#before-public-release).

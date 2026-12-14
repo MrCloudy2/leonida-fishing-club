@@ -6,9 +6,12 @@ dest="$build/FishingClub-0.3.1-test"
 mkdir -p "$dest"/{mods/scripts/Club,notices,phone-source,phone,docs,research}
 cp "$build/out/ViceHook.dll" "$build/phone/club_phone.dll" "$dest/mods/"
 cp Club/{main.lua,manifest.ini,species.txt,guide.txt} "$dest/mods/scripts/Club/"
-cp README.md ROADMAP.md TASKS.md CLAUDE.md Kerosene-LICENSE "$dest/"
-cp docs/{development.md,integration.md,club.png} "$dest/docs/"
-cp research/{README.md,example.csv,fights.py} "$dest/research/"
+cp README.md ROADMAP.md TASKS.md CLAUDE.md AGENTS.md CONTRIBUTING.md Kerosene-LICENSE "$dest/"
+mkdir -p "$dest"/{tasks,capabilities/{markers,models}}
+cp tasks/*.md "$dest/tasks/"
+for area in markers models; do cp "capabilities/$area/README.md" "$dest/capabilities/$area/"; done
+cp docs/{development.md,integration.md,state.md,club.png} "$dest/docs/"
+cp research/{README.md,prior-art.md,example.csv,fights.py} "$dest/research/"
 cp phone/{README.md,club.svg} "$dest/phone/"
 cp -r "$build"/phone/{club.rgba,log.rgba,club.svg,log.svg,Cargo.lock,Cargo.toml,src,LICENSE,FONT-LICENSE,DejaVuSans-Bold.ttf} "$dest/phone-source/"
 cp Kerosene-LICENSE "$build"/vicehook/{LICENSE,NOTICE.md,data/LICENSE-nativedb} "$dest/notices/"
@@ -19,6 +22,15 @@ from pathlib import Path
 import sys,zipfile
 root=Path(sys.argv[1])
 with zipfile.ZipFile(str(root)+'.zip','w',zipfile.ZIP_DEFLATED) as z:
-    for f in [root/'README.md',root/'ROADMAP.md',*(root/name for name in 'TASKS.md CLAUDE.md Kerosene-LICENSE phone/club.svg docs/development.md docs/integration.md docs/club.png research/README.md research/example.csv research/fights.py'.split()),root/'SHA256SUMS',*(root/line.split('  ',1)[1] for line in (root/'SHA256SUMS').read_text().splitlines()),*root.glob('notices/*'),root/'phone/README.md',*root.glob('phone-source/**/*')]:
+    files = [
+        "README.md", "ROADMAP.md", "TASKS.md", "CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md",
+        "Kerosene-LICENSE", "phone/club.svg", "phone/README.md", "docs/development.md",
+        "docs/integration.md", "docs/state.md", "docs/club.png", "research/README.md",
+        "research/prior-art.md", "research/example.csv", "research/fights.py",
+        "capabilities/markers/README.md", "capabilities/models/README.md", "SHA256SUMS",
+        *sorted(Path("tasks").glob("*.md")),
+        *(line.split("  ", 1)[1] for line in (root/"SHA256SUMS").read_text().splitlines()),
+    ]
+    for f in [*(root/name for name in files), *root.glob("notices/*"), *root.glob("phone-source/**/*")]:
         if f.is_file(): z.write(f,f.relative_to(root))
 PY

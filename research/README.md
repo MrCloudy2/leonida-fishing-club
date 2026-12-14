@@ -48,6 +48,8 @@ The opt-in probe samples selected script calls. It keeps up to four seconds of r
 
 ## Native Keep investigation
 
+Historical baseline on main. The later [branch results](../docs/state.md) supersede the capture plan below. Start with the [E01 brief](../tasks/E01.md) and [prior art](prior-art.md).
+
 On VODKA 1.0.2.1 the first broader capture covered 47 UI candidates through a landing and returned zero calls. A separate 24-call animation and cleanup trace around another landing and release produced three active candidates. The trace deduplicates argument sets. None of the distinct calls identified a release transition. A controller B edge preceded disappearance of the HUD by about half a second in the latter trial. That delay must never trigger a keep or a simulated B press.
 
 The retired desktop prototype demonstrated a licence-checked ledger write. It could not start a stow animation or exit the catch scene. Keep it out of the game launcher.
