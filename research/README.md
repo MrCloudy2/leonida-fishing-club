@@ -33,6 +33,8 @@ The script groups by spot, lure, mode and response. It reports every ending sepa
 | Scripted cycle | Similar burst timing across different reel input | Randomised onset times and frame rates |
 | Break risk | A consistent warning or overload before a confirmed snap | Escapes, collisions, cancellation and near misses |
 
+**F02 results.** [Fight trials](fight-trials.md) found a fast tension field and a per-burst pull that decays 0.9× per burst whatever the input, on a fixed cycle of about 12 s. The break cue is still untested. The probe is [trial.cpp](../capabilities/reeling/trial.cpp).
+
 For instrumentation, the installed native list contains TASK::_GET_HOLD_TO_REEL_SETTING_ENABLED and bait operations. The setting describes input mode. A named setting is not a tension measurement. Start with a read-only, opt-in recorder outside the reward path. Keep timestamps in milliseconds. Use bounded buffers and flush away from gameplay callbacks. Compare candidates on unseen casts and a new session. Report uncertainty or no signal when warranted.
 
 Species and weight are unknown on many losses. Matching only by successful catch weight can hide the hardest fights. Avoid conditioning the primary comparison on successful landings. Any later risk estimate needs a defined time horizon, labelled attempts including losses, enough independent trials, and validation on held-out sessions.

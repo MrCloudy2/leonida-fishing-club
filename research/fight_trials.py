@@ -23,6 +23,8 @@ STICK_REEL = 16384    # conservative half-axis, as in F04b replay
 STEER_DEAD = 8000
 GAP_MS = 150
 RELEASE_WINDOW_MS = 1000
+RELEASE_MIN_MS = 600  # a pause, not the gap between two taps
+TAP_MS = 400          # button mode: a press keeps reeling on for this long
 SHAKE = 0.5           # vanilla tension shake threshold read by the probe
 
 
@@ -63,7 +65,7 @@ def parse(lines):
 
 
 def intent(s):
-    """Physical reel intent from the pad, by raw hold-to-reel setting. None if unknown."""
+    """Instantaneous physical reel control from the pad, by raw hold-to-reel setting. None if unknown."""
     if s.buttons < 0:
         return None
     if s.mode == 1:
@@ -73,6 +75,23 @@ def intent(s):
     return None
 
 
+def reeling(rows):
+    """Physical reeling per row. Button mode is tapped, so a press within TAP_MS keeps it on."""
+    out, last_press = [], None
+    for s in rows:
+        now = intent(s)
+        if now is None:
+            out.append(None)
+            continue
+        if s.mode == 1:
+            if now:
+                last_press = s.timer
+            out.append(last_press is not None and s.timer - last_press <= TAP_MS)
+        else:
+            out.append(now)
+    return out
+
+
 def steer(s):
     if s.buttons < 0:
         return None
@@ -80,7 +99,7 @@ def steer(s):
 
 
 def fights(samples):
-    """Split into hooked blocks. Each keeps the exit phase and any following rod samples."""
+    """Split into hooked blocks. Each keeps the exit phase and the first following sample."""
     fight = None
     for s in samples:
         if fight is not None:
@@ -105,47 +124,90 @@ def fights(samples):
         yield fight
 
 
-def bursts(rows):
-    """Contiguous runs of the struggle bit, in ms from the hook, with truncation marked."""
-    t0, out, start = rows[0].timer, [], None
-    for s in rows:
-        on = s.rod >= 0 and bool(s.rod & STRUGGLE_BIT)
-        if on and start is None:
-            start = s
-        elif not on and start is not None:
-            out.append(dict(onset_ms=start.timer - t0, length_ms=s.timer - start.timer, complete=True))
-            start = None
-    if start is not None:
-        out.append(dict(onset_ms=start.timer - t0, length_ms=rows[-1].timer - start.timer, complete=False))
-    return out
-
-
 def finite(values):
     return [v for v in values if v is not None and math.isfinite(v)]
 
 
-def releases(rows):
-    """Physical release edges during the fight, with the tension response over the next second.
+def _median(values):
+    values = finite(values)
+    return statistics.median(values) if values else None
 
-    A tension signal should fall quickly after release. Report the drop and the time until the
-    tension first falls below half of its value at release. Edges with a gap inside the window
-    are excluded instead of interpolated.
+
+def bursts(rows):
+    """Runs of the struggle bit in ms from the hook, each with the following calm.
+
+    pull is the median rod +0x94 inside the run, calm_pull the median in the calm after it.
+    A run or calm cut by the end of the fight is incomplete and gives no length comparison.
     """
+    t0, runs, start = rows[0].timer, [], 0
+    for i in range(1, len(rows) + 1):
+        if i == len(rows) or _bit(rows[i]) != _bit(rows[start]):
+            runs.append((_bit(rows[start]), start, i))
+            start = i
+    out = []
+    for k, (on, a, b) in enumerate(runs):
+        if not on:
+            continue
+        end = rows[b].timer if b < len(rows) else rows[-1].timer
+        burst = dict(onset_ms=rows[a].timer - t0, length_ms=end - rows[a].timer, complete=b < len(rows),
+                     pull=_median(s.f94 for s in rows[a:b]), calm_ms=None, calm_pull=None)
+        if k + 1 < len(runs):
+            _, c, d = runs[k + 1]
+            burst["calm_pull"] = _median(s.f94 for s in rows[c:d])
+            if d < len(rows):
+                burst["calm_ms"] = rows[d].timer - rows[c].timer
+            # Tension decay after the struggle ends, regardless of reeling.
+            zero = next((s.timer - rows[c].timer for s in rows[c:d] if s.tension <= 0), None)
+            burst.update(tension_at_calm=rows[c].tension if math.isfinite(rows[c].tension) else None,
+                         calm_zero_ms=zero)
+        out.append(burst)
+    return out
+
+
+def _bit(s):
+    return s.rod >= 0 and bool(s.rod & STRUGGLE_BIT)
+
+
+def releases(rows):
+    """Physical releases with positive tension, and the tension response while released.
+
+    The release time is the last press (or stick sample) before at least RELEASE_MIN_MS without
+    reeling. Report the drop, the time to half and to zero within RELEASE_WINDOW_MS. A gap inside
+    the window excludes the edge instead of interpolating.
+    """
+    on = reeling(rows)
     out = []
     for i in range(1, len(rows)):
-        a, b = intent(rows[i - 1]), intent(rows[i])
-        if a is not True or b is not False or not math.isfinite(rows[i].tension):
+        if on[i - 1] is not True or on[i] is not False:
             continue
-        start, base = rows[i], rows[i].tension
-        window = [s for s in rows[i:] if s.timer - start.timer <= RELEASE_WINDOW_MS]
+        # The physical release is the last reeling input before this row.
+        j = i - 1
+        if rows[j].mode == 1:
+            while j > 0 and not intent(rows[j]):
+                j -= 1
+        start, base = rows[j], rows[j].tension
+        if not math.isfinite(base) or base <= 0:
+            continue
+        stop = next((k for k in range(i, len(rows)) if on[k]), len(rows))
+        window = [s for s in rows[j:stop] if s.timer - start.timer <= RELEASE_WINDOW_MS]
+        span = (rows[stop].timer if stop < len(rows) else rows[-1].timer) - start.timer
         gaps = any(y.timer - x.timer > GAP_MS or y.ms - x.ms > GAP_MS for x, y in zip(window, window[1:]))
-        resumed = any(intent(s) for s in window)
-        half = next((s.timer - start.timer for s in window if s.tension <= base / 2), None) if base > 0 else None
+        half = next((s.timer - start.timer for s in window if s.tension <= base / 2), None)
+        zero = next((s.timer - start.timer for s in window if s.tension <= 0), None)
         out.append(dict(at_ms=start.timer - rows[0].timer, tension=base,
-                        drop=base - min(s.tension for s in window), half_ms=half,
-                        struggle=bool(start.rod >= 0 and start.rod & STRUGGLE_BIT),
-                        excluded="gap" if gaps else "resumed" if resumed else None))
+                        drop=base - min(s.tension for s in window), half_ms=half, zero_ms=zero, span_ms=span,
+                        struggle=_bit(start),
+                        excluded="gap" if gaps else "short" if span < RELEASE_MIN_MS else None))
     return out
+
+
+def idle_struggle(rows):
+    """Largest tension rise during struggle samples without physical reeling (expected near zero)."""
+    on = reeling(rows)
+    rises = [b.tension - a.tension for a, b, x, y in zip(rows, rows[1:], on, on[1:])
+             if x is False and y is False and _bit(a) and _bit(b)
+             and math.isfinite(a.tension) and math.isfinite(b.tension)]
+    return dict(pairs=len(rises), max_rise=max(rises) if rises else None)
 
 
 def break_cue(rows, after):
@@ -181,47 +243,57 @@ def summarize(fight, index):
     rows = fight["rows"]
     tension = finite(s.tension for s in rows)
     gaps = sum(1 for x, y in zip(rows, rows[1:]) if y.ms - x.ms > GAP_MS or not 0 < y.timer - x.timer <= GAP_MS)
-    b = bursts(rows)
-    for burst in b:
-        lo, hi = burst["onset_ms"], burst["onset_ms"] + burst["length_ms"]
-        inside = [s for s in rows if lo <= s.timer - rows[0].timer < hi]
-        t = finite(s.tension for s in inside)
-        i = [intent(s) for s in inside]
-        burst.update(peak_tension=max(t) if t else None, mean_tension=statistics.fmean(t) if t else None,
-                     reel_fraction=(sum(1 for x in i if x) / len(i)) if inside and None not in i else None)
     exit_phase = fight["exit"]
     cue = break_cue(rows, fight.get("after"))
     outcome = ("snap" if cue else "landed-presentation" if exit_phase == 11 else
                "interrupted" if exit_phase in ("interrupted", "eof") else "loss-unknown")
-    steering = {k: sum(1 for s in rows if steer(s) == k) for k in ("left", "right", "neutral")}
+    on = reeling(rows)
+    known = [x for x in on if x is not None]
     return dict(fight=index, mode=rows[0].mode, epoch=rows[0].epoch, samples=len(rows),
                 duration_ms=rows[-1].timer - rows[0].timer, gaps=gaps, exit=exit_phase, outcome=outcome,
                 line_start=rows[0].line, line_end=rows[-1].line,
                 tension_samples=len(tension), tension_max=max(tension) if tension else None,
-                f94=sorted(set(finite(s.f94 for s in rows)))[:4], f9c=sorted(set(finite(s.f9c for s in rows)))[:4],
-                pad=all(s.buttons >= 0 for s in rows), steering=steering,
-                bursts=b, releases=releases(rows), break_cue=cue)
+                pad=len(known) == len(rows), reel_fraction=(sum(known) / len(known)) if known else None,
+                steering={k: sum(1 for s in rows if steer(s) == k) for k in ("left", "right", "neutral")},
+                bursts=bursts(rows), releases=releases(rows), idle_struggle=idle_struggle(rows),
+                break_cue=cue)
+
+
+def _ratio(a, b):
+    return round(a / b, 4) if a is not None and b else None
 
 
 def compare(results):
     """Tension (fast release) versus a persistence candidate (later bursts), across fights."""
-    rel = [r for f in results for r in f["releases"] if r["excluded"] is None and r["tension"] > 0]
-    fast = [r for r in rel if r["half_ms"] is not None and r["half_ms"] <= 500]
-    complete = [(f["fight"], i, b["length_ms"], b["peak_tension"]) for f in results
-                for i, b in enumerate(f["bursts"]) if b["complete"]]
-    later = [c for c in complete if c[1] > 0]
-    first = [c for c in complete if c[1] == 0]
-    onsets = [b["onset_ms"] for f in results for b in f["bursts"][1:]]
-    spacing = [y["onset_ms"] - x["onset_ms"] for f in results for x, y in zip(f["bursts"], f["bursts"][1:])]
+    usable = [f for f in results if not f["gaps"]]
+    rel = [r for f in usable for r in f["releases"] if r["excluded"] is None]
+    pull_ratios = [_ratio(y["pull"], x["pull"]) for f in usable for x, y in zip(f["bursts"], f["bursts"][1:])]
+    calm_ratios = [_ratio(b["calm_pull"], b["pull"]) for f in usable for b in f["bursts"] if b["calm_pull"] is not None]
+    by_index = {}
+    for f in usable:
+        for i, b in enumerate(f["bursts"]):
+            entry = by_index.setdefault(i, dict(length_ms=[], calm_ms=[], onset_ms=[]))
+            entry["onset_ms"].append(b["onset_ms"])
+            if b["complete"]:
+                entry["length_ms"].append(b["length_ms"])
+            if b["calm_ms"] is not None:
+                entry["calm_ms"].append(b["calm_ms"])
+    tensions = [f["tension_max"] for f in usable if f["tension_max"] is not None]
+    idle = [f["idle_struggle"]["max_rise"] for f in usable if f["idle_struggle"]["max_rise"] is not None]
+    calm_zero = [b["calm_zero_ms"] for f in usable for b in f["bursts"]
+                 if b.get("tension_at_calm") and b.get("calm_zero_ms") is not None]
     return dict(
-        fights=len(results), eligible=sum(1 for f in results if not f["gaps"]),
-        release_edges=len(rel), release_fast_half=len(fast),
-        release_half_ms_median=statistics.median([r["half_ms"] for r in fast]) if fast else None,
-        excluded_releases=sum(1 for f in results for r in f["releases"] if r["excluded"]),
-        complete_bursts=len(complete), first_burst_ms=[c[2] for c in first], later_burst_ms=[c[2] for c in later],
-        burst_spacing_ms=spacing, later_onsets_ms=onsets,
-        breaks=[f["break_cue"] for f in results if f["break_cue"]],
-        outcomes={o: sum(1 for f in results if f["outcome"] == o) for o in {f["outcome"] for f in results}})
+        fights=len(results), without_gaps=len(usable),
+        outcomes={o: sum(1 for f in results if f["outcome"] == o) for o in sorted({f["outcome"] for f in results})},
+        tension_max=max(tensions) if tensions else None, tension_over_shake=sum(1 for t in tensions if t >= SHAKE),
+        idle_struggle_max_rise=max(idle) if idle else None,
+        releases=len(rel), release_half_ms=sorted(r["half_ms"] for r in rel if r["half_ms"] is not None),
+        release_zero_ms=sorted(r["zero_ms"] for r in rel if r["zero_ms"] is not None),
+        release_unresolved=sum(1 for r in rel if r["half_ms"] is None),
+        excluded_releases=sum(1 for f in usable for r in f["releases"] if r["excluded"]),
+        calm_zero_ms=sorted(calm_zero),
+        pull_ratios=[r for r in pull_ratios if r is not None], calm_ratios=[r for r in calm_ratios if r is not None],
+        by_burst=by_index, breaks=[f["break_cue"] for f in results if f["break_cue"]])
 
 
 def analyze(lines):
