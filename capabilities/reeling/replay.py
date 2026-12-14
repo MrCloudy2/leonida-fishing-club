@@ -42,7 +42,7 @@ def rows(lines):
             yield None
 
 
-def signal(r):
+def signal(r, *, check_pad=True):
     if r is None or r.phase not in (8, 9):
         return "outside"
     if (r.mode not in (0, 1) or r.epoch <= 0 or r.rod < 0
@@ -51,7 +51,7 @@ def signal(r):
         return "missing"
     if r.rod & 2:
         return "break"
-    if r.rod not in (0, 8) or not 0 <= r.stick <= 46341:
+    if r.rod not in (0, 8) or (check_pad and not 0 <= r.stick <= 46341):
         return "ambiguous"
     if r.phase == 8:
         return "lure"
@@ -60,11 +60,14 @@ def signal(r):
     if r.active == 1 and r.flags == 2 and r.amount < 0 and r.amount == -r.speed:
         return "outward"
     if r.active == 1 and r.flags == 1 and r.amount > 0 and r.amount == r.speed:
+        # Setting 0 is also the engine fallback. Require corroborating stick motion.
+        if check_pad and r.mode == 0 and r.stick < 16384:
+            return "ambiguous"
         return "inward"
     return "ambiguous"
 
 
-def interval(a, b):
+def interval(a, b, *, check_pad=True):
     if a is None or b is None:
         return "interruption"
     if not 0 < b.ms - a.ms <= 150:
@@ -73,7 +76,7 @@ def interval(a, b):
         return "pause"
     if (a.epoch, a.mode, a.phase, a.coefficient) != (b.epoch, b.mode, b.phase, b.coefficient):
         return "transition"
-    left, right = signal(a), signal(b)
+    left, right = signal(a, check_pad=check_pad), signal(b, check_pad=check_pad)
     if left != right:
         return "transition"
     if right in ("idle", "inward") and b.line > a.line:
@@ -96,17 +99,29 @@ def project(a, b, free_roam=False):
 
 def report(samples, free_roam):
     counts = Counter()
+    memory_candidates = Counter()
     totals = {}
     fights = {}
     phases = Counter()
+    observations = {}
     coefficients = Counter()
     sequence = 0
     last = None
     for r in samples:
         reason, zero, four = project(last, r, free_roam)
         mode = r.mode if r else -1
+        # Diagnostic only. Projection always uses the conservative checks.
+        if interval(last, r, check_pad=False) == "inward":
+            memory_candidates[mode] += 1
         if r:
             phases[mode, r.phase] += 1
+            if r.phase in (8, 9, 11):
+                observed = observations.setdefault((mode, r.phase), Counter())
+                if math.isfinite(r.amount):
+                    direction = "positive" if r.amount > 0 else "negative" if r.amount < 0 else "zero"
+                    observed[direction] += 1
+                if r.phase == 9 and r.rod >= 0 and r.rod & 8:
+                    observed["rod-bit3"] += 1
             if math.isfinite(r.coefficient):
                 coefficients[r.coefficient] += 1
         if r and r.phase == 9:
@@ -125,7 +140,10 @@ def report(samples, free_roam):
             n, low, high = totals.get(mode, (0, 0, 0))
             totals[mode] = n + 1, low + zero, high + four
     print("mode/phase sample counts", dict(phases))
+    print("memory-only candidate intervals by mode", dict(memory_candidates))
     print("coefficient counts", dict(coefficients))
+    for key, observed in sorted(observations.items()):
+        print("observed mode/phase", *key, dict(observed))
     for index, (mode, stick, events) in fights.items():
         typical = median(stick) if stick else "unknown"
         print(f"phase9 block {index} mode {mode} inward stick median {typical}", dict(events))

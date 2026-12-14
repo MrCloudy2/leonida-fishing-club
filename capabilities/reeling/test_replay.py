@@ -18,7 +18,8 @@ class Replay(unittest.TestCase):
 
     def test_matched_inputs_both_modes(self):
         for mode in (0, 1):
-            a, b = replace(A, mode=mode), replace(B, mode=mode)
+            stick = 32000 if mode == 0 else 0
+            a, b = replace(A, mode=mode, stick=stick), replace(B, mode=mode, stick=stick)
             self.assertEqual(project(a, b), ("unverified", .5, .5))
             self.assertEqual(project(a, b, True), ("inward", .5, .6))
 
@@ -62,6 +63,18 @@ class Replay(unittest.TestCase):
         finished = replace(B, phase=11, speed=.9, amount=0, active=0, flags=0)
         self.unchanged(A, replace(B, phase=11))
         self.unchanged(finished, replace(finished, ms=1100, timer=600))
+
+    def test_stick_mode_requires_corroboration(self):
+        self.unchanged(replace(A, mode=0, stick=1400), replace(B, mode=0, stick=1400))
+        self.unchanged(replace(A, mode=0, stick=33000), replace(B, mode=0, stick=1400))
+        self.unchanged(replace(A, mode=99), replace(B, mode=99))
+
+    def test_memory_comparison_cannot_enable_projection(self):
+        for stick in (-1, 1400):
+            a, b = replace(A, mode=0, stick=stick), replace(B, mode=0, stick=stick)
+            self.assertEqual(interval(a, b, check_pad=False), "inward")
+            self.unchanged(a, b)
+            self.assertNotEqual(interval(a, replace(b, phase=11), check_pad=False), "inward")
 
     def test_log_boundaries(self):
         line = "[time] F04b row 1000,500,7,1,9,1,0,1,0.5,0.5,0.75,12,0\n"
