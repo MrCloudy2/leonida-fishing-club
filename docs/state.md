@@ -32,4 +32,6 @@ F04a merged in #3 at 2023841 with 18 passing simulator tests. F04b merged in #6 
 
 ## Current assignments
 
-E01a merged in #9 at c311a58 after five review fixes. The offline C++ controller and Lua authority pass fault and replay tests. Before native integration verify stow evidence, ownership, mission exclusion, durable replay protection and the 500 ms exit window. Test phone actions racing a delayed release. No live activation. [F02](../tasks/F02.md) owns live tests for the first annotated struggle trials. Automate routine work and reserve owner prompts for gameplay.
+E01a merged in #9 at c311a58 after five review fixes. The offline C++ controller and Lua authority pass fault and replay tests. Before native integration verify stow evidence, ownership, mission exclusion, durable replay protection and the 500 ms exit window. Test phone actions racing a delayed release. No live activation.
+
+[F02](../research/fight-trials.md) merged in #10. Seven button-mode fights across two sessions reproduced a tension signal and a 0.9 pull ratio across 12 burst transitions. No confirmed breaks. Stick trials and independent loss annotations remain open. The live slot is free. Automate routine work and reserve owner prompts for gameplay.

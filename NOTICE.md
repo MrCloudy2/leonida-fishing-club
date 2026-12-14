@@ -14,7 +14,7 @@ The [MIT licence](LICENSE) covers original Leonida Fishing Club work outside pho
 
 ## Research references
 
-EasyFishing and ViceJobs are research references at publication. No code from either is bundled. See the [reuse workflow](CONTRIBUTING.md#reusing-other-mods) before importing anything.
+EasyFishing and ViceJobs are research references at publication. No code from either is bundled. F02 used EasyFishing's comments, plus native ID listings from sixm, VITA and Darner, only as leads for addresses it re-derived from the local image. See [fight trials](https://github.com/MrCloudy2/leonida-fishing-club/blob/main/research/fight-trials.md). The F02 probe selects the same NativeDB IDs as F04b. See the [reuse workflow](CONTRIBUTING.md#reusing-other-mods) before importing anything.
 
 This independent story-mode project is unaffiliated with Rockstar Games, Take-Two and the referenced projects.
 

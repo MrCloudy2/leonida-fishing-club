@@ -37,3 +37,8 @@ Searched GitHub repositories and code for GTA VI fishing, inventory, prompt and 
 | ViceJobs [bank IPC](https://github.com/Picerus/ViceJobs/blob/2c44755d205e347b232689787ab38dcac12d7032/bank/src/ipc.hpp), MIT | Whole files replaced by rename, a result journal keyed by request id, repeated ids counted once. Pays before writing the result. | Adopt whole-file replacement and id-keyed idempotent answers. Reject acting before the answer is recorded. |
 | [ViceHook baeb45c](https://github.com/0x000NULL/vicehook/tree/baeb45c9808c0c88f282f239c06ed4e7868732cb), [0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) | No prompt, interaction or acknowledged action API in the tree. | Keep the native adapter in the Club hook. |
 | [LivingVice](https://github.com/LivingPrism/LivingVice), [vice-wars](https://github.com/CrumbleCode/vice-wars), web results for GTA VI keep-fish mods | Neither repository contains prompt or inventory code. Web results describe catch-and-release only and older GTA V fishing mods. | Nothing to reuse. |
+
+## F02 follow-up · 14 December 2026
+
+- EasyFishing (5356af6) and ViceHook (HEAD baeb45c, release 0.9.1) are unchanged since F01. EasyFishing's comments located the line-tension and rod-flag setters and the shake tunable. F02 re-derived each one offline and reads them without writing. No code or patch bytes were used.
+- sixm (GPL-3.0) and VITA (MIT) list the same native IDs without names. Darner (GPL-3.0) labels them as weapon soot, dirt and rust, which conflicts with the fishing reading. Live behaviour supports tension at +0x98 and a per-burst pull at +0x94 for the rod. No code was imported. See [fight trials](fight-trials.md) for revisions and decisions.
