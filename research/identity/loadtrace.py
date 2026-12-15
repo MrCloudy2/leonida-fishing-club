@@ -21,6 +21,7 @@ HINTS = {"fs_payload", "fs_header", "fs_destination", "loading", "fade", "playin
          "inactive", "world_change", "player_changed", "thread_new", "thread_stop",
          "thread_repeat", "save_status", "heartbeat", "gap_hint"}
 RESULTS = {"ok", "buffer_too_small", "abort", "error"}
+BRANCHES = {"success", "failure", "cancel"}
 OPEN = ("pending", "delivered")
 
 
@@ -46,7 +47,42 @@ def record(row):
     return dict(t=t, src=src, epoch=epoch, seq=seq, kind=kind, **(rest[0] if rest else {}))
 
 
+def whole(value, low=0, high=None):
+    """Strict integer: bool is never an integer here."""
+    return type(value) is int and value >= low and (high is None or value <= high)
+
+
+def text(value):
+    return isinstance(value, str) and bool(value)
+
+
+def malformed(kind, e):
+    """Schema of authoritative records. Returns a reason or None."""
+    if not whole(e.get("req"), 1):
+        return "missing request token"
+    if kind == "submit" and not (whole(e.get("slot"), 0, 15) and text(e.get("blob"))):
+        return "malformed submit"
+    if kind in ("complete", "result") and not (isinstance(e.get("hr"), str) and e["hr"] in RESULTS):
+        return "invalid result code"
+    if kind == "cancel" and type(e.get("effective")) is not bool:
+        return "malformed cancel"
+    if kind == "result" and e["hr"] == "ok":
+        if not (text(e.get("blob")) and whole(e.get("count"))):
+            return "malformed result"
+        if e["count"] > 0 and not text(e.get("digest")):
+            return "malformed result"
+    if kind == "activate" and not (whole(e.get("slot"), 0, 15) and text(e.get("digest"))
+                                   and e.get("branch") in BRANCHES and text(e.get("phase"))):
+        return "malformed activation"
+    return None
+
+
 class Trace:
+    """Coverage exists only between a fresh epoch and the first loss, end,
+    gap, conflict, clock fault or malformed authoritative record. Records of
+    a closed epoch never promote anything. Any later record that contradicts
+    a confirmation, in or after coverage, contests it."""
+
     def __init__(self):
         self.epochs, self.epoch = set(), None
         self.last = -1
@@ -54,15 +90,42 @@ class Trace:
         self.requests, self.high = {}, 0
         self.latest_delivered = None
         self.confirmed, self.contested = [], set()
+        self.activated_at, self.accepted = {}, {}
         self.counts = Counter()
 
+    def window(self, epoch, accepted):
+        """An unclean close loses an unknown tail after the last accepted
+        record of each source. A request still live in that tail, that is
+        activated after it, may have lost a cancel or failure record."""
+        return {key for key, at in self.activated_at.items()
+                if key[0] == epoch and any(at > last for last in accepted.values())}
+
+    def shut(self, clean=False):
+        if self.epoch is not None and not clean:
+            self.contested |= self.window(self.epoch, self.accepted)
+        self.epoch = None
+
     def invalidate(self, why):
-        for req, r in self.requests.items():
+        for r in self.requests.values():
             if r.state in OPEN:
                 r.state = "unknown"
                 self.counts["invalidated"] += 1
         self.latest_delivered = None
         return Verdict("unknown", why)
+
+    def contest(self, epoch, reqs):
+        for c in self.confirmed:
+            if c[0] == epoch and c[1] in reqs:
+                self.contested.add(c[:2])
+
+    def close(self, why, epoch=None, req=None):
+        """Fail closed: end coverage until a fresh, never-seen epoch."""
+        if whole(req, 1):
+            self.contest(epoch, {req})
+        self.invalidate(why)
+        self.shut()
+        self.counts["rejected"] += 1
+        return Verdict("rejected", why, req if whole(req, 1) else None)
 
     def poison(self, req, why):
         r = self.requests.get(req)
@@ -79,11 +142,31 @@ class Trace:
 
     def step(self, row):
         e = record(row)
-        kind, src, t = e.get("kind"), e.get("src"), e.get("t")
-        if type(t) is not int or t < 0:
-            return self.invalidate("invalid clock")
+        kind, src, t, epoch, seq = (e.get(k) for k in ("kind", "src", "t", "epoch", "seq"))
+        req = e.get("req")
+        authoritative = src in ("port", "title")
+
+        # Exact duplicates are idempotent wherever and whenever they arrive.
+        # A different record under the same key contests both requests.
+        if authoritative and text(epoch) and whole(seq, 1):
+            key = epoch, src, seq
+            body = json.dumps(e, sort_keys=True)
+            if key in self.seen:
+                if self.seen[key][0] == body:
+                    self.counts["duplicate"] += 1
+                    return Verdict("ignored", "duplicate record")
+                reqs = {self.seen[key][1]} | ({req} if whole(req, 1) else set())
+                self.contest(epoch, reqs)
+                if epoch == self.epoch:
+                    return self.close("conflicting record", epoch)
+                return self.reject("conflicting record")
+        else:
+            key = None
+
+        if not whole(t):
+            return self.close("invalid clock", epoch, req)
         if t < self.last:
-            return self.invalidate("clock regression")
+            return self.close("clock regression", epoch, req)
         tie = t == self.last
         self.last = t
 
@@ -91,65 +174,65 @@ class Trace:
             self.counts["hint"] += 1
             return Verdict("hint", "observation only")
         if kind == "epoch":
-            if src != "host" or not isinstance(e.get("epoch"), str) or not e["epoch"]:
-                return self.reject("invalid epoch")
+            if src != "host" or not text(epoch):
+                return self.close("invalid epoch")
             self.invalidate("new epoch")
-            if e["epoch"] in self.epochs:
+            self.shut()  # a new epoch without a clean end is a crash
+            if epoch in self.epochs:
                 # Epochs are not unique, so no earlier claim in it stands.
-                self.contested |= {c[:2] for c in self.confirmed if c[0] == e["epoch"]}
-                self.epoch = None
+                self.contest(epoch, {c[1] for c in self.confirmed})
                 return self.reject("epoch reuse")
-            self.epochs.add(e["epoch"])
-            self.epoch, self.seen = e["epoch"], {}
-            self.expect = {"port": 1, "title": 1}
+            self.epochs.add(epoch)
+            self.epoch, self.expect = epoch, {"port": 1, "title": 1}
+            self.accepted = {"port": t, "title": t}
             self.requests, self.high = {}, 0
             return Verdict("ignored", "coverage begins")
+        if kind in ("lost", "end") and src == "host":
+            if self.epoch is None:
+                return Verdict("unknown", "no coverage")
+            if epoch != self.epoch:
+                return self.close("undeclared epoch", self.epoch)
+            self.invalidate(kind)
+            # Only an end that names every source's final sequence is clean.
+            last = e.get("last")
+            clean = (kind == "end" and isinstance(last, dict) and set(last) == set(self.expect)
+                     and all(whole(last[s]) and last[s] == self.expect[s] - 1 for s in last))
+            self.shut(clean)
+            if kind == "lost":
+                return Verdict("unknown", "coverage lost")
+            return Verdict("unknown", "capture ended" if clean else "unverified end")
+
+        if epoch in self.epochs and epoch != self.epoch:
+            # A closed epoch: anything naming a confirmed request contests it.
+            if authoritative or kind == "timeout":
+                self.contest(epoch, {req} if whole(req, 1) else set())
+            return self.reject("stale or foreign epoch", req if whole(req, 1) else None)
         if self.epoch is None:
             return Verdict("unknown", "no coverage")
-        if e.get("epoch") != self.epoch:
-            return self.reject("stale or foreign epoch", e.get("req"))
-        if kind == "lost":
-            self.expect = {}
-            return self.invalidate("coverage lost")
-        if kind == "end":
-            return self.invalidate("capture ended")
+        if epoch != self.epoch:
+            return self.close("undeclared epoch", self.epoch, req)
 
-        if kind in PORT and src != "port" or kind in TITLE and src != "title":
-            return self.reject("wrong source for " + str(kind), e.get("req"))
-        if kind not in PORT | TITLE | {"timeout"}:
-            return self.reject("unknown kind")
-        seq = e.get("seq")
-        if kind != "timeout":
-            if type(seq) is not int or seq <= 0:
-                return self.reject("missing sequence")
-            key = src, seq
-            body = json.dumps(e, sort_keys=True)
-            if key in self.seen:
-                if self.seen[key] == body:
-                    self.counts["duplicate"] += 1
-                    return Verdict("ignored", "duplicate record")
-                self.expect = {}
-                return self.invalidate("conflicting record")
-            self.seen[key] = body
-            want = self.expect.get(src)
-            if want is not None and seq < want:
-                return self.invalidate("reordered record")
-            gap = want is not None and seq > want
+        if not (kind in PORT and src == "port" or kind in TITLE and src == "title"
+                or kind == "timeout" and src == "host"):
+            return self.close("unexpected " + str(src) + " " + str(kind), epoch, req)
+        if authoritative and key is None:
+            return self.close("missing sequence", epoch, req)
+        why = malformed(kind, e)
+        if why:
+            return self.close(why, epoch, req)
+        if authoritative:
+            want = self.expect[src]
+            if seq != want:
+                return self.close("sequence gap" if seq > want else "reordered record", epoch, req)
+            self.seen[key] = body, req
             self.expect[src] = seq + 1
-            if gap:
-                self.invalidate("sequence gap")
+            self.accepted[src] = t
 
-        req = e.get("req")
-        if type(req) is not int or req <= 0:
-            return self.reject("missing request token")
         if kind == "submit":
-            slot = e.get("slot")
             if req <= self.high:
                 return self.poison(req, "request token reuse")
             self.high = req
-            if type(slot) is not int or not 0 <= slot <= 15:
-                return self.reject("invalid slot", req)
-            self.requests[req] = Request(slot, e.get("blob"), t)
+            self.requests[req] = Request(e["slot"], e["blob"], t)
             return Verdict("pending", "submitted", req)
 
         r = self.requests.get(req)
@@ -164,14 +247,12 @@ class Trace:
             r.state = "timeout"
             return Verdict("unknown", "timeout", req)
         if kind == "complete":
-            if e.get("hr") not in RESULTS:
-                return self.poison(req, "invalid result code")
             if e["hr"] in ("abort", "error"):
                 r.state = "failed" if e["hr"] == "error" else "canceled"
                 return Verdict("unknown", "completed with " + e["hr"], req)
             return Verdict(r.state, "completed, not delivered", req)
         if kind == "cancel":
-            if e.get("effective") is True:
+            if e["effective"]:
                 if r.state == "delivered":
                     return self.poison(req, "cancel after delivery")
                 r.state = "canceled"
@@ -182,45 +263,39 @@ class Trace:
             r.state = "abandoned"
             return Verdict("unknown", "result discarded", req)
         if kind == "result":
-            hr = e.get("hr")
+            hr = e["hr"]
             if hr == "buffer_too_small":
                 return Verdict(r.state, "retryable small buffer", req)
-            if hr not in RESULTS:
-                return self.poison(req, "invalid result code")
             if hr != "ok":
                 r.state = "failed"
                 return Verdict("unknown", "result " + hr, req)
             if r.state == "delivered":
                 return self.poison(req, "second delivery")
-            digest = e.get("digest")
-            if r.blob != "payload" or e.get("blob") != "payload":
+            if r.blob != "payload" or e["blob"] != "payload":
                 r.state = "not_story"
                 return Verdict("unknown", "not a story payload", req)
-            if type(e.get("count")) is not int or e["count"] < 1 or not isinstance(digest, str) or not digest:
+            if e["count"] < 1:
                 r.state = "failed"
-                return Verdict("unknown", "empty or unlabelled result", req)
-            r.state, r.digest, r.delivered_at = "delivered", digest, t
+                return Verdict("unknown", "empty result", req)
+            r.state, r.digest, r.delivered_at = "delivered", e["digest"], t
             self.latest_delivered = req
             return Verdict("delivered", "payload delivered, not applied", req)
 
         # activate
-        if e.get("phase") != "post_deserialize":
+        if e["phase"] != "post_deserialize":
             return self.poison(req, "not after deserialization")
-        branch = e.get("branch")
-        if branch in ("failure", "cancel"):
-            r.state = "failed" if branch == "failure" else "canceled"
-            return Verdict("unknown", "title " + branch, req)
-        if branch != "success":
-            return self.poison(req, "no title success branch")
+        if e["branch"] in ("failure", "cancel"):
+            r.state = "failed" if e["branch"] == "failure" else "canceled"
+            return Verdict("unknown", "title " + e["branch"], req)
         if r.state != "delivered":
             return self.poison(req, "activation before delivery")
         if tie or t <= r.delivered_at:
             return self.poison(req, "ambiguous ordering")
         if r.cancel_requested:
             return self.poison(req, "cancel raced completion")
-        if e.get("slot") != r.slot:
+        if e["slot"] != r.slot:
             return self.poison(req, "wrong slot")
-        if e.get("digest") != r.digest:
+        if e["digest"] != r.digest:
             return self.poison(req, "wrong payload")
         if self.latest_delivered != req:
             return self.poison(req, "stale activation")
@@ -233,11 +308,15 @@ class Trace:
         r.state = "activated"
         self.latest_delivered = None
         self.confirmed.append((self.epoch, req, r.slot, r.digest))
+        self.activated_at[(self.epoch, req)] = t
         return Verdict("confirmed", "token-bound title activation", req)
 
     def summary(self):
-        supported = [c for c in self.confirmed if c[:2] not in self.contested]
-        return dict(supported=len(supported), contested=len(self.contested),
+        # A trace that stops without a clean end has an unverified tail.
+        contested = self.contested | (self.window(self.epoch, self.accepted)
+                                      if self.epoch is not None else set())
+        supported = [c for c in self.confirmed if c[:2] not in contested]
+        return dict(supported=len(supported), contested=len(contested),
                     slots=[c[2] for c in supported], **{k: self.counts[k] for k in
                     ("hint", "rejected", "invalidated", "duplicate")})
 
