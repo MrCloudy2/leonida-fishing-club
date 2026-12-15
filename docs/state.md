@@ -78,3 +78,9 @@ S06 merged in #17. Both pinned Larp builds reproduced the [delivery diagnostic](
 The default test runtime is 0.7.5 (926b76cb0a93-20261215054955) with ViceHook 0.9.0. The live slot is free. On disposable copies the controller, one landing, Club phone and Catch Log worked. A warm relaunch reached free roam in 31 seconds. Both gameplay and relaunch shut down cleanly. The original saves, Proton prefix and mods matched the pre-upgrade manifests. Primary saves were not loaded. The previous runtime and cache remain available for local rollback.
 
 Allow for an A press on the title screen. Seven handled first-chance exceptions at ViceHook.dll+0x719b6 occurred around the landing. The same signature was seen on 0.7.0. It did not recur on the warm relaunch. Check it on future landings. Earlier research still describes its original builds. The standalone tension display was not installed or tested here.
+
+## Dispatch · 15 December 2026
+
+- F05c alone holds the live slot. Reuse the native cue worker for its recent adapter, build and replay context. Check the merged re-arm fix before staging.
+- P02 is offline. Start fresh with the merged SDK and explicit integration notes. The earlier prototype history adds little to host testing.
+- A01 is offline. Start fresh because the model conversion work is independent of the prior fishing experiments. Defer all game loading and rendering checks.

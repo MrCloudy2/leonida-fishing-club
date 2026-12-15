@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · VODKA 0.7.5 is the verified test default. The live slot is free. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · VODKA 0.7.5 is the verified test default. F05c holds the only live slot. P02 and A01 are offline. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -27,8 +27,10 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [F04 — Earned reel speed](tasks/F04.md) | After F04a · persistence requires verified ownership and mission checks | 0.4 skill trials |
 | [F05 — Read tension as a fishing skill](tasks/F05.md) | [Merged #15](capabilities/tension/README.md) · offline only | XP-assisted fishing |
 | [F05b — Native tension cue](tasks/F05b.md) | [Merged #18](capabilities/tension-native/README.md) · offline only | Large-lure trial |
+| [F05c — Large-lure tension display trial](tasks/F05c.md) | Assigned · isolated live trial | XP display decision |
 | [C01 — Field guide and additional species](tasks/C01.md) | [Merged #14](research/catalogue/README.md) · offline audit | 0.6 species validation |
 | [P01 — Magazine introduction and phone SDK](tasks/P01.md) | [Merged #13](docs/phone/README.md) · offline only | 0.5 invitation and 0.6 app API |
+| [P02 — Phone host integration](tasks/P02.md) | Assigned · offline | App registry and navigation |
 | [Q01 — Port and release checks](tasks/Q01.md) | Ready · repeat on candidate build | Port comparison and release checks |
 
 ## Independent capabilities
@@ -36,9 +38,9 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | Brief | Start | Required by | Standalone deliverable |
 |---|---|---|---|
 | [M01 · Map marker](tasks/M01.md) | [Merged #2](https://github.com/MrCloudy2/leonida-fishing-club/pull/2) · standalone VODKA demo | 0.5 dock navigation | One owned, movable marker with reload and teardown evidence |
-| [A01 · Original model](tasks/A01.md) | Ready now · high uncertainty, original fixture only | Before original species production | Import feasibility report and reversible geometry demo if supported |
+| [A01 · Original model](tasks/A01.md) | Assigned · offline conversion only | Before original species production | Import feasibility report and reversible geometry demo if supported |
 
-M01 needs route, coexistence and ownership checks before integration. A01 is unstarted. Commission separate integration briefs after standalone review. See the [roadmap](ROADMAP.md) for animation, entity and audio dependencies.
+M01 needs route, coexistence and ownership checks before integration. A01 live loading is deferred. Commission separate integration briefs after standalone review. See the [roadmap](ROADMAP.md) for animation, entity and audio dependencies.
 
 ## Integrated baseline
 
