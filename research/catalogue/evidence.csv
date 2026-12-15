@@ -1,0 +1,39 @@
+key,species,status,model,label,spawn,lure,fight,animation,landing,refs,note
+7EFE132328B8A025,Bluegill,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+F2ECFE4F3DADC788,Lake Chubsucker,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+763AEC56FEF02612,Largemouth Bass,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+A7CF530F0F0C474F,Redbreast Sunfish,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+04739EA95782A9C9,Redfin Pickerel,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+A6DA38950FE0CD06,American Eel,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+7DB8AF74BA896E37,Channel Catfish,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+B6E532E2CA5A44DB,Leonida Gar,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+9C2151090FF80B2A,Salt Fish,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+0B135E2D42816BCB,Candy Fish,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,P1 gives no lure; S2 lists a script literal prop_am_baits_lure_fw_ambrosia_l_01a passed to _SET_FISHING_BAIT (static lead)
+C70D3751ADB2F360,Atlantic Spanish Mackerel,club,observed,observed,observed,claimed,observed,observed,observed,L1 L2 L3 S1 S2 P1 P2 P3 P6,P3 gives water only
+D2EB9FFBE65A59E4,Atlantic Thread Herring,club,observed,static,observed,conflict,unknown,unknown,unknown,L3 S1 S2 P1 P2 P3 P6,"P1 small vs P2/P3 large; S1 capsule fish_small; L3 shows world entities only, no landing or lure record"
+20A01E0A3DFB74DF,Bluestriped Grunt,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+4B600D7CC43F914B,Littlehead Porgy,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+394D5729078711DB,Rock Sea Bass,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+55583DCC6F7F4F4D,Stoplight Parrotfish,club,observed,observed,observed,claimed,observed,observed,observed,L1 L2 L3 S1 S2 P1 P2 P3 P6,
+16F688DD327AB1AF,Yellowtail Snapper,club,observed,observed,observed,claimed,observed,unknown,observed,L2 L3 S1 S2 P1 P2 P3 P6,
+C141C11066A12B8F,Atlantic Spadefish,club,observed,static,observed,claimed,observed,observed,observed,L1 L2 L3 S1 S2 P1 P2 P3 P6,L2 quest trace with HUD weight hidden
+6BF3296CA050F086,Black Grouper,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+8B19306E7F81E808,Common Snook,club,observed,static,observed,claimed,observed,observed,observed,L1 L3 S1 S2 P1 P2 P3 P6,
+F9E6D0D00315F95F,Hogfish,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+150551C453EA7AF1,Northern Red Snapper,club,observed,observed,observed,claimed,observed,observed,observed,L2 L3 S1 S2 P1 P2 P3 P6,
+43593B465A4CAEE5,Red Lionfish,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+E07715A62483A78F,Spotted Moray Eel,club,observed,static,observed,claimed,unknown,unknown,unknown,L3 S1 S2 P1 P2 P3 P6,L3 world entities only
+31A72D634EE06CFC,Striped Bass,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+B6A3DAC55A48CBAF,Tiger Grouper,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+00A7CA802D95CF65,Atlantic Tarpon,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+590C4FEC573771A1,Black Drum,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,P3 gives no lure
+14DD6EE78894DBED,Cobia,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+7F9C9A53448B095E,Great Barracuda,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+5768F373FBEB1D09,Greater Amberjack,club,static,static,claimed,conflict,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,P1 large vs P2/P3 small; S1 capsule fish_large; no local capture
+3483B991545EB8C3,Green Moray Eel,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+7443A70527844EB4,Mahi-Mahi,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,
+8D8BB9C60CC63D76,Permit,club,observed,static,observed,claimed,unknown,unknown,unknown,L3 S1 S2 P1 P2 P3 P6,L3 world entities only
+E3B9AC6FEE19E020,Yellowfin Tuna,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 S2 P1 P2 P3 P6,script literal for model and label (S2); compare with candidate bluefin
+60484B4C8192A3B9,Atlantic Bluefin Tuna,candidate,static,static,claimed,unknown,unknown,unknown,unknown,S1 S2 P5 P6,no script literal for model or label (S2); health_large_water_animal like sharks; P5 calls it a study target; absent from every 35-fish list
+04018E13211264C8,Atlantic Sailfish,candidate,static,static,unknown,unknown,unknown,unknown,unknown,S1 S2 P6,no script literal for model or label (S2); health_large_water_animal
+5BA85D8A8C5DF8FF,Atlantic Goliath Grouper,candidate,static,static,unknown,unknown,unknown,unknown,unknown,S1 S2 P6,no script literal for model or label (S2); health_large_water_animal
