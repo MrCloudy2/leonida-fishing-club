@@ -46,3 +46,9 @@ S05 merged in #11 after six review fixes. The [offline validator](../research/id
 F04c merged in #12. Button input stayed active for 1.2–1.7 seconds after release in 38 measured cases. Three measured stick releases took at most 59 ms. See [input response](../capabilities/reeling/response.md). No live scaling. The VODKA upgrade has exclusive access pending verification.
 
 The owner prioritizes easier late-game fishing with large lures. Prototype [F05](../tasks/F05.md) first to compare rank-based tension cues. Keep faster reeling open pending player-only input and cleanup evidence. Break timing remains unverified. No new gameplay benefits are active.
+
+### Parallel offline assignments · 15 December 2026
+
+- F05 starts fresh using the short F04c handoff and corrected replay. The previous input researcher is busy verifying the runtime. Only the upgrade has game access.
+- C01 starts fresh. The catalogue and prior art provide the species evidence needed for an independent audit. The save researcher’s history has little overlap.
+- P01 starts fresh. The phone fixture and SDK brief give a smaller starting point than the Keep transaction history. Keep app registration and invitation experiments isolated from production.
