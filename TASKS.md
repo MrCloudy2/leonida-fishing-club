@@ -13,7 +13,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [S03 — Load evidence replay](tasks/S03.md) | [Merged #5](https://github.com/MrCloudy2/leonida-fishing-club/pull/5) · offline replay | Load completion validation |
 | [S04 — Confirm a selected load](tasks/S04.md) | [Merged #8](https://github.com/MrCloudy2/leonida-fishing-club/pull/8) · completion unproven | Save ownership |
 | S05 — Trace load completion | [Merged #11](research/identity/S05.md) · no verified activation | Save ownership |
-| [S06 — Save delivery diagnostic](tasks/S06.md) | Assigned · offline only | Save ownership |
+| [S06 — Save delivery diagnostic](tasks/S06.md) | [Merged #17](research/identity/delivery/README.md) · activation unverified | Save ownership |
 | [E01 — Real keep and release](tasks/E01.md) | Prototype only · final integration requires S01 implementation | 0.5 legal retention |
 | [E01a — Keep acknowledgement](tasks/E01a.md) | [Merged #9](https://github.com/MrCloudy2/leonida-fishing-club/pull/9) · offline only | Before native Keep activation |
 | [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | 0.5 dock loop |

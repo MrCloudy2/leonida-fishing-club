@@ -1,0 +1,4833 @@
+{
+ "_provenance": {
+  "local": "0fef5865b753f6cfd00c41c57cdf602e325025e4",
+  "upstream": "d48a918f4b8dc3261956950c42c6b6a2de3fc9e1"
+ },
+ "local": {
+  "async_immediate": {
+   "facts": {
+    "carrier": "bound",
+    "result_hr": "S_OK",
+    "routine_ran_inside_submit": true,
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "async_manual": {
+   "facts": {
+    "carrier": "bound",
+    "count": 1,
+    "digest_matches_disk": true,
+    "result_hr": "S_OK",
+    "routine_after_dispatch": true,
+    "routine_before_dispatch": false,
+    "status_at_submit_return": "S_OK",
+    "submit_hr": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "async_retry_snapshot": {
+   "facts": {
+    "carrier": "bound",
+    "delivers_submit_time_bytes": true,
+    "retry_hr": "S_OK",
+    "size_after_small_hr": "S_OK",
+    "small_hr": "BUFFER_TOO_SMALL",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "epoch": "e1",
+     "hr": "buffer_too_small",
+     "kind": "result",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 4,
+      "title": 1
+     },
+     "src": "host",
+     "t": 7
+    }
+   ]
+  },
+  "async_threadpool_fetch_in_callback": {
+   "facts": {
+    "carrier": "bound",
+    "result_hr": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "buffer_reuse_identical_bytes": {
+   "facts": {
+    "carrier": "bound",
+    "carrier_req": 2,
+    "same_data_address": true,
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 1
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "buffer_reuse_late_report": {
+   "facts": {
+    "carrier": "changed",
+    "same_data_address": true,
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 0
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "buffer_reuse_reported": {
+   "facts": {
+    "carrier": "bound",
+    "same_data_address": true,
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "cancel",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 8
+    },
+    {
+     "branch": "success",
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 2,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 9
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 2
+     },
+     "src": "host",
+     "t": 10
+    }
+   ]
+  },
+  "cancel_after_fetch": {
+   "facts": {
+    "cancel_recorded": false,
+    "carrier": "bound",
+    "status_after_cancel": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "competing_discard_reported": {
+   "facts": {
+    "carrier": "bound",
+    "same_bytes": true,
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 3,
+     "slot": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "payload",
+     "buf": 2,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "branch": "cancel",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 8
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 2,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 9
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 2
+     },
+     "src": "host",
+     "t": 10
+    }
+   ]
+  },
+  "competing_unreported": {
+   "facts": {
+    "carrier": "bound",
+    "same_bytes": true,
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 3,
+     "slot": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "payload",
+     "buf": 2,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 1
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "disjoint_header_copy": {
+   "facts": {
+    "carrier": "bound",
+    "header_copy_hr": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "buf": 2,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 1
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
+  "double_fetch_and_block_reuse": {
+   "facts": {
+    "carrier": "bound",
+    "reuse_after_fetch_hr": "S_OK",
+    "second_fetch_hr": "E_ILLEGAL_METHOD_CALL",
+    "second_fetch_unattributed": true,
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "abandon",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 8,
+     "why": "exit"
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 1
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "effective_cancel_substitute": {
+   "facts": {
+    "cancel_effective": true,
+    "carrier": "bound",
+    "fetch_after_cancel_hr": "E_ABORT",
+    "pending_before_cancel": true,
+    "reuse_after_cancel_hr": "S_OK",
+    "status_after_worker": "E_ABORT",
+    "substitute_submit_hr": "S_OK",
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "substitute",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "effective": true,
+     "epoch": "e1",
+     "kind": "cancel",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 3,
+     "slot": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 1
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
+  "failed_read": {
+   "facts": {
+    "result_hr": "BLOB_NOT_FOUND",
+    "routine_ran": true,
+    "status": "BLOB_NOT_FOUND",
+    "submit_hr": "S_OK",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 5,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "error",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 2,
+      "title": 0
+     },
+     "src": "host",
+     "t": 5
+    }
+   ]
+  },
+  "header_concurrent": {
+   "facts": {
+    "carrier": "bound",
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 3,
+     "slot": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "buf": 1,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "payload",
+     "buf": 2,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 1
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "late_cancel": {
+   "facts": {
+    "cancel_effective": false,
+    "carrier": "bound",
+    "result_after_cancel_hr": "S_OK",
+    "status_after_cancel": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "effective": false,
+     "epoch": "e1",
+     "kind": "cancel",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 4,
+      "title": 1
+     },
+     "src": "host",
+     "t": 7
+    }
+   ]
+  },
+  "probe_disabled": {
+   "facts": {
+    "count": 1,
+    "digest_matches_disk": true,
+    "result_hr": "S_OK",
+    "routine_after_dispatch": true,
+    "routine_before_dispatch": false,
+    "status_at_submit_return": "S_OK",
+    "submit_hr": "S_OK",
+    "truth": 0
+   },
+   "records": []
+  },
+  "recycled_address_identical_bytes": {
+   "facts": {
+    "carrier": "bound",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "recycled_after_async_header_copy": {
+   "facts": {
+    "carrier": "superseded",
+    "header_copy_hr": "S_OK",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "header",
+     "buf": 1,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 0
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "recycled_after_header_copy": {
+   "facts": {
+    "carrier": "superseded",
+    "header_copy_hr": "S_OK",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "buf": 1,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 0
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
+  "restart_clean": {
+   "facts": {
+    "carrier": [
+     "bound",
+     "bound"
+    ],
+    "stale_token_injected": false,
+    "token_restarts_at_one": true,
+    "truth_by_epoch": [
+     1,
+     1
+    ]
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    },
+    {
+     "epoch": "e2",
+     "kind": "epoch",
+     "src": "host",
+     "t": 7
+    },
+    {
+     "blob": "payload",
+     "epoch": "e2",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 8
+    },
+    {
+     "epoch": "e2",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 9
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e2",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 10
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e2",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 11
+    },
+    {
+     "epoch": "e2",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 12
+    }
+   ]
+  },
+  "restart_stale_token": {
+   "facts": {
+    "carrier": [
+     "bound",
+     "bound"
+    ],
+    "stale_token_injected": true,
+    "token_restarts_at_one": true,
+    "truth_by_epoch": [
+     1,
+     1
+    ]
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    },
+    {
+     "epoch": "e2",
+     "kind": "epoch",
+     "src": "host",
+     "t": 7
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 2,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 8
+    },
+    {
+     "blob": "payload",
+     "epoch": "e2",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 9
+    },
+    {
+     "epoch": "e2",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 10
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e2",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 11
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e2",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 12
+    },
+    {
+     "epoch": "e2",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 13
+    }
+   ]
+  },
+  "sync_read": {
+   "facts": {
+    "base_is_not_payload": true,
+    "carrier": "bound",
+    "carrier_at_base": "unbound",
+    "count": 2,
+    "result_hr": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 2,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 2,
+      "title": 1
+     },
+     "src": "host",
+     "t": 5
+    }
+   ]
+  },
+  "sync_retry_rereads": {
+   "facts": {
+    "carrier": "bound",
+    "first_hr": "BUFFER_TOO_SMALL",
+    "retry_hr": "S_OK",
+    "retry_returns_bytes_at_retry": true,
+    "small_buffer_untouched": true,
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "buffer_too_small",
+     "kind": "result",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "epoch": "e1",
+     "kind": "abandon",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4,
+     "why": "sync_retry"
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "branch": "success",
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 1
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
+  "title_copies_payload": {
+   "facts": {
+    "carrier": "unbound",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 0
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "unfetched_block_reuse": {
+   "facts": {
+    "fetch_count": 0,
+    "fetch_hr": "S_OK",
+    "fetched_generation": 0,
+    "reuse_after_fetch_hr": "E_INVALIDARG",
+    "reuse_unzeroed_hr": "E_INVALIDARG",
+    "reuse_zeroed_hr": "E_INVALIDARG",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 3,
+     "slot": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "hr": "error",
+     "kind": "complete",
+     "req": 2,
+     "seq": 4,
+     "src": "port",
+     "t": 5,
+     "why": "refused"
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 3,
+     "seq": 5,
+     "slot": 3,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "hr": "error",
+     "kind": "complete",
+     "req": 3,
+     "seq": 6,
+     "src": "port",
+     "t": 7,
+     "why": "refused"
+    },
+    {
+     "blob": "none",
+     "count": 0,
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 7,
+     "src": "port",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 9
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 4,
+     "seq": 8,
+     "slot": 3,
+     "src": "port",
+     "t": 10
+    },
+    {
+     "epoch": "e1",
+     "hr": "error",
+     "kind": "complete",
+     "req": 4,
+     "seq": 9,
+     "src": "port",
+     "t": 11,
+     "why": "refused"
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 9,
+      "title": 0
+     },
+     "src": "host",
+     "t": 12
+    }
+   ]
+  }
+ },
+ "upstream": {
+  "async_immediate": {
+   "facts": {
+    "carrier": "bound",
+    "result_hr": "S_OK",
+    "routine_ran_inside_submit": true,
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "async_manual": {
+   "facts": {
+    "carrier": "bound",
+    "count": 1,
+    "digest_matches_disk": true,
+    "result_hr": "S_OK",
+    "routine_after_dispatch": true,
+    "routine_before_dispatch": false,
+    "status_at_submit_return": "S_OK",
+    "submit_hr": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "async_retry_snapshot": {
+   "facts": {
+    "carrier": "bound",
+    "delivers_submit_time_bytes": true,
+    "retry_hr": "S_OK",
+    "size_after_small_hr": "S_OK",
+    "small_hr": "BUFFER_TOO_SMALL",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "epoch": "e1",
+     "hr": "buffer_too_small",
+     "kind": "result",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 4,
+      "title": 1
+     },
+     "src": "host",
+     "t": 7
+    }
+   ]
+  },
+  "async_threadpool_fetch_in_callback": {
+   "facts": {
+    "carrier": "bound",
+    "result_hr": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "buffer_reuse_identical_bytes": {
+   "facts": {
+    "carrier": "bound",
+    "carrier_req": 2,
+    "same_data_address": true,
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 1
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "buffer_reuse_late_report": {
+   "facts": {
+    "carrier": "changed",
+    "same_data_address": true,
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 0
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "buffer_reuse_reported": {
+   "facts": {
+    "carrier": "bound",
+    "same_data_address": true,
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "cancel",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 8
+    },
+    {
+     "branch": "success",
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 2,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 9
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 2
+     },
+     "src": "host",
+     "t": 10
+    }
+   ]
+  },
+  "cancel_after_fetch": {
+   "facts": {
+    "cancel_recorded": false,
+    "carrier": "bound",
+    "status_after_cancel": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "competing_discard_reported": {
+   "facts": {
+    "carrier": "bound",
+    "same_bytes": true,
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 3,
+     "slot": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "payload",
+     "buf": 2,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "branch": "cancel",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 8
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 2,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 9
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 2
+     },
+     "src": "host",
+     "t": 10
+    }
+   ]
+  },
+  "competing_unreported": {
+   "facts": {
+    "carrier": "bound",
+    "same_bytes": true,
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 3,
+     "slot": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "payload",
+     "buf": 2,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 1
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "disjoint_header_copy": {
+   "facts": {
+    "carrier": "bound",
+    "header_copy_hr": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "buf": 2,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 1
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
+  "double_fetch_and_block_reuse": {
+   "facts": {
+    "carrier": "bound",
+    "reuse_after_fetch_hr": "S_OK",
+    "second_fetch_hr": "E_ILLEGAL_METHOD_CALL",
+    "second_fetch_unattributed": true,
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "abandon",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 8,
+     "why": "exit"
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 1
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "effective_cancel_substitute": {
+   "facts": {
+    "cancel_effective": true,
+    "carrier": "bound",
+    "fetch_after_cancel_hr": "E_ABORT",
+    "pending_before_cancel": true,
+    "reuse_after_cancel_hr": "S_OK",
+    "status_after_worker": "E_ABORT",
+    "substitute_submit_hr": "S_OK",
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "substitute",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "effective": true,
+     "epoch": "e1",
+     "kind": "cancel",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 3,
+     "slot": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 1
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
+  "failed_read": {
+   "facts": {
+    "result_hr": "BLOB_NOT_FOUND",
+    "routine_ran": true,
+    "status": "BLOB_NOT_FOUND",
+    "submit_hr": "S_OK",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 5,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "error",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 2,
+      "title": 0
+     },
+     "src": "host",
+     "t": 5
+    }
+   ]
+  },
+  "header_concurrent": {
+   "facts": {
+    "carrier": "bound",
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 3,
+     "slot": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "buf": 1,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "payload",
+     "buf": 2,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 1
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "late_cancel": {
+   "facts": {
+    "cancel_effective": false,
+    "carrier": "bound",
+    "result_after_cancel_hr": "S_OK",
+    "status_after_cancel": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "effective": false,
+     "epoch": "e1",
+     "kind": "cancel",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 4,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 4,
+      "title": 1
+     },
+     "src": "host",
+     "t": 7
+    }
+   ]
+  },
+  "probe_disabled": {
+   "facts": {
+    "count": 1,
+    "digest_matches_disk": true,
+    "result_hr": "S_OK",
+    "routine_after_dispatch": true,
+    "routine_before_dispatch": false,
+    "status_at_submit_return": "S_OK",
+    "submit_hr": "S_OK",
+    "truth": 0
+   },
+   "records": []
+  },
+  "recycled_address_identical_bytes": {
+   "facts": {
+    "carrier": "bound",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "recycled_after_async_header_copy": {
+   "facts": {
+    "carrier": "superseded",
+    "header_copy_hr": "S_OK",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "header",
+     "buf": 1,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 0
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "recycled_after_header_copy": {
+   "facts": {
+    "carrier": "superseded",
+    "header_copy_hr": "S_OK",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "buf": 1,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 0
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
+  "restart_clean": {
+   "facts": {
+    "carrier": [
+     "bound",
+     "bound"
+    ],
+    "stale_token_injected": false,
+    "token_restarts_at_one": true,
+    "truth_by_epoch": [
+     1,
+     1
+    ]
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    },
+    {
+     "epoch": "e2",
+     "kind": "epoch",
+     "src": "host",
+     "t": 7
+    },
+    {
+     "blob": "payload",
+     "epoch": "e2",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 8
+    },
+    {
+     "epoch": "e2",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 9
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e2",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 10
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e2",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 11
+    },
+    {
+     "epoch": "e2",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 12
+    }
+   ]
+  },
+  "restart_stale_token": {
+   "facts": {
+    "carrier": [
+     "bound",
+     "bound"
+    ],
+    "stale_token_injected": true,
+    "token_restarts_at_one": true,
+    "truth_by_epoch": [
+     1,
+     1
+    ]
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 6
+    },
+    {
+     "epoch": "e2",
+     "kind": "epoch",
+     "src": "host",
+     "t": 7
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 2,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 8
+    },
+    {
+     "blob": "payload",
+     "epoch": "e2",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 9
+    },
+    {
+     "epoch": "e2",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 10
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e2",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 11
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e2",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 12
+    },
+    {
+     "epoch": "e2",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 1
+     },
+     "src": "host",
+     "t": 13
+    }
+   ]
+  },
+  "sync_read": {
+   "facts": {
+    "base_is_not_payload": true,
+    "carrier": "bound",
+    "carrier_at_base": "unbound",
+    "count": 2,
+    "result_hr": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 2,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 2,
+      "title": 1
+     },
+     "src": "host",
+     "t": 5
+    }
+   ]
+  },
+  "sync_retry_rereads": {
+   "facts": {
+    "carrier": "bound",
+    "first_hr": "BUFFER_TOO_SMALL",
+    "retry_hr": "S_OK",
+    "retry_returns_bytes_at_retry": true,
+    "small_buffer_untouched": true,
+    "truth": 2
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "buffer_too_small",
+     "kind": "result",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "epoch": "e1",
+     "kind": "abandon",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4,
+     "why": "sync_retry"
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "branch": "success",
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 2,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 1
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
+  "title_copies_payload": {
+   "facts": {
+    "carrier": "unbound",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 3,
+      "title": 0
+     },
+     "src": "host",
+     "t": 6
+    }
+   ]
+  },
+  "unfetched_block_reuse": {
+   "facts": {
+    "carrier": "bound",
+    "fetch_count": 1,
+    "fetch_hr": "S_OK",
+    "fetched_generation": 2,
+    "reuse_after_fetch_hr": "S_OK",
+    "reuse_unzeroed_hr": "E_INVALIDARG",
+    "reuse_zeroed_hr": "S_OK",
+    "truth": 3
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 3,
+     "slot": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "epoch": "e1",
+     "hr": "error",
+     "kind": "complete",
+     "req": 2,
+     "seq": 4,
+     "src": "port",
+     "t": 5,
+     "why": "refused"
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 3,
+     "seq": 5,
+     "slot": 3,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "kind": "abandon",
+     "req": 1,
+     "seq": 6,
+     "src": "port",
+     "t": 7,
+     "why": "retired"
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 3,
+     "seq": 7,
+     "src": "port",
+     "t": 8
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 3,
+     "seq": 8,
+     "src": "port",
+     "t": 9
+    },
+    {
+     "branch": "success",
+     "digest": "febd44b56a43ce052c97619d38bd58354cccf7e8f8d5e6a54fe28796bc05b2bf",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 3,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 10
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 4,
+     "seq": 9,
+     "slot": 3,
+     "src": "port",
+     "t": 11
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 4,
+     "seq": 10,
+     "src": "port",
+     "t": 12
+    },
+    {
+     "epoch": "e1",
+     "kind": "abandon",
+     "req": 4,
+     "seq": 11,
+     "src": "port",
+     "t": 13,
+     "why": "exit"
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 11,
+      "title": 1
+     },
+     "src": "host",
+     "t": 14
+    }
+   ]
+  }
+ }
+}
