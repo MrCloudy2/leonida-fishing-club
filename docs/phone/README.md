@@ -1,15 +1,18 @@
-# Phone app SDK prototype · P01
+# Phone app SDK · P01 and host integration · P02
 
-**Offline only. Not part of club_phone.dll.** [phone/sdk](../../phone/sdk) is pure Rust logic with synthetic fixtures. build.sh and prepare.py do not copy it, so the shipped phone behaves exactly as at a5ad581. No game, launcher, port, save or controller was used. See the [invitation spec](invitation.md) and the [survey](research.md).
+P01 wrote [phone/sdk](../../phone/sdk) as pure Rust logic. **P02 compiles it into club_phone.dll.** build.sh copies lib.rs next to apps.rs as `phone_sdk.rs`, and apps.rs uses it for registration, focus, suspend, refresh and acknowledged writes. The invitation state machine is compiled but unused. Offline only: no game, launcher, port, save or controller was used. See [host integration](#host-integration--p02), the [invitation spec](invitation.md) and the [survey](research.md).
 
 | File | Role |
 |---|---|
 | [lib.rs](../../phone/sdk/lib.rs) | Registry, view grammar, navigation with focus by key, host capture and action routing, invitation state machine. No I/O and no app names. |
-| [tests.rs](../../phone/sdk/tests.rs) | 32 tests: registration, duplicates, malformed files, reserved folders and case aliases, focus, safe actions, replays, hijack attempts and eight invitation traces. |
+| [tests.rs](../../phone/sdk/tests.rs) | 34 tests: registration, duplicates, malformed files, reserved folders and case aliases, focus, repeated labels, replaced tickets, safe actions, replays, hijack attempts and eight invitation traces. |
 | [fixtures](../../phone/sdk/fixtures) | Synthetic registries, a generic *Tide Board* demo view, a forged view and invitation traces. |
 | [test.sh](../../phone/sdk/test.sh) | Needs only rustc with edition 2024. Run by `phone/test.sh`, so by `./test.sh --phone`. |
+| [apps.rs](../../phone/apps.rs) | The host. `Runtime` reads the registry and views, maps phone input, calls the SDK and writes `action.txt`. `start()` only drives it from the phone module and renders. |
+| [host_test.rs](../../phone/host_test.rs) | Ten host scenarios on throwaway mods trees under `.build/phone-host`, through the real `Runtime` and file system. |
+| [host_club.lua](../../phone/host_club.lua) | Runs the unchanged Club/main.lua against a real Club folder with a synthetic clock and wallet, so host and Lua exchange phone.txt and action.txt as in game. |
 
-`./test.sh --phone` also draws the demo through the unchanged apps.rs renderer into `.build/phone-test/demo.png`.
+`./test.sh --phone` also draws the Club views and the demo through the host into `.build/phone-test/check.png` and `demo.png`.
 
 ## Register an app
 
@@ -94,12 +97,63 @@ The fixtures and tests cover several attempts:
 - The `club` id on another view: refused.
 - A traversal folder: refused.
 
-## Integrating later
+## Host integration · P02
 
-1. Replace `slots()` in apps.rs with `registry::parse` and log diagnostics to club-phone.log. Keep the v1 path as the default.
-2. Replace `Nav` with `sdk::nav::Nav`. Call `Host::suspend` when `active_app` changes and `Host::refresh` after each re-read.
-3. Replace the `ends_with("Club/phone.txt")` check with `Event::Write`, then report the result with `written`.
-4. Live checks: controller flow on VODKA, B releasing the phone, focus after refresh and coexistence with a second phone renderer.
+| Step | Where | What happens |
+|---|---|---|
+| Registry | `load` | Reads at most 4 KiB + 1 of mods/phone-apps.txt once, parses it with the host policy `LEGACY` and logs the format, both tiles and every diagnostic to club-phone.log. No file means the 0.3 defaults. v2 needs the `#phone-apps 2` header, so it is opt-in. |
+| Titles | `title(i)` | The tile titles from the registry. An unfilled tile shows *No app* and only B works. |
+| Display | `display` | Each list is shown in the X sort order with locked rows last, as at 0.3. The SDK then works on the displayed order, so focus keys match what the player sees. |
+| Input | `Runtime::map` | D-pad, arrows, A, Enter, X and B become SDK keys. A second pad A or Enter down without a release is a repeat, so a held button never confirms. The press that opened the tile is not an app input. |
+| Switches | `Runtime::step` | A different `active_app`, or none, calls `Host::suspend`. Opening a tile re-reads the view, reconciles focus against the previous body and calls `Host::open_tabs`. A confirmation never survives. |
+| Refresh | `Runtime::step` | Once a second the open view is re-read. A change calls `Host::refresh_tabs`, which follows focus by key and forgets delivered ids the view dropped. |
+| Writes | `write_action` | `Event::Write` writes the bare id to `<dir>/action.txt` under mods/scripts, after checking the path shape and id again. `Host::written` gets the result. A failure shows *Write failed* and may be retried with two fresh presses. |
+| Sort | `Runtime::step` | X on Species outside a detail cycles the four sorts and moves to the top, as at 0.3. It stays host code because the SDK names no app. |
+
+Club ticket ids are `<run>-<ticks>-<revision> <action>`. When a refresh replaces the ticket, the SDK keeps focus on a button whose id ends in the same action word. The confirmation still drops, so the new ticket needs two fresh presses. Entry names are never split this way. Repeated entry labels keep focus on the nearest copy.
+
+### Changes for players since 0.3.1
+
+- Reopening a tile in the same game session lands on the last tab and row, without the detail. A tab change lands on that tab's last row. 0.3.1 always started on the first row.
+- After a refresh focus stays on the same species or action instead of the same index.
+- A request id that was written is not written again while the view still shows it. A second attempt says *Already sent*. 0.3.1 rewrote action.txt, which Lua ignored once the ticket was replaced.
+- A confirmed button in a read-only app says *Read-only app*. 0.3.1 did nothing.
+- If both tiles show Club/phone.txt, only the first can write.
+- A registry over 4 KiB or not in UTF-8 is ignored as a whole. A UTF-8 BOM and CRLF now work.
+- club-phone.log gets one line for the registry, one per diagnostic and one per request result with the app id and its folder. Tickets and paths outside mods are not logged.
+
+Unchanged: default tiles and titles, icons, view grammar and layouts, 16 KiB reads once a second, the bare-id request format and Club/main.lua.
+
+### Tests through the host
+
+| Scenario | Checks |
+|---|---|
+| Club views | The former render checks: five tabs, details, four sorts, Cooler buttons, locked rows, Catch Log and the Tide Board demo. |
+| Licence purchase | Held pad A and held Enter never confirm. B cancels. Two presses write the tier1 ticket once. Repeats before and after a refresh say *Already sent* and recreate no file. Lua charges $75 once, also with the stale request left in action.txt. |
+| Cooler | Keep, upgrade and discard through Lua. An armed upgrade loses its confirmation when a new catch replaces the ticket, but focus stays on it. One press then sends nothing. The $200 upgrade without credit never arms. A keep already delivered is refused before the refresh and Lua keeps one fish. |
+| Claim | Wallet claims run from ViceMenu and have no phone button. While one is pending the licence button disappears and the upgrade is disabled. After a synthetic paid receipt the upgrade says *Need credit*. No request is written. |
+| Failed write | action.txt as a folder: *Write failed*, nothing charged. After the folder goes, one press sends nothing and two send the ticket. |
+| Isolation | The hijack registry with Tide Board copying every live Club ticket and two path ids. Its writes reach TideBoard/action.txt only, path ids are refused and Club stays at $345. The real Club tile then buys normally. |
+| Reserved and traversal | `dir=Club` with another id or view, `CLUB/PHONE.txt` and v1 case aliases are read-only. `..` in v1 or v2 leaves the defaults in charge. `write_action` refuses other paths and ids. |
+| v1 | Production file, a renamed title, Club on tile two, both tiles on Club and a BOM with CRLF. |
+| Missing and malformed | No registry, no view, a view that appears later, v3, a bad header, 5 KB, non-UTF-8, the malformed fixture and a registry that leaves one tile empty. |
+| Navigation | Back order, B closing, reopen on the same fish after a new species moved it, X sort, tab memory, an app switch and a game close while armed. |
+
+### Rollback
+
+Close the game and restore the previous club_phone.dll, or rebuild it from c32d0e3. Nothing else changes: Club/main.lua, club.txt, action.txt and the view format are as before, and phone-apps.txt v1 files work in both builds. A `#phone-apps 2` file is harmless there: 0.3.1 reads its lines as invalid v1 lines and shows the defaults.
+
+### Pending live checks
+
+Use VODKA 0.7.5 with the controller when the live slot is free.
+
+1. club-phone.log shows `phone apps: format 1 (no phone-apps.txt), tiles 1 club (actions), 2 catch_log`.
+2. A held A on opening Fishing Club does not arm. Two A presses buy a licence once. A third pair says *Already sent* until the view changes.
+3. Reopen the phone and switch between both tiles while a purchase is armed. One A never buys.
+4. Keep and upgrade in Cooler after a landing, and B back to the native phone.
+5. Optional: a v2 registry with the Tide Board demo on tile two, then restore the v1 file.
+
+Also confirm Proton writes action.txt and that frame cost is unchanged. Coexistence with a second phone renderer and Windows case folding were reasoned about and not run.
 
 ## Licence
 

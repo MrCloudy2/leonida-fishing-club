@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). E02a passed offline tests. P02 is offline. E01b holds the only live slot. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). E02a passed offline tests. The phone host passed offline tests. E01b holds the only live slot. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -32,7 +32,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [F05c — Large-lure tension display trial](tasks/F05c.md) | Paused · preserve partial work | XP display decision |
 | [C01 — Field guide and additional species](tasks/C01.md) | [Merged #14](research/catalogue/README.md) · offline audit | 0.6 species validation |
 | [P01 — Magazine introduction and phone SDK](tasks/P01.md) | [Merged #13](docs/phone/README.md) · offline only | 0.5 invitation and 0.6 app API |
-| [P02 — Phone host integration](tasks/P02.md) | Assigned · offline | App registry and navigation |
+| [P02 — Phone host integration](tasks/P02.md) | [Merged #20](docs/phone/README.md) · live checks pending | App registry and navigation |
 | [Q01 — Port and release checks](tasks/Q01.md) | Ready · repeat on candidate build | Port comparison and release checks |
 
 ## Independent capabilities

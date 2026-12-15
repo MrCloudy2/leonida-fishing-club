@@ -640,3 +640,35 @@ fn stray_written_reports_are_ignored() {
     h.input(0, &body, press(Key::Accept));
     assert_eq!(h.input(0, &body, press(Key::Accept)), Event::Refused(Refusal::Replay));
 }
+
+// ---------------------------------------------------------------- P02 host integration
+
+#[test]
+fn repeated_labels_do_not_pull_focus_back() {
+    let tabs = view::parse("@Log\n>Snook\n>Snook\n>Snook\n>Bass");
+    let mut nav = sdk::nav::Nav::default();
+    for want in [1, 2, 3, 0] {
+        nav.apply(&tabs, press(Key::Down));
+        assert_eq!(nav.item, want);
+    }
+}
+
+#[test]
+fn replaced_ticket_keeps_focus_on_the_same_action_but_drops_confirmation() {
+    let before = view::parse("@Shop\n!t1 keep|Keep this fish\n!t1 expand|Upgrade\n!t1 release|Discard");
+    let after = view::parse("@Shop\n!t2 expand|Upgrade\n!t2 release|Discard");
+    let mut nav = sdk::nav::Nav::default();
+    nav.apply(&before, press(Key::Down));
+    nav.apply(&before, press(Key::Accept));
+    assert_eq!(nav.confirm.as_deref(), Some("t1 expand"));
+    let anchor = nav.focused_key(&before);
+    nav.reconcile(&after, anchor.as_deref());
+    assert_eq!(nav.focused_key(&after).as_deref(), Some("t2 expand"));
+    assert!(nav.confirm.is_none());
+    // Entry names are not split: "Common Snook" never matches "Robalo Snook".
+    let list = view::parse("@L\n>Robalo Snook\n>Bass");
+    let mut nav = sdk::nav::Nav::default();
+    nav.item = 1;
+    nav.reconcile(&list, Some("Common Snook"));
+    assert_eq!(nav.item, 1);
+}
