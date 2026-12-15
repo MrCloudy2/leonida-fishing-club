@@ -66,6 +66,19 @@ class TraceContract(unittest.TestCase):
             self.assertEqual(run(rows)[1]["supported"], 1)
             self.assertEqual(run([r for r in rows if r[4] != "activate"])[1]["supported"], 0)
 
+    def test_wrong_source_hint_closes_coverage(self):
+        for src in ("port", "title"):
+            rows = [[0, "host", E, 0, "epoch"], SUBMIT, RESULT,
+                    [4, src, E, 3, "playing"], ACTIVATE, end(6)]
+            self.assertEqual(run(rows)[1]["supported"], 0)
+
+    def test_cancel_before_submit_cannot_be_forgotten(self):
+        rows = [[0, "host", E, 0, "epoch"],
+                [1, "port", E, 1, "cancel", {"req": 1, "effective": True}],
+                [2, "port", E, 2, *SUBMIT[4:]], [3, "port", E, 3, *RESULT[4:]],
+                ACTIVATE, end(6, port=3)]
+        self.assertEqual(run(rows)[1]["supported"], 0)
+
     def test_only_causal_order_confirms(self):
         for order in permutations((SUBMIT, RESULT, ACTIVATE)):
             rows = [[0, "host", E, 0, "epoch"]]

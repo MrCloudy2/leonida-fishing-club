@@ -72,7 +72,7 @@ def malformed(kind, e):
         if e["count"] > 0 and not text(e.get("digest")):
             return "malformed result"
     if kind == "activate" and not (whole(e.get("slot"), 0, 15) and text(e.get("digest"))
-                                   and e.get("branch") in BRANCHES and text(e.get("phase"))):
+                                   and text(e.get("branch")) and e["branch"] in BRANCHES and text(e.get("phase"))):
         return "malformed activation"
     return None
 
@@ -170,7 +170,9 @@ class Trace:
         tie = t == self.last
         self.last = t
 
-        if kind in HINTS:
+        if not text(kind) or not text(epoch):
+            return self.close("invalid kind or epoch", epoch, req)
+        if kind in HINTS and src == "host" and epoch == self.epoch:
             self.counts["hint"] += 1
             return Verdict("hint", "observation only")
         if kind == "epoch":
@@ -237,7 +239,7 @@ class Trace:
 
         r = self.requests.get(req)
         if r is None:
-            return self.reject("unknown request", req)
+            return self.close("unknown request", epoch, req)
         if r.state == "activated":
             return self.poison(req, "event after activation")
         if r.state not in OPEN:
