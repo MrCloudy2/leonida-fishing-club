@@ -46,20 +46,25 @@ def frames(rows, s, e, ranks, step_ms):
     """Yield (t, tension, {rank: View}) every step_ms of wall time within rows[s:e].
 
     Wall time keeps a pause visible: the game timer stands still while frames are drawn.
+    A row where any rank starts hiding for a new reason is always shown, so short
+    interruptions and the cast exit never fall between two steps.
     """
     vs = {r: P.views(rows, r) for r in ranks}
     t0 = next(rows[k].ms for k in range(s, e) if rows[k] is not None)
-    nxt = 0
+    nxt, last = 0, None
     for k in range(s, e):
         if rows[k] is None:
             continue
         t = rows[k].ms - t0
-        if t >= nxt:
+        hidden = tuple(None if vs[r][k].shown else vs[r][k].reason for r in ranks)
+        if t >= nxt or (hidden != last and any(h not in (None, "warming") for h in hidden)):
             yield t, rows[k].tension, {r: vs[r][k] for r in ranks}
             nxt = t + step_ms
+        last = hidden
 
 
-def text(rows, s, e, ranks, step_ms, out=sys.stdout, play=0.0):
+def text(rows, s, e, ranks, step_ms, out=None, play=0.0):
+    out = out or sys.stdout
     head = f"{'time':>6} {'line':>5}  " + "  ".join(f"rank {r} ({D.PROFILES[r].tier})".ljust(58) for r in ranks)
     print(head, file=out)
     print("-" * len(head), file=out)
@@ -162,7 +167,7 @@ def main(argv=None):
     ap.add_argument("--html", type=Path, help="also write a self-contained page here (keep real-log pages private)")
     a = ap.parse_args(argv)
     if a.landings:
-        sys.path.insert(0, str(HERE.parent / "reeling"))
+        sys.path.append(str(HERE.parent / "reeling"))
         import skill
         ranks = [skill.rank_for(int(n)).rank for n in a.landings.split(",")]
     else:

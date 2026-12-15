@@ -5,7 +5,7 @@ This is a standalone, optional display model. Experience changes how much of the
 ## Run it
 
 ```sh
-./capabilities/tension/test.sh                        # 33 synthetic tests
+./capabilities/tension/test.sh                        # 43 synthetic tests
 python3 capabilities/tension/demo.py                   # synthetic fight, rank 0 beside rank 4
 python3 capabilities/tension/demo.py --interruptions --ranks 0,2,4 --html .build/tension/demo.html
 python3 capabilities/tension/demo.py --landings 9,10,25,50,100   # F04 trial landing counts to ranks
@@ -18,10 +18,10 @@ python3 capabilities/tension/demo.py --log <F02-probe log> --fight 2 --ranks 0,2
 | File | Role |
 |---|---|
 | [display.py](display.py) | Pure cue model. `TensionCue(rank).feed(Sample)` returns a `View`. `at(wall)` hides a stale view between samples. |
-| [replay.py](replay.py) | Runs every rank over identical rows from private logs. Uses the [F04c parser](../reeling/response.py). Reports coverage, delay, flicker, counterexamples and releases. |
+| [replay.py](replay.py) | Runs every rank over identical rows from private logs. Uses the [F04c parser](../reeling/response.py). Reports coverage, delay, flicker, counterexamples and releases over observed segments only. Lists excluded fights with a reason. |
 | [demo.py](demo.py) | Side-by-side text timeline and a self-contained HTML/SVG page |
 | [synthetic.py](synthetic.py) | Deterministic synthetic fights in the F02 log format. No game data. |
-| [test_display.py](test_display.py), [test_replay.py](test_replay.py) | Synthetic tests |
+| [test_display.py](test_display.py), [test_tension_replay.py](test_tension_replay.py) | Synthetic tests |
 
 ## What the cue shows
 
@@ -71,7 +71,9 @@ GitHub repository and code searches covered GTA6/GTA VI fishing, fishing tension
 
 ## Replay of the private captures
 
-The replay used F02 sessions 1 and 2 and F04c session 1. These are the only F02-probe logs with tension and a full pad. Raw logs, the derived JSON and HTML pages stay in ignored `captures/`. F04b logs have no tension and were not used. Ten hooked fights were included: eight button fights from 7.5 to 73.0 s and two stick fights. All were landed. Tension peaked between 0.08 and 0.44. There were no gaps, pauses, NaN values, jumps or unsupported rows. In the real data the cue hid only while warming up. Interruption handling is therefore covered by synthetic tests only.
+The replay used F02 sessions 1 and 2 and F04c session 1. These are the only F02-probe logs with tension and a full pad. Raw logs, the derived JSON and HTML pages stay in ignored `captures/`. F04b logs have no tension and were not used. Ten hooked fights were included: eight button fights of 12.5–73.0 s and two stick fights of 7.5 and 12.1 s. All were landed. Tension peaked between 0.08 and 0.44. Each fight was a single observed segment with 210.1 s observed in total. No fight was excluded. There were no gaps, pauses, clock reversals, NaN values, jumps or unsupported rows. In the real data the cue hid only while warming up. Interruption handling is therefore covered by synthetic tests only.
+
+**Observed segments.** A fight is one hooked cast. Only maximal runs where both clocks advance by 1–150 ms per step and tension is a finite value in 0–1 count. Gaps, pauses, reversals and unreadable values end a segment. That time is unobserved and is never counted as hooked time. No reference swing, delay, flicker, contradiction or release crosses a segment end, and segments never become extra fights. Fights from F04b logs (no tension field), unsupported hold settings or without any valid tension are listed as excluded with a reason.
 
 | Rank | Coverage of hooked time | Rise cue delay, upper bound median / max (ms) | Ease cue delay, upper bound median / max (ms) | Swings missed (rise/ease) | Direction changes / min | Changes < 500 ms | Chevron changes / min | Time contradicted |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -86,7 +88,7 @@ Definitions are in [replay.py](replay.py). A reference swing is a move of at lea
 - **Experienced views read the same fights faster.** On the hardest fight (peak 0.44, medium lure) the rise was signaled after at most 371–455 ms at rank 0 and 55–66 ms at rank 4. The ease after the struggle took 937 ms at rank 0 and 104 ms at rank 4.
 - **Counterexamples.** Basic tiers still showed RISING after tension had fallen 0.03–0.06 at the end of a struggle, until the ease registered. This happened in fights 3, 4, 6, 7 and 10, for 1.1 s in total at rank 0. Rank 4 had one 58 ms EASING while the line rose 0.04 during 1 Hz tapping in the 73 s fight. The longest rank-0 rise delays, up to 2.0 s, came from slow rises of about 0.03–0.04/s. Faster ranks catch these with the drift window.
 - **Flicker is the cost of speed.** Ranks 0 and 1 never changed direction within 500 ms. Ranks 2–4 did so 19–24 times in 3.5 minutes, mostly between pulses of slow tapping. Rank 4 changed chevrons about once every 2 s. Holds are cut short only by hiding.
-- **Button tail versus stick, measured separately.** Five button releases lasted at least 600 ms while tension was rising. Taps within 600 ms do not count. In every case tension kept rising after the player's hands were off, by 0.07–0.18 (median 0.10). It stopped rising 1,431–1,663 ms after release, with one censored case. This matches the F04c latched tail. The rank-4 cue followed the line and stopped showing RISING after 1,663–1,948 ms (three uncensored releases). Lower tiers often switched to STEADY earlier, with a median of 818–869 ms, because the latched tail rose slowly. No stick release qualified, so stick release behavior is **untested** here. The synthetic test shows the expected distinction: the button tail kept rising for more than 1 s, while the stick stopped within 300 ms.
+- **Button tail versus stick, measured separately.** Five button releases lasted at least 600 ms while tension was rising. Taps within 600 ms do not count. A release span ends at the next press, an unknown pad or a segment end. In every case tension kept rising after the player's hands were off, by 0.07–0.18 (median 0.10). The **first decrease** in tension was measured for 4 releases, with bounds 1,371–1,615 ms (lower) and 1,431–1,663 ms (upper). One release was censored when the fight ended. This matches the F04c latched tail. The cue stop is the first row where the cue was shown with a direction other than rising. A hidden cue censors the measurement and never counts as a stop. At rank 4 it was measured for 3 releases, with upper bounds of 1,663–1,948 ms. One was censored by a press and one by the fight end. Lower tiers often switched to STEADY earlier, with upper-bound medians of 818–869 ms over 4 measured releases, because the latched tail rose slowly. No stick release qualified, so stick release behavior is **untested** here. The synthetic test shows the expected distinction: the button tail kept rising for more than 1 s, while the stick stopped within 300 ms.
 
 Cost: 12 µs per sample at rank 0 and 22 µs at rank 4 in CPython on the development machine. Probe ticks are 48–67 ms apart.
 
@@ -94,6 +96,7 @@ Cost: 12 µs per sample at rank 0 and 22 µs at rank 4 in CPython on the develop
 
 - Ten fights from one owner, one spot and one controller, with small and medium lures. **No large lure** and no break, snap or escape were observed. One 73 s fight supplies 35% of the 210 s of hooked time. Two stick fights, no qualifying stick release and raw setting 2 untested.
 - Tension at +0x98 is an interpretation of a script-written field on build 1794606036. It is corroborated by F02 behavior and the ragetools note, not by documentation. The cue says nothing about how close a break is. The relationship between tension and breaks is unknown.
+- Releases are few: 5 qualifying button releases and no stick release.
 - Times are bounded by the script tick (≤ 67 ms) and exclude render and display latency. Thresholds, windows and holds were chosen by hand from these ten fights and are not validated against any held-out data. The fights also served as tuning data, which flatters the results.
 - The replay measures readability proxies, not whether players catch more fish. Interruption handling, mode changes and missing data are tested only with synthetic data.
 

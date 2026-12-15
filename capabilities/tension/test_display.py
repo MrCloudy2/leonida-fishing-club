@@ -8,7 +8,7 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / "reeling"))
+sys.path.append(str(HERE.parent / "reeling"))
 
 import display as D  # noqa: E402
 import skill  # noqa: E402
