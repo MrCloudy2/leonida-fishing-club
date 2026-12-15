@@ -96,3 +96,5 @@ The first playtest now covers legal retention, the shop, passes, cooler and wall
 ## E01b dispatch · 15 December 2026
 
 E01b holds the only live slot. A fresh worker can read the merged controller and the private prototype notes directly. The previous live worker's context is largely about the paused tension display. Verify release and cleanup first, and keep real inventory disabled until stow, ownership and mission evidence are available.
+
+E02a merged in #19. The offline shop model covers licences, cooler upgrades and supplier sales. The first Shore pass is affordable after ten qualifying catch-and-release landings in the single-species fixture. Persist the landing guard, session history, receipts and inventory together before enabling any sale. No in-game shop or wallet test yet.
