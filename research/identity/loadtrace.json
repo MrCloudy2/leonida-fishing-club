@@ -1,0 +1,286 @@
+{
+  "success": {"supported": 1, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}],
+    [7, "host", "E1", 0, "playing"],
+    [8, "host", "E1", 0, "end"]
+  ]},
+  "duplicate_records": {"supported": 1, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [5, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}],
+    [5, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "second_activation": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}],
+    [7, "title", "E1", 2, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "delivery_only": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "host", "E1", 0, "playing"],
+    [7, "host", "E1", 0, "thread_new"],
+    [8, "host", "E1", 0, "end"]
+  ]},
+  "reads_and_world": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "host", "E1", 0, "fs_header"],
+    [2, "host", "E1", 0, "fs_payload"],
+    [3, "host", "E1", 0, "loading"],
+    [4, "host", "E1", 0, "thread_stop"],
+    [5, "host", "E1", 0, "thread_new"],
+    [6, "host", "E1", 0, "fade"],
+    [7, "host", "E1", 0, "world_change"],
+    [8, "host", "E1", 0, "playing"]
+  ]},
+  "cancel_before_io": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "cancel", {"req": 1, "effective": true}],
+    [3, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "late_cancel": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "cancel", {"req": 1, "effective": false}],
+    [4, "port", "E1", 4, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [5, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "cancel_then_success": {"supported": 1, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "cancel", {"req": 1, "effective": true}],
+    [3, "port", "E1", 3, "submit", {"req": 2, "slot": 7, "blob": "payload", "api": "async"}],
+    [4, "port", "E1", 4, "complete", {"req": 2, "hr": "ok"}],
+    [5, "port", "E1", 5, "result", {"req": 2, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [6, "title", "E1", 1, "activate", {"req": 2, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "failed_result": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "error"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "error", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "post_delivery_failure": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "failure", "phase": "post_deserialize"}],
+    [7, "title", "E1", 2, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "buffer_retry": {"supported": 1, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "buffer_too_small", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "port", "E1", 4, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [5, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "abandoned": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "port", "E1", 4, "abandon", {"req": 1}],
+    [7, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "wrong_slot": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "title", "E1", 1, "activate", {"req": 1, "slot": 8, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "wrong_payload": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d8", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "token_reuse": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}],
+    [7, "port", "E1", 4, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}]
+  ]},
+  "epoch_reuse": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}],
+    [7, "host", "E2", 0, "epoch"],
+    [8, "host", "E1", 0, "epoch"]
+  ]},
+  "stale_epoch": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "host", "E2", 0, "epoch"],
+    [7, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "cross_epoch_token": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "host", "E2", 0, "epoch"],
+    [7, "title", "E2", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "competing": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "port", "E1", 4, "submit", {"req": 2, "slot": 8, "blob": "payload", "api": "async"}],
+    [7, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "stale_activation": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "port", "E1", 4, "submit", {"req": 2, "slot": 8, "blob": "payload", "api": "async"}],
+    [7, "port", "E1", 5, "result", {"req": 2, "hr": "ok", "blob": "payload", "count": 1, "digest": "d8"}],
+    [8, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "concurrent_header": {"supported": 1, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "submit", {"req": 2, "slot": 8, "blob": "header", "api": "async"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "port", "E1", 4, "result", {"req": 2, "hr": "ok", "blob": "header", "count": 1, "digest": "h8"}],
+    [5, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "port_gap": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [3, "port", "E1", 4, "complete", {"req": 1, "hr": "ok"}],
+    [4, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "title_gap": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "title", "E1", 2, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "coverage_lost": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "host", "E1", 0, "lost"],
+    [7, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "reordered": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}],
+    [3, "port", "E1", 2, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "title", "E1", 2, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "clock_tie": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [2, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "clock_regression": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [5, "port", "E1", 2, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "port_claims_activation": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "port", "E1", 4, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "before_deserialize": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "pre_deserialize"}],
+    [7, "title", "E1", 2, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "timeout": {"supported": 0, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "complete", {"req": 1, "hr": "ok"}],
+    [3, "port", "E1", 3, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [4, "host", "E1", 0, "loading"],
+    [5, "host", "E1", 0, "world_change"],
+    [6, "host", "E1", 0, "timeout", {"req": 1}],
+    [7, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]},
+  "A_B_A": {"supported": 3, "rows": [
+    [0, "host", "E1", 0, "epoch"],
+    [1, "port", "E1", 1, "submit", {"req": 1, "slot": 7, "blob": "payload", "api": "async"}],
+    [2, "port", "E1", 2, "result", {"req": 1, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [3, "title", "E1", 1, "activate", {"req": 1, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}],
+    [4, "port", "E1", 3, "submit", {"req": 2, "slot": 9, "blob": "payload", "api": "async"}],
+    [5, "port", "E1", 4, "result", {"req": 2, "hr": "ok", "blob": "payload", "count": 1, "digest": "d9"}],
+    [6, "title", "E1", 2, "activate", {"req": 2, "slot": 9, "digest": "d9", "branch": "success", "phase": "post_deserialize"}],
+    [7, "port", "E1", 5, "submit", {"req": 3, "slot": 7, "blob": "payload", "api": "async"}],
+    [8, "port", "E1", 6, "result", {"req": 3, "hr": "ok", "blob": "payload", "count": 1, "digest": "d7"}],
+    [9, "title", "E1", 3, "activate", {"req": 3, "slot": 7, "digest": "d7", "branch": "success", "phase": "post_deserialize"}]
+  ]}
+}
