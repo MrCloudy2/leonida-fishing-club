@@ -1,4 +1,5 @@
 #include "marker.h"
+#include "test_shop.h"
 #include <cassert>
 #include <cstring>
 #include <cstdio>
@@ -66,4 +67,5 @@ int main() {
         assert(bad.claimed && bad.adds==1 && bad.writes==1+(fault==3));
     }
     puts("M01 marker lifecycle OK");
+    m02test::run();
 }
