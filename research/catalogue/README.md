@@ -1,6 +1,6 @@
 # C01 · Species catalogue and field guide audit · 15 December 2026
 
-Offline audit of the 35 Club keys in [species.txt](../../Club/species.txt) and [guide.txt](../../Club/guide.txt) at a5ad581. No production table was changed. No game, launcher, service, save or gameplay was used. Live checks remain pending and belong to whoever holds the live slot.
+Offline audit of habitat, lure and source confidence for the 35 Club keys in [species.txt](../../Club/species.txt) and [guide.txt](../../Club/guide.txt) at a5ad581. No production table was changed. No game, launcher, service, save or gameplay was used. Live checks remain pending and belong to whoever holds the live slot.
 
 ## Run it
 
@@ -13,18 +13,33 @@ python3 -m unittest discover -s research -p 'test_*.py'   # included in ./test.s
 The validator reads the Club tables read-only and checks:
 
 - every species and guide row against the strict form of the Lua patterns in Club/main.lua, because gmatch silently skips or mangles malformed rows and a duplicate key silently overwrites the first;
-- duplicate keys and names, species without a guide row, guide rows without a species, CRLF line endings;
-- tier within the licence table parsed from main.lua (currently 1–3), integer price 1–1000, lure from the known set, and the `X or y water*` conflict form;
-- each key against the MurmurHash3 model key of its model name in [models.csv](models.csv), so a mistyped key cannot pass;
-- each guide lure against the three public lure tables in [lures.csv](lures.csv). Disagreeing sources require an asterisk. A lure that contradicts every source fails;
-- the [evidence table](evidence.csv): one row per key, known grades, a local capture reference for every `observed` grade, spawn observed whenever a landing is, and an asterisked lure recorded as `conflict`;
+- duplicate keys and names, species without a guide row, guide rows without a species, CRLF line endings, non-UTF-8 text and missing required files;
+- tier within the licence table parsed from main.lua (currently 1–3), integer price 1–1000, lure from the known set, and conflict lures of exactly the form `X or y water*` with two different sizes and one asterisk;
+- each key against the MurmurHash3 model key of its model name in [models.csv](models.csv), so a mistyped key cannot pass. models.csv is the reference for each key's species name and club or candidate status; every other table must agree with it;
+- CSV header, field count per row and surrounding spaces, reported with file and line;
+- each guide lure against the three public lure tables in [lures.csv](lures.csv). A single lure must equal the claims. A conflict lure must list exactly the claimed lures, both sizes and the water. `unknown` marks a source that names no lure;
+- habitat in [habitat.csv](habitat.csv): the guide spot and the water implied by the guide lure must match guide.txt, and the guide water must match the water claimed by the sources. Spot agreement is graded, and every partial or conflicting row carries a note;
+- the [evidence table](evidence.csv): one row per key, including candidates, known grades, a local capture reference for every `observed` grade, spawn observed whenever a landing is, and a lure conflict recorded in both the guide and the evidence or neither;
 - candidates (bluefin, sailfish, goliath grouper) stay out of species.txt and guide.txt until a landing is observed.
 
-[fixtures/pass](fixtures/pass) is a three-species synthetic tree. Each directory under [fixtures/fail](fixtures/fail) overlays one or two files on it and names the expected error in expect.txt. There are 20 failing cases, including duplicate keys, a missing guide, tiers 0 and 4, prices 0 and 5000, a decimal price, a wrong hash, a promoted candidate and an unrecorded lure conflict.
+[fixtures/pass](fixtures/pass) is a three-species synthetic tree. Each directory under [fixtures/fail](fixtures/fail) overlays one or two files on it and names the expected error in expect.txt. There are 34 failing cases, including duplicate keys, a missing guide, tiers 0 and 4, prices 0 and 5000, a decimal price, a wrong hash, a promoted candidate, an unrecorded or wrong-water conflict lure, repeated alternatives, an extra asterisk, a species name that disagrees with its key, a candidate status mismatch, truncated or overlong CSV rows and habitat contradictions. The tests also generate a CRLF case, delete each required file in turn and corrupt a header and the encoding.
 
 ## Result
 
 0 errors and 0 warnings on main. All 35 keys equal the model key of a `crf_` model in the ped catalogue. Each model's discoverable name is a script literal and its English label matches the Club name, including Candy Fish (sugarfish) and Leonida Gar (gar_florida), which were previously inferred. The guide lures agree with all three public tables except Atlantic Thread Herring and Greater Amberjack. Those are already asterisked. Tiers and prices are Club design choices and are only range-checked.
+
+## Habitat
+
+[habitat.csv](habitat.csv) compares each guide spot and water with the two public location tables (P2, P3) and the water stated by P1–P3. No local capture recorded a location, so `observed_spot` is `unknown` for all 35 keys. Every location is therefore a public claim.
+
+| Check | Result |
+|---|---|
+| Water | Guide water agrees with every stated source for all 35. P3 gives no water for Candy Fish or Black Drum. The Candy Cane lure implies no water, so Candy Fish's guide water is `unknown`; P1 and P2 place it in freshwater |
+| Spot agrees with P2 and P3 | 31 keys |
+| Spot partial | Channel Catfish (P2 adds Lake Leonida), Atlantic Thread Herring (LibertyCity at Washington Beach, P4 west coast), Stoplight Parrotfish (P3 names only the Shoeless Keys spot), Atlantic Spadefish (south of Key Lento or south of Mariana County) |
+| Spot conflict | None |
+
+P2 and P3 both trace back to commercial guides and are not independent, so agreement does not confirm a spot. The new-species plan below records location, and the same protocol can confirm existing spots.
 
 ## Evidence grades
 
@@ -110,4 +125,5 @@ No live step runs until the coordinator grants the slot. The VODKA upgrade curre
 - Local captures came from a few sessions at a few spots. Counts are not rates.
 - S2 comes from a local clone whose upstream is not publicly reachable. Anyone without it can still run the validator but cannot reproduce that column.
 - The lure columns are normalised to `Size water`. The site wording is shortened. Public pages can change without notice. Re-check dates before relying on them.
+- Spot agreement is a manual reading of short place names. The validator checks the grade vocabulary, notes and unknowns, not geography.
 - models.csv includes only identifiers needed for hash checks. No game files, saves, traces or third-party text are in Git.

@@ -1,0 +1,1 @@
+status 'club' differs from models.csv 'candidate'

@@ -44,7 +44,7 @@ class Fixtures(unittest.TestCase):
 
     def test_failing_fixtures(self):
         cases = sorted(p for p in (FIXTURES / "fail").iterdir() if p.is_dir())
-        self.assertGreaterEqual(len(cases), 15)
+        self.assertGreaterEqual(len(cases), 30)
         for case in cases:
             with self.subTest(case=case.name), tempfile.TemporaryDirectory() as t:
                 tmp = Path(t)
@@ -53,6 +53,44 @@ class Fixtures(unittest.TestCase):
                 expect = (case / "expect.txt").read_text().strip()
                 self.assertTrue(rep.errors, case.name)
                 self.assertTrue(any(expect in e for e in rep.errors), f"{case.name}: {rep.errors}")
+
+    def errors_after(self, change):
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            shutil.copytree(FIXTURES / "pass", tmp, dirs_exist_ok=True)
+            change(tmp)
+            rep, *_ = catalogue.check(tmp, tmp)
+            return rep.errors
+
+    def test_crlf_generated(self):
+        # Generated here so Git normalisation and diff --check never touch a fixture.
+        def crlf(tmp):
+            for name in ("species.txt", "guide.txt"):
+                p = tmp / "Club" / name
+                p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n"))
+        errors = self.errors_after(crlf)
+        self.assertTrue(any("species.txt:1: carriage return" in e for e in errors), errors)
+        self.assertTrue(any("guide.txt:1: carriage return" in e for e in errors), errors)
+
+    def test_missing_required_files(self):
+        for rel in ("Club/species.txt", "Club/guide.txt", "Club/main.lua", "models.csv",
+                    "evidence.csv", "lures.csv", "habitat.csv"):
+            with self.subTest(rel=rel):
+                errors = self.errors_after(lambda tmp: (tmp / rel).unlink())
+                self.assertTrue(any("required file missing" in e for e in errors), errors)
+
+    def test_bad_header_and_encoding(self):
+        errors = self.errors_after(lambda tmp: (tmp / "models.csv").write_text("key,model\n"))
+        self.assertTrue(any("header must be" in e for e in errors), errors)
+        errors = self.errors_after(lambda tmp: (tmp / "Club" / "species.txt").write_bytes(b"\xff\n"))
+        self.assertTrue(any("not UTF-8" in e for e in errors), errors)
+
+    def test_lure_options(self):
+        self.assertEqual(catalogue.lure_options("Small or large saltwater*"),
+                         {"Small saltwater", "Large saltwater"})
+        for bad in ("Small or small saltwater*", "Small or large saltwater**",
+                    "Small or large saltwater", "Small or large brackish*", "Huge saltwater"):
+            self.assertIsNone(catalogue.lure_options(bad), bad)
 
     def test_cli_exit_status(self):
         out = io.StringIO()
