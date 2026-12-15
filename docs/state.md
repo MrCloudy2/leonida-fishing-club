@@ -58,3 +58,11 @@ P01 merged in #13. The [phone SDK prototype](phone/README.md) passed 32 offline 
 C01 merged in #14. The [catalogue](../research/catalogue/README.md) validates all 35 Club keys. Six species have recorded landings. Local spot and lure assignments remain unverified. Keep both lure conflicts marked and bluefin out of production.
 
 F05 merged in #15. The [offline tension prototype](../capabilities/tension/README.md) compares five ranks on ten recorded fights. Higher ranks reacted sooner but changed direction more often. Parameters were tuned on these same fights. A matched large-lure trial and qualifying stick releases are still needed. No live HUD, XP writes or break predictions.
+
+### Next offline assignments · 15 December 2026
+
+- F03 reuses the C01 researcher for knowledge of overlapping capture sets and their evidence limits. Use a new branch from current main.
+- F05b starts fresh. The merged Python oracle includes review corrections and the next work is native rendering, a different implementation from the replay.
+- S06 starts fresh. The merged S05 contract supersedes the earlier validator context. The new work concerns port-side instrumentation and buffer lifetimes.
+
+All three remain offline. The runtime upgrade retains exclusive game access.
