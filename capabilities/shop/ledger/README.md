@@ -4,8 +4,8 @@
 
 | File | Role |
 |---|---|
-| [ledger.lua](ledger.lua) | `import`, `load`, `commit`, `quote`, `confirm`, `keep`, the club.txt mapping and a temp-and-rename storage for directories |
-| [test.lua](test.lua) | 13 cases. The tests run the unchanged [Club/main.lua](../../../Club/main.lua) for real output and use an in-memory storage with injected failures |
+| [ledger.lua](ledger.lua) | `import`, `load`, `commit` (shop operations only), `quote`, `confirm`, `keep`, the club.txt mapping and a temp-and-rename storage for directories |
+| [test.lua](test.lua) | 17 cases, four of them review regressions. The tests run the unchanged [Club/main.lua](../../../Club/main.lua) for real output and use an in-memory storage with injected failures |
 | [test.sh](test.sh) | `capabilities/shop/ledger/test.sh` from any directory |
 
 ## File format
@@ -18,7 +18,7 @@ v1 <run> <seq> <total> <pending> <stage> <progress> <first> <best>   ← wallet 
 <claim>                                                              ← wallet line 3
 serial <wallet serial>                                               ← unchanged
 cup … / member … / capacity … / kept <key> <oz> <flag> … / order … / fish … / recent …
-shop rev <revision>
+shop rev <revision> <digest of the previous club.txt, zeros for the import>
 shop shop1 · shop owner … · shop serial <shop serial> · shop guard … · shop past … · shop kept <id> … · shop receipt …
 shop end <digest of everything above>
 ```
@@ -40,7 +40,8 @@ Parsing and validation use merged `shop.from_club`. Unrelated lines are kept ver
 - **Runs once.** A second import, or an import over an existing anchor, refuses. Malformed input writes nothing.
 - **Simulated keeps are never promoted.** Every imported cooler entry gets a stable `legacy:<run>:<n>` id. The shop holds it as not legal, so it is never quoted or sold. Its `kept` line keeps the original 1 or 0 flag for main.lua and later manual review.
 - **No silent regeneration.** If the anchor exists but the block is gone, `load` locks with `shop metadata discarded`. Nothing re-imports automatically.
-- **Pending claims.** An imported claim stays in line 3. Every shop action refuses until main.lua's existing claim flow settles it.
+- **Pending claims.** An imported claim stays in line 3. Every mutation refuses at the commit boundary while the claim is `claim …` or `review …`. That includes keeps, sales, purchases and session rollover, until main.lua's existing claim flow settles it. A load under a new session returns a read-only view instead of rolling over.
+- **Import faults.** Both import writes are protected. A failed, raised, torn or unacknowledged write returns `nil, "uncertain: …"` and never a view. Reload then shows the true state: not imported, `anchor missing`, `anchor unreadable` or `truncated or malformed file`.
 
 ## Load results
 
@@ -54,26 +55,31 @@ Parsing and validation use merged `shop.from_club`. Unrelated lines are kept ver
 | Block present, anchor missing, or anchor unreadable | locked |
 | Revision older than anchor (restored club.txt alone) | locked `older snapshot than anchor` |
 | Same revision, different content | locked `competing snapshot` |
+| One revision ahead of the anchor but not built on the anchored text | locked `not a successor of the anchor` |
 | Revision more than one ahead of anchor | locked `revision gap` |
 | Club fields disagree with block | locked `club and shop disagree` |
 | New process session | `shop.rollover`, committed at once, old session closed |
 | Back to a closed session | locked `session already closed` |
+| New session while a claim is open | read-only view, no rollover |
 
 A locked view refuses every action. Recovery is manual review of both files.
 
 ## Commit protocol
 
-1. **Compare-and-swap.** Re-read club.txt and require the exact text the view was loaded from. Otherwise refuse with `stale snapshot`, and nothing is written.
-2. **Repair a lagging anchor.** If the anchor lags one revision, rewrite it first. If that fails, refuse with `anchor write failed`, and club.txt is unchanged. So club.txt is never more than one revision ahead of the anchor.
-3. **Write the new club.txt in one replace.** Any error or exception marks the view `ambiguous write`. Only a reload can tell whether the new text landed, and the reload gives either the old or the new complete revision, or a lock.
-4. **Write the anchor (best effort).** A failure here leaves the commit valid with a one-revision lag.
-5. **Supersede the view.** The used view becomes `superseded`. `confirm` and `keep` return the reloaded next view.
+`ledger.commit(storage, catalogue, view, op)` takes an operation, never a finished state. The operations are `{kind="keep", catch, ctx, stow}`, `{kind="confirm", quote, ctx}` and `{kind="rollover", session}`.
+
+1. **Compare-and-swap on both files.** Re-read club.txt and the anchor and require the exact texts the view was loaded from. Otherwise refuse with `stale snapshot`, and nothing is written. A deleted or replaced anchor is never regenerated.
+2. **Base from storage, not the view.** Re-check those texts as a load would, and decode the base from storage. Refuse while a claim is open. Then apply the operation with `shop.keep`, `shop.confirm` or `shop.rollover`. The new state is always one shop.lua transition of the stored base: owner and session continuity, explicit rollover only, append-only receipts, and nondecreasing guard and serial. A mutated view cannot change that.
+3. **Repair a lagging anchor.** If the anchor lags one revision, rewrite it first. If that fails, refuse with `anchor write failed`, and club.txt is unchanged. So club.txt is never more than one revision ahead of the anchor.
+4. **Write the new club.txt in one replace.** Its first shop line carries the digest of the previous club.txt. Any error or exception marks the view `ambiguous write`. Only a reload can tell whether the new text landed, and the reload gives either the old or the new complete revision, or a lock.
+5. **Write the anchor (best effort).** A failure here leaves the commit valid with a one-revision lag.
+6. **Supersede the view.** The used view becomes `superseded`. `confirm` and `keep` return the reloaded next view and the receipt only when that readback is clean. Otherwise they return `nil, "uncertain: <lock>"` with no receipt.
 
 `ledger.keep` also requires stow evidence `{verified=true, session=, landing=, key=, oz=}` matching the catch exactly. The area permission and pass checks then run in `shop.keep`.
 
 ## Evidence
 
-`capabilities/shop/ledger/test.sh`: 13 cases.
+`capabilities/shop/ledger/test.sh`: 17 cases.
 
 - **Dock loop on real Club output.** The unchanged main.lua played 10 mixed landings and earned $420. Then: import, Shore pass via the app (−$75), two verified keeps, a sale at the counter (+$10), an upgrade to 9 slots (−$100), and a reload giving the identical revision.
   - Wallet line 1 pending is 255. The catch line, the `idle` claim and `serial 0` are unchanged, while the shop serial is 3.
@@ -94,12 +100,20 @@ A locked view refuses every action. Recovery is manual review of both files.
   - Each observed revision is exactly one after the last good one.
   - Balance always equals the start plus the credits minus the debits of the receipts actually stored.
   - No fish is sold twice or returns after sale.
-- **Mutation check (manual).** Removing any of 16 guards fails at least one case. These covered the digest, discarded block, older snapshot, competing snapshot, revision gap, agreement, compare-and-swap, the legacy not-legal flag, single import, owner, ambiguous and superseded marking, anchor repair, stow match, missing anchor and pending write-back.
+- **Review regressions (PR #21).**
+  - R1: a pending or review claim with an active pass blocks the reported verified keep, a rollover and a new-session load. Both files stay unchanged.
+  - R2: an anchor deleted after loading makes the keep refuse, and also refuses before an anchor repair; nothing is regenerated. Branch A's revision 3 with branch B's revision-2 anchor locks as not a successor, while A's own anchor accepts it.
+  - R3: a raw or foreign state is refused as an unknown operation. A quote from Lucia's ledger cannot be confirmed on Jason's. A view with mutated state, owner or text cannot change the stored base. Rollover only goes forward, and the guard and serial never decrease.
+  - R4: every fault mode on each import write returns "uncertain" without raising, including the reported always-throw storage. Reload shows the true state, and a clean retry after a failed write imports.
+- **Mutation check (manual).** Removing any of 23 guards fails at least one case:
+  - integrity: digest, discarded block, older snapshot, competing snapshot, predecessor binding, revision gap, agreement, missing anchor
+  - commit path: both halves of compare-and-swap, the legacy not-legal flag, single import, owner, ambiguous and superseded marking, anchor repair, stow match, pending write-back
+  - claim and readback: the claim boundary, the read-only new session, the readback-before-receipt check, pcall around writes, read-only refusal
 - **Merged suites.** `capabilities/shop/test.sh` (19 cases on main) still passes unchanged.
 
 ## Integration contract
 
-1. **One writer.** Once imported, every write to club.txt must go through `ledger.commit` or `render`. That includes main.lua's own saves: landings, contract rewards, challenges, claims and receipts, and the app's pass, upgrade, keep and discard buttons. Today's main.lua `save()` is a legacy writer, so the next shop action after it would lock. This adapter has no path yet for main.lua's own state changes. That is the main remaining work, and it belongs in a serial shared-Lua change.
+1. **One writer.** Once imported, every write to club.txt must go through the ledger. That includes main.lua's own saves: landings, contract rewards, challenges, claims and receipts, and the app's pass, upgrade, keep and discard buttons. Today's main.lua `save()` is a legacy writer, so the next shop action after it would lock. This adapter has no path yet for main.lua's own state changes. That is the main remaining work, and it belongs in a serial shared-Lua change.
 2. **Identity.** The integration supplies `identity.owner` (≤24 characters, no colon), which binds account, slot, lineage and lead, and `identity.verified=true`. S01's identity rows are still production blockers, so until they are proven the shop must stay disabled in real play.
 3. **Session.** `identity.session` is the process session. Loading under a new session commits a rollover.
 4. **Stow.** `keep` is called only with E01 stow evidence for that exact landing.

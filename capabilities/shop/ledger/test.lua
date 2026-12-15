@@ -291,7 +291,7 @@ case("competing stale snapshots and restored backups", function()
     local cur = assert(L.load(st, cat, JASON))
     local fork = L.render(cur.club, (function()
         local s = shop.decode(shop.encode(cur.state), cat); s.capacity = 9; s.pending = s.pending-100; return s end)(),
-        cur.revision, cur.state)
+        cur.revision, cur.state, ("0"):rep(16))
     files["club.txt"] = fork
     assert(L.load(st, cat, JASON).locked == "competing snapshot")
 end)
@@ -325,6 +325,9 @@ case("interrupted writes reload as one complete revision or lock", function()
             local n, why = L.confirm(st, cat, v, q, app())
             if target == L.CLUB then
                 assert(n == nil and why == "ambiguous write" and v.locked == "ambiguous write")
+            elseif mode == "torn" then
+                -- The club write landed but the anchor is torn: no receipt, a clear uncertainty.
+                assert(n == nil and why == "uncertain: anchor unreadable", why)
             else
                 assert(n, "an anchor failure after the club write still commits")
             end
@@ -456,7 +459,7 @@ case("edits, gaps, missing anchors and disagreeing fields lock", function()
     both(text:gsub("^v1 (%d+) (%d+) (%d+) 420 ", "v1 %1 %2 %3 9420 "))
     assert(L.load(st, cat, JASON).locked == "club and shop disagree")
     files[L.ANCHOR] = anchor0
-    files["club.txt"] = reseal(text:gsub("\nshop rev 1\n", "\nshop rev 3\n"))
+    files["club.txt"] = reseal(text:gsub("\nshop rev 1 ", "\nshop rev 3 "))
     assert(L.load(st, cat, JASON).locked == "revision gap")
     files["club.txt"] = text
     local anchor = files[L.ANCHOR]
@@ -467,6 +470,154 @@ case("edits, gaps, missing anchors and disagreeing fields lock", function()
     files[L.ANCHOR] = anchor
     files["club.txt"] = nil
     assert(L.load(st, cat, JASON).locked == "club file missing")
+end)
+
+-- Review regressions (PR #21) ---------------------------------------------------------
+
+case("R1 pending or review claims block every mutation, including keeps", function()
+    for _, claim in ipairs({"claim 111 1 420 120 77", "review claim 111 1 420 120 77"}) do
+        local files = playClub(MIXED)
+        files["club.txt"] = files["club.txt"]:gsub("\nidle\nserial 0\n", "\n"..claim.."\nserial 1\n")
+            :gsub("\nmember 0 0 ", "\nmember 1 4000000 ")
+        local st = memory(files)
+        local v = assert(L.import(st, cat, JASON))
+        assert(v.state.level == 1 and v.state.claim == claim)
+        local text, anchor = files["club.txt"], files[L.ANCHOR]
+        local c = catchOf(11, BLUEGILL, 9)
+        refuses("wallet claim pending", L.keep(st, cat, v, c, keepCtx(11), stowOf(c)))
+        refuses("wallet claim pending", L.commit(st, cat, v, {kind="rollover", session="222"}))
+        assert(files["club.txt"] == text and files[L.ANCHOR] == anchor)
+        -- A new session does not roll over while the claim is open; the view is read-only.
+        local r = assert(L.load(st, cat, {owner=JASON.owner, session="222", verified=true}))
+        assert(r.readonly == "wallet claim pending" and r.state.session == "111")
+        refuses("wallet claim pending", L.keep(st, cat, r, catchOf(1, BLUEGILL, 9, "222"), keepCtx(1, "222"),
+            stowOf(catchOf(1, BLUEGILL, 9, "222"))))
+        refuses("wallet claim pending", L.quote(r, cat, app({session="222"}), {kind="upgrade"}))
+        assert(files["club.txt"] == text and files[L.ANCHOR] == anchor)
+    end
+end)
+
+case("R2 both files are rechecked and each revision is bound to its predecessor", function()
+    local files, v = fresh()
+    local st = memory(files)
+    v = assert(L.confirm(st, cat, v, assert(L.quote(v, cat, app(), {kind="pass", tier=1})), app()))
+    local text = files["club.txt"]
+    -- Anchor deleted after loading: the keep refuses and nothing is regenerated.
+    files[L.ANCHOR] = nil
+    local c = catchOf(11, BLUEGILL, 9)
+    refuses("stale snapshot", L.keep(st, cat, v, c, keepCtx(11), stowOf(c)))
+    assert(files[L.ANCHOR] == nil and files["club.txt"] == text)
+    assert(L.load(st, cat, JASON).locked == "anchor missing")
+    -- Same before an anchor repair: a lagging view whose anchor changed underneath refuses.
+    local f2, v2 = fresh()
+    local fails = 1
+    local s2 = memory(f2, function(name) if name == L.ANCHOR and fails > 0 then fails = 0; return "fail" end end)
+    v2 = assert(L.confirm(s2, cat, v2, assert(L.quote(v2, cat, app(), {kind="pass", tier=1})), app()))
+    assert(v2.anchorLag)
+    local saved = f2[L.ANCHOR]
+    f2[L.ANCHOR] = nil
+    refuses("stale snapshot", L.keep(s2, cat, v2, c, keepCtx(11), stowOf(c)))
+    assert(f2[L.ANCHOR] == nil)
+    f2[L.ANCHOR] = saved
+    -- Branch A at revision 3 with the anchor of an unrelated revision 2 from branch B.
+    local base = fresh()
+    local a, b = copyFiles(base), copyFiles(base)
+    local sa, sb = memory(a), memory(b)
+    local va = assert(L.load(sa, cat, JASON))
+    va = assert(L.confirm(sa, cat, va, assert(L.quote(va, cat, app(), {kind="pass", tier=1})), app()))
+    va = assert(L.confirm(sa, cat, va, assert(L.quote(va, cat, app(), {kind="upgrade"})), app()))
+    local vb = assert(L.load(sb, cat, JASON))
+    vb = assert(L.confirm(sb, cat, vb, assert(L.quote(vb, cat, app(), {kind="upgrade"})), app()))
+    assert(va.revision == 3 and vb.revision == 2)
+    local mixed = {["club.txt"]=a["club.txt"], [L.ANCHOR]=b[L.ANCHOR]}
+    assert(L.load(memory(mixed), cat, JASON).locked == "not a successor of the anchor")
+    -- Control: A's own revision 2 anchor accepts A's revision 3 as its direct successor.
+    local a2 = copyFiles(base)
+    local s3 = memory(a2)
+    local w = assert(L.load(s3, cat, JASON))
+    w = assert(L.confirm(s3, cat, w, assert(L.quote(w, cat, app(), {kind="pass", tier=1})), app()))
+    local ok = {["club.txt"]=a["club.txt"], [L.ANCHOR]=a2[L.ANCHOR]}
+    local r = assert(L.load(memory(ok), cat, JASON))
+    assert(not r.locked and r.revision == 3 and r.anchorLag)
+end)
+
+case("R3 commits accept only shop operations on the stored base", function()
+    local files, v = fresh()
+    local st = memory(files)
+    local text = files["club.txt"]
+    -- A raw state, even a valid one for another owner, is not an operation.
+    local foreign = shop.new(LUCIA.owner, "111")
+    refuses("unknown operation", L.commit(st, cat, v, foreign))
+    refuses("unknown operation", L.commit(st, cat, v, {kind="state", state=v.state}))
+    refuses("unknown operation", L.commit(st, cat, v, nil))
+    -- Cross-ledger proposals: a quote made on Lucia's ledger cannot be confirmed on Jason's.
+    local lf = playClub(MIXED)
+    local lst = memory(lf)
+    local lv = assert(L.import(lst, cat, LUCIA))
+    local lctx = app(); lctx.owner = LUCIA.owner
+    local lq = assert(L.quote(lv, cat, lctx, {kind="pass", tier=1}))
+    refuses("unknown context", L.confirm(st, cat, v, lq, lctx))
+    refuses("unknown context", L.confirm(st, cat, v, lq, app()))
+    -- A mutated view cannot supply the base: the stored state decides.
+    local m = assert(L.load(st, cat, JASON))
+    m.state.pending, m.state.guard, m.state.level, m.state.expiry = 99999, 0, 3, MINUTE*2
+    local c = catchOf(11, BASS, 9)
+    refuses("no pass", L.keep(st, cat, m, c, keepCtx(11), stowOf(c)))
+    m = assert(L.load(st, cat, JASON))
+    m.owner = LUCIA.owner
+    refuses("wrong owner", L.commit(st, cat, m, {kind="rollover", session="222"}))
+    m = assert(L.load(st, cat, JASON))
+    m.text = m.text:gsub("420", "421")
+    refuses("stale snapshot", L.commit(st, cat, m, {kind="rollover", session="222"}))
+    assert(files["club.txt"] == text)
+    -- Rollover only through the explicit operation, never back, never to the same session.
+    m = assert(L.load(st, cat, JASON))
+    refuses("unknown session", L.commit(st, cat, m, {kind="rollover", session="111"}))
+    -- Guards and serials never go backwards across a real sequence.
+    m = assert(L.confirm(st, cat, m, assert(L.quote(m, cat, app(), {kind="pass", tier=1})), app()))
+    local c1 = catchOf(11, BLUEGILL, 9)
+    m = assert(L.keep(st, cat, m, c1, keepCtx(11), stowOf(c1)))
+    local g, s = m.state.guard, m.state.serial
+    local stale = catchOf(10, BLUEGILL, 9)
+    refuses("landing already kept", L.keep(st, cat, m, stale, keepCtx(10), stowOf(stale)))
+    m = assert(L.load(st, cat, {owner=JASON.owner, session="222", verified=true}))
+    assert(m.state.guard == 0 and m.state.serial == s and m.state.past[1] == "111" and g == 11)
+end)
+
+case("R4 import write faults never raise and never report success", function()
+    local expect = {
+        [L.CLUB]={fail="uncertain: club write failed", throw="uncertain: club write failed",
+            torn="uncertain: club write failed", lost="uncertain: club write failed"},
+        [L.ANCHOR]={fail="uncertain: anchor write failed", throw="uncertain: anchor write failed",
+            torn="uncertain: anchor write failed", lost="uncertain: anchor write failed"},
+    }
+    local after = {
+        [L.CLUB]={fail="needs import", throw="needs import", torn="truncated or malformed file", lost="anchor missing"},
+        [L.ANCHOR]={fail="anchor missing", throw="anchor missing", torn="anchor unreadable", lost=false},
+    }
+    for _, target in ipairs({L.CLUB, L.ANCHOR}) do
+        for _, mode in ipairs({"fail", "throw", "torn", "lost"}) do
+            local files = playClub(MIXED)
+            local original = files["club.txt"]
+            local st = memory(files, function(name) if name == target then return mode end end)
+            local ok, v, why = pcall(L.import, st, cat, JASON)
+            assert(ok, "import raised")
+            assert(v == nil and why == expect[target][mode], target.." "..mode.." "..tostring(why))
+            local r, err = L.load(memory(files), cat, JASON)
+            local want = after[target][mode]
+            if want == false then
+                assert(r and not r.locked and r.revision == 1, "lost anchor ack still lands")
+            elseif want == "needs import" then
+                assert(r == nil and err == want and files["club.txt"] == original)
+                assert(L.import(memory(files), cat, JASON), "a clean retry imports")
+            else
+                assert(r and r.locked == want, target.." "..mode.." "..tostring(r and r.locked))
+            end
+        end
+    end
+    -- The reported reproduction.
+    local ok, v, why = pcall(L.import, memory(playClub(MIXED), function() return "throw" end), cat, JASON)
+    assert(ok and v == nil and why == "uncertain: club write failed")
 end)
 
 print(("Ledger OK  %d cases"):format(passed))

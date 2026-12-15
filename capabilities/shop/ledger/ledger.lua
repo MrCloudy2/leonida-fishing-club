@@ -4,7 +4,7 @@
 --
 -- club.txt keeps main.lua's lines in main.lua's order. The first three lines stay where the
 -- wallet bridge reads them, and "serial N" stays the wallet serial. A shop block follows:
---   shop rev <revision>
+--   shop rev <revision> <digest of the previous revision's club.txt, zeros for the import>
 --   shop <line>            one per line of shop.encode(state): shop serial, guard, ids, receipts
 --   shop end <digest>      digest of every byte before this line
 -- shop-anchor.txt holds "anchor v1 <owner> <revision> <digest>" for the last revision known
@@ -54,9 +54,9 @@ local function split(text)
         if line:sub(1, 5) == "shop " then first = i; break end
     end
     if not first then return {lines=all}, nil end
-    local rev = all[first]:match("^shop rev (%d+)$")
+    local rev, prev = all[first]:match("^shop rev (%d+) (%x+)$")
     local last = all[#all]:match("^shop end (%x+)$")
-    if not rev or #rev > 12 or not last then return nil, "truncated or malformed file" end
+    if not rev or #rev > 12 or #prev ~= 16 or not last then return nil, "truncated or malformed file" end
     local body = {}
     for i = first+1, #all-1 do
         local line = all[i]:match("^shop (.*)$")
@@ -67,7 +67,7 @@ local function split(text)
     if digest(before) ~= last then return nil, "truncated or malformed file" end
     local club = {}
     for i = 1, first-1 do club[i] = all[i] end
-    return {lines=club}, table.concat(body, "\n").."\n", math.tointeger(tonumber(rev))
+    return {lines=club}, table.concat(body, "\n").."\n", math.tointeger(tonumber(rev)), prev
 end
 
 local HEADER = "^v1 (%d+) (%d+) (%d+) (%d+) ([1-3]) (%d+) (%S+) (%d+)$"
@@ -122,7 +122,7 @@ local function agree(club, s)
 end
 
 -- Write the shop state into main.lua's lines, changing only the fields the shop owns.
-local function render(club, s, revision, base)
+local function render(club, s, revision, base, prev)
     local at = assert(locate(club))
     local out = {}
     for i, line in ipairs(club) do out[i] = line end
@@ -153,31 +153,74 @@ local function render(club, s, revision, base)
             placed = true
         end
     end
-    local text = table.concat(final, "\n").."\n".."shop rev "..revision.."\n"
+    local text = table.concat(final, "\n").."\n".."shop rev "..revision.." "..prev.."\n"
     for line in shop.encode(s):gmatch("([^\n]*)\n") do text = text.."shop "..line.."\n" end
     return text.."shop end "..digest(text).."\n"
 end
 L.render = render
 
 -- Views -----------------------------------------------------------------------------------
--- A view is one loaded revision: {state=, club=lines, revision=, text=, owner=}.
+-- A view is one loaded revision: {state=, club=lines, revision=, text=, anchorText=, owner=}.
 -- locked=reason means: stop all shop actions and keep the files for manual review.
+-- readonly=reason means: the files are consistent but no shop action may run now.
 local function locked(reason) return {locked=reason} end
+local ZERO = ("0"):rep(16)
 
-local function anchorOf(storage)
-    local raw = storage.read(L.ANCHOR)
+local function parseAnchor(raw)
     if raw == nil then return nil end
     local owner, rev, d = tostring(raw):match("^anchor v1 (%S+) (%d+) (%x+)\n$")
-    if not owner or #rev > 12 then return false end
+    if not owner or #rev > 12 or #d ~= 16 then return false end
     return {owner=owner, revision=math.tointeger(tonumber(rev)), digest=d}
+end
+local function anchorText(owner, revision, text)
+    return ("anchor v1 %s %d %s\n"):format(owner, revision, digest(text))
+end
+
+-- Checks one pair of file texts. Returns a view, a locked view, or nil and a refusal.
+local function inspect(text, rawAnchor, cat, identity)
+    local anchor = parseAnchor(rawAnchor)
+    if anchor == false then return locked("anchor unreadable") end
+    if type(text) ~= "string" then
+        if anchor then return locked("club file missing") end
+        return nil, "no club file"
+    end
+    local club, block, revision, prev = split(text)
+    if not club then return locked(block) end
+    if not anchor then
+        if block then return locked("anchor missing") end
+        return nil, "needs import"
+    end
+    if anchor.owner ~= identity.owner then return nil, "wrong owner" end
+    -- A legacy writer rewrote club.txt without the shop block. Never regenerate it.
+    if not block then return locked("shop metadata discarded") end
+    if revision < anchor.revision then return locked("older snapshot than anchor") end
+    if revision == anchor.revision then
+        if digest(text) ~= anchor.digest then return locked("competing snapshot") end
+    elseif revision == anchor.revision+1 then
+        -- The anchor lags one write. Only the direct successor of the anchored text counts.
+        if prev ~= anchor.digest then return locked("not a successor of the anchor") end
+    else
+        return locked("revision gap")
+    end
+    local s, why = shop.decode(block, cat)
+    if not s then return locked(why) end
+    if s.owner ~= identity.owner then return locked("owner mismatch") end
+    if not agree(club.lines, s) then return locked("club and shop disagree") end
+    return {state=s, club=club.lines, revision=revision, text=text, anchorText=rawAnchor,
+        owner=identity.owner, anchorLag=revision == anchor.revision+1}
+end
+
+local function write(storage, name, text)
+    local done, ok = pcall(storage.replace, name, text)
+    return done and ok and true or false
 end
 
 -- Import an existing club.txt once. Older v1 files without the claim and serial lines are
 -- normalised the way main.lua upgrades them. Never promotes a simulated keep to a sale.
+-- Returns a view, or nil and a reason; a write that may have landed reports "uncertain".
 function L.import(storage, cat, identity)
     if not known(identity) then return nil, "unknown owner" end
-    local anchor = anchorOf(storage)
-    if anchor ~= nil then return nil, "already imported" end
+    if parseAnchor(storage.read(L.ANCHOR)) ~= nil then return nil, "already imported" end
     local text = storage.read(L.CLUB)
     if type(text) ~= "string" then return nil, "no club file" end
     local club, block = split(text)
@@ -199,113 +242,113 @@ function L.import(storage, cat, identity)
         s, why = shop.rollover(s, identity.session)
         if not s then return nil, why end
     end
-    local out = render(ls, s, 1, {cooler=s.cooler})
-    local ok, err = storage.replace(L.CLUB, out)
-    if not ok then return nil, "write failed: "..tostring(err) end
-    ok, err = storage.replace(L.ANCHOR, ("anchor v1 %s 1 %s\n"):format(identity.owner, digest(out)))
-    if not ok then return nil, "anchor write failed: "..tostring(err) end
-    return L.load(storage, cat, identity)
+    local out = render(ls, s, 1, {cooler=s.cooler}, ZERO)
+    if storage.read(L.CLUB) ~= text or storage.read(L.ANCHOR) ~= nil then return nil, "stale snapshot" end
+    if not write(storage, L.CLUB, out) then return nil, "uncertain: club write failed" end
+    if not write(storage, L.ANCHOR, anchorText(identity.owner, 1, out)) then
+        return nil, "uncertain: anchor write failed"
+    end
+    local v, err = L.load(storage, cat, identity)
+    if not v or v.locked then return nil, "uncertain: "..tostring(v and v.locked or err) end
+    return v
+end
+
+-- Applies one shop operation to a base state taken from storage. Rules come from shop.lua.
+-- op = {kind="keep", catch=, ctx=, stow=} | {kind="confirm", quote=, ctx=} | {kind="rollover", session=}
+local function apply(base, cat, op)
+    if type(op) ~= "table" then return nil, "unknown operation" end
+    if base.claim ~= "idle" then return nil, "wallet claim pending" end
+    if op.kind == "rollover" then return shop.rollover(base, op.session) end
+    if op.kind == "keep" then
+        local stow, catch = op.stow, op.catch
+        if type(stow) ~= "table" or stow.verified ~= true or type(catch) ~= "table"
+            or stow.session ~= catch.session or stow.landing ~= catch.landing
+            or stow.key ~= catch.key or stow.oz ~= catch.oz then
+            return nil, "stow unverified"
+        end
+        return shop.keep(base, cat, catch, op.ctx)
+    elseif op.kind == "confirm" then
+        return shop.confirm(base, cat, op.quote, op.ctx)
+    end
+    return nil, "unknown operation"
+end
+
+-- Commits one operation as the next revision. The base is re-read and re-checked from storage,
+-- so a stale or edited view cannot supply it, and the new state is always a shop.lua
+-- transition of that base. Returns true, result, newState or nil, reason[, prior receipt].
+-- "ambiguous write" means the new revision may or may not have landed: reload to decide.
+function L.commit(storage, cat, view, op)
+    if type(view) ~= "table" then return nil, "unknown view" end
+    if view.locked then return nil, view.locked end
+    if view.readonly then return nil, view.readonly end
+    local text, rawAnchor = storage.read(L.CLUB), storage.read(L.ANCHOR)
+    if text ~= view.text or rawAnchor ~= view.anchorText then return nil, "stale snapshot" end
+    local cur, why = inspect(text, rawAnchor, cat, {owner=view.owner})
+    if not cur then return nil, why end
+    if cur.locked then return nil, cur.locked end
+    local n, result, prior = apply(cur.state, cat, op)
+    if not n then return nil, result, prior end
+    -- Never let club.txt run two revisions ahead of the anchor: repair a lagging anchor first.
+    if cur.anchorLag and not write(storage, L.ANCHOR, anchorText(cur.owner, cur.revision, text)) then
+        view.locked = "ambiguous write"
+        return nil, "anchor write failed"
+    end
+    local out = render(cur.club, n, cur.revision+1, cur.state, digest(text))
+    if not write(storage, L.CLUB, out) then
+        view.locked = "ambiguous write"
+        return nil, "ambiguous write"
+    end
+    -- The anchor may lag one revision after a failure here; load accepts exactly that.
+    write(storage, L.ANCHOR, anchorText(cur.owner, cur.revision+1, out))
+    view.locked = "superseded"   -- reload to continue from the new revision
+    return true, result, n
 end
 
 -- Load the current revision. Returns a view, a locked view, or nil and a refusal that wrote
 -- nothing (unknown or wrong owner, not imported).
 function L.load(storage, cat, identity)
     if not known(identity) then return nil, "unknown owner" end
-    local anchor = anchorOf(storage)
-    local text = storage.read(L.CLUB)
-    if anchor == false then return locked("anchor unreadable") end
-    if type(text) ~= "string" then
-        return anchor and locked("club file missing") or nil, "no club file"
-    end
-    local club, block, revision = split(text)
-    if not club then return locked(block) end
-    if not anchor then
-        if block then return locked("anchor missing") end
-        return nil, "needs import"
-    end
-    if anchor.owner ~= identity.owner then return nil, "wrong owner" end
-    -- A legacy writer rewrote club.txt without the shop block. Never regenerate it.
-    if not block then return locked("shop metadata discarded") end
-    if revision < anchor.revision then return locked("older snapshot than anchor") end
-    if revision == anchor.revision and digest(text) ~= anchor.digest then
-        return locked("competing snapshot")
-    end
-    if revision > anchor.revision+1 then return locked("revision gap") end
-    local s, why = shop.decode(block, cat)
-    if not s then return locked(why) end
-    if s.owner ~= identity.owner then return locked("owner mismatch") end
-    if not agree(club.lines, s) then return locked("club and shop disagree") end
-    local view = {state=s, club=club.lines, revision=revision, text=text, owner=identity.owner,
-        anchorLag=revision == anchor.revision+1}
-    if s.session ~= identity.session then
+    local view, why = inspect(storage.read(L.CLUB), storage.read(L.ANCHOR), cat, identity)
+    if not view or view.locked then return view, why end
+    if view.state.session ~= identity.session then
+        if view.state.claim ~= "idle" then
+            view.readonly = "wallet claim pending"   -- settle the claim before a new session
+            return view
+        end
         -- New game session: close the old one through the shop rules and commit at once.
-        local n, err = shop.rollover(s, identity.session)
-        if not n then return locked(err) end
-        local ok, cerr = L.commit(storage, cat, view, n)
-        if not ok then return locked(cerr) end
-        return L.load(storage, cat, identity)
+        local ok, err = L.commit(storage, cat, view, {kind="rollover", session=identity.session})
+        if not ok then return locked(err) end
+        local v, lerr = L.load(storage, cat, identity)
+        if not v or v.locked then return locked("uncertain: "..tostring(v and v.locked or lerr)) end
+        return v
     end
     return view
 end
 
--- Store a new state as the next revision. Compare-and-swap on the exact text the view was
--- loaded from. Any write error marks the view as ambiguous; only a reload can decide.
-function L.commit(storage, cat, view, state)
-    if view.locked then return nil, view.locked end
-    local ok, why = shop.validate(state, cat)
-    if not ok then return nil, why end
-    if storage.read(L.CLUB) ~= view.text then return nil, "stale snapshot" end
-    -- Never let club.txt run two revisions ahead of the anchor: repair a lagging anchor first.
-    if view.anchorLag then
-        local done, err = pcall(storage.replace, L.ANCHOR,
-            ("anchor v1 %s %d %s\n"):format(view.owner, view.revision, digest(view.text)))
-        if not done or not err then return nil, "anchor write failed" end
-        view.anchorLag = false
-    end
-    local revision = view.revision+1
-    local text = render(view.club, state, revision, view.state)
-    local done, err = pcall(storage.replace, L.CLUB, text)
-    if not done or not err then
-        view.locked = "ambiguous write"
-        return nil, "ambiguous write"
-    end
-    -- The anchor may lag one revision after a crash here; load accepts exactly that.
-    pcall(storage.replace, L.ANCHOR, ("anchor v1 %s %d %s\n"):format(view.owner, revision, digest(text)))
-    view.locked = "superseded"   -- reload to continue from the new revision
-    return true
-end
-
 -- Shop actions through the ledger. Each returns newView, result or nil, reason[, receipt].
-local function act(storage, cat, view, n, result)
-    local ok, why = L.commit(storage, cat, view, n)
-    if not ok then return nil, why end
-    return L.load(storage, cat, {owner=view.owner, session=n.session, verified=true}), result
+-- A result is only returned when the committed revision reads back cleanly.
+local function act(storage, cat, view, op)
+    local ok, result, n = L.commit(storage, cat, view, op)
+    if not ok then return nil, result, n end
+    local v, err = L.load(storage, cat, {owner=view.owner, session=n.session, verified=true})
+    if not v or v.locked then return nil, "uncertain: "..tostring(v and v.locked or err) end
+    return v, result
 end
 
 function L.quote(view, cat, ctx, request)
     if view.locked then return nil, view.locked end
+    if view.readonly then return nil, view.readonly end
     return shop.quote(view.state, cat, ctx, request)
 end
 
 function L.confirm(storage, cat, view, q, ctx)
-    if view.locked then return nil, view.locked end
-    local n, r, prior = shop.confirm(view.state, cat, q, ctx)
-    if not n then return nil, r, prior end
-    return act(storage, cat, view, n, r)
+    return act(storage, cat, view, {kind="confirm", quote=q, ctx=ctx})
 end
 
 -- stow = {verified=true, session=, landing=, key=, oz=} from the E01 controller after the
 -- game confirmed the fish was stowed. Anything else refuses before the shop is asked.
 function L.keep(storage, cat, view, catch, ctx, stow)
-    if view.locked then return nil, view.locked end
-    if type(stow) ~= "table" or stow.verified ~= true or type(catch) ~= "table"
-        or stow.session ~= catch.session or stow.landing ~= catch.landing
-        or stow.key ~= catch.key or stow.oz ~= catch.oz then
-        return nil, "stow unverified"
-    end
-    local n, id = shop.keep(view.state, cat, catch, ctx)
-    if not n then return nil, id end
-    return act(storage, cat, view, n, id)
+    return act(storage, cat, view, {kind="keep", catch=catch, ctx=ctx, stow=stow})
 end
 
 -- Plain storage over a directory (temp file and rename). Tests use an injected one.
