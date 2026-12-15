@@ -50,7 +50,24 @@ local function open(id)
     if v and not v.locked then return v end
     return nil,v and v.locked or why
 end
-if vh.read_file(ANCHOR) then
+-- A shop block means a managed file even when its anchor is gone: never fall back over it.
+local HOLD="club-hold.txt"
+local function managedFiles()
+    local text=vh.read_file("club.txt")
+    return vh.read_file(ANCHOR)~=nil or (text and (text:find("\nshop rev ",1,true) or text:find("^shop ")))~=nil
+end
+-- The save owner changed in this session. Its landings are never credited to anyone.
+local function halt(why)
+    if not review then
+        review=why
+        pcall(vh.write_file,HOLD,"hold "..run.."\n")
+        vh.log("Club ledger review",why)
+        vh.notify("Club needs review: "..why)
+    end
+end
+if vh.read_file(HOLD)=="hold "..run.."\n" and managedFiles() then
+    review="Club save owner changed this session"
+elseif vh.read_file(ANCHOR) then
     local id=identity()
     if not id then review="Club save owner unknown"
     elseif not modules() then review="Club ledger files missing"
@@ -58,6 +75,8 @@ if vh.read_file(ANCHOR) then
         view,review=open(id)
         if view then old=view.text end
     end
+elseif managedFiles() then
+    review="Club ledger anchor missing"
 end
 local last,seq,total,pending,stage,progress,first,best,lastCatch =
     "0",0,0,0,1,0,"-",0,"None yet"
@@ -219,7 +238,11 @@ end
 local function save()
     if review then return end
     local lines=clubLines()
-    if not view then return vh.write_file("club.txt",table.concat(lines,"\n").."\n") end
+    if not view then
+        -- Another writer or a delayed import may have linked the file since start.
+        if managedFiles() then review="Club ledger appeared; legacy save stopped" return end
+        return vh.write_file("club.txt",table.concat(lines,"\n").."\n")
+    end
     if table.concat(lines,"\n")==table.concat(view.club,"\n") then return end
     local v,why=ledger.save(store,cat,view,lines)
     if not v then return hold(why,lines) end
@@ -259,10 +282,13 @@ hold=function(why,lines)
     vh.notify("Club needs review: "..review)
 end
 -- Explicit, verified, one-time import of the current club.txt.
-enrol=function()
+-- The link offer names the owner it was shown to; a changed owner makes it stale.
+enrol=function(expected)
     local id=identity()
-    if view or review or claim~="idle" or not id or not modules() then return end
+    if view or review or claim~="idle" or not modules() then return end
+    if not id or id.owner~=expected then return vh.notify("Club ledger not linked: owner changed") end
     save()
+    if review then return end
     local v,why=ledger.import(store,cat,id)
     if v then
         adopt(v)
@@ -274,7 +300,7 @@ end
 -- Pass, upgrade, keep and discard through the ledger. Refusals change nothing.
 transact=function(req)
     local id=identity()
-    if not id or id.owner~=view.owner then return vh.notify("Club save owner unknown") end
+    if not id or id.owner~=view.owner then return halt("Club save owner changed") end
     if req.kind~="discard" and proof("mission")~=false then return vh.notify("Not during a mission") end
     local v,why
     if req.kind=="discard" then
@@ -319,8 +345,9 @@ local function publish()
         add("!"..ticket.." "..id.."|"..text)
     end
     if review then add("# CLUB NEEDS REVIEW\n"..review.."\nNothing is saved until the files are checked") end
-    if not view and not review and identity() and claim=="idle" and modules() then
-        button("ledger","Link Club ledger to this save",function() enrol() end)
+    local who=not view and not review and claim=="idle" and identity()
+    if who and modules() then
+        button("ledger","Link Club ledger to this save",function() enrol(who.owner) end)
     end
     add("# ANGLER   /   "..(total*10).." XP")
     add(total.." landed   /   $"..pending.." pending")
@@ -422,7 +449,11 @@ local page=vh.page("Leonida Fishing Club")
 local display
 local function request()
     if review or claim~="idle" or pending<1 then return end
-    if view and (identity() or {}).owner~=view.owner then return vh.notify("Club save owner unknown") end
+    if view and (identity() or {}).owner~=view.owner then
+        halt("Club save owner changed")
+        return display()
+    end
+    if view and proof("mission")~=false then return vh.notify("Not during a mission") end
     local ped=vh.native("PLAYER::PLAYER_PED_ID")
     local inv=vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED",ped)
     if not inv or inv==0 then return vh.notify("Wallet unavailable") end
@@ -471,13 +502,21 @@ display=function()
         page:info(fish[v.key].." "..weight(v.oz)..(v.legal and " legal $"..price or " illicit $"..(price*60//100)))
     end
     if review then return end
-    if not view and identity() and claim=="idle" and modules() then page:action("Link Club ledger to this save",function() enrol() end) end
+    local who=not view and claim=="idle" and identity()
+    if who and modules() then page:action("Link Club ledger to this save",function() enrol(who.owner) end) end
     if claim~="idle" then page:info("Payment awaiting verification")
     elseif pending>0 then page:action("Claim $"..pending.." for current character",request) end
 end
 local function landed(id,key,lb)
     seq=id
     offer=nil
+    -- Managed credit needs verified non-mission evidence for this landing. A skipped landing
+    -- still advances the journal position, so it is never credited on a later frame.
+    if view and proof("mission",id)~=false then
+        vh.log("Landing not credited",id)
+        save()
+        return display()
+    end
     if not fish[key] or not lb or lb<=0 or lb==math.huge then
         vh.log("Unclassified landing",id,key,lb)
         save()
@@ -520,6 +559,11 @@ vh.on_frame(function()
     local now=vh.ticks()
     if now<nextRead then return end
     nextRead=now+250
+    -- Every managed step (expiry, claims, actions, landings) is for the linked owner only.
+    if view and not review then
+        local id=identity()
+        if not id or id.owner~=view.owner then halt("Club save owner changed") display() end
+    end
     local ok,stamp=pcall(clock)
     local refresh=false
     if ok and stamp then

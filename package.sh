@@ -6,8 +6,12 @@ cd "$(dirname "$0")"
 club=(Club/main.lua Club/manifest.ini Club/species.txt Club/guide.txt capabilities/shop/shop.lua capabilities/shop/ledger/ledger.lua)
 if [[ ${1:-} == --scripts ]]; then
     # Offline: stage only the script folder, for tests. No DLLs needed.
+    # Never deletes anything: the folder must be new or empty, and not a symbolic link.
     dest="${2:?usage: package.sh --scripts DIR}"
-    rm -rf "$dest"; mkdir -p "$dest"
+    if [[ -L $dest ]]; then echo "refusing symbolic link $dest" >&2; exit 1; fi
+    if [[ -e $dest && ! -d $dest ]]; then echo "refusing $dest: not a folder" >&2; exit 1; fi
+    if [[ -d $dest && -n $(ls -A "$dest") ]]; then echo "refusing $dest: not empty" >&2; exit 1; fi
+    mkdir -p "$dest"
     cp "${club[@]}" "$dest/"
     exit 0
 fi

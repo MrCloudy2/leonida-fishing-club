@@ -279,7 +279,7 @@ local function claimOf(c)
     if c:match("^review ") then return "review" end
 end
 
-clubStep = function(base, cat, old, new)
+clubStep = function(base, cat, old, new, session)
     if type(new) ~= "table" or #new < 4 then return nil, "malformed club save" end
     for i = 1, #new do
         local line = new[i]
@@ -298,8 +298,21 @@ clubStep = function(base, cat, old, new)
     for i, k in ipairs(at.kept) do
         if new[k.i] ~= old[was.kept[i].i] then return nil, "club save changes shop fields" end
     end
-    local _, _, total, pending = new[1]:match(HEADER)
+    local run, seq, total, pending = new[1]:match(HEADER)
+    local run0, seq0 = old[1]:match(HEADER)
     total, pending = math.tointeger(tonumber(total)), math.tointeger(tonumber(pending))
+    seq, seq0 = math.tointeger(tonumber(seq)), math.tointeger(tonumber(seq0))
+    -- Landings are counted from main.lua's journal position. Within one session the position
+    -- only moves forward and each landing uses at least one journal entry. The position resets
+    -- only for the process session the view was loaded under. So no landing is counted twice.
+    if not seq or not seq0 then return nil, "malformed club save" end
+    local steps
+    if run == run0 then
+        steps = seq - seq0
+    elseif type(session) == "string" and run == session then
+        steps = seq
+    end
+    if not steps or steps < 0 or total - base.total > steps then return nil, "club save not allowed" end
     local w0 = math.tointeger(tonumber(old[4]:match("^serial (%d+)$")))
     local w1 = math.tointeger(tonumber(new[4]:match("^serial (%d+)$")))
     if not total or not pending or not w0 or not w1 then return nil, "malformed club save" end
@@ -330,7 +343,7 @@ end
 -- op = {kind="keep", catch=, ctx=, stow=} | {kind="confirm", quote=, ctx=} | {kind="rollover", session=}
 local function apply(base, cat, op, club)
     if type(op) ~= "table" then return nil, "unknown operation" end
-    if op.kind == "club" then return clubStep(base, cat, club, op.lines) end
+    if op.kind == "club" then return clubStep(base, cat, club, op.lines, op.session) end
     if base.claim ~= "idle" then return nil, "wallet claim pending" end
     if op.kind == "rollover" then return shop.rollover(base, op.session) end
     if op.kind == "keep" then
@@ -403,6 +416,7 @@ function L.load(storage, cat, identity)
     if not known(identity) then return nil, "unknown owner" end
     local view, why = inspect(storage.read(L.CLUB), storage.read(L.ANCHOR), cat, identity)
     if not view or view.locked then return view, why end
+    view.session = identity.session   -- the process session this view was loaded under
     if view.state.session ~= identity.session then
         if view.state.claim ~= "idle" then
             view.readonly = "wallet claim pending"   -- settle the claim before a new session
@@ -423,7 +437,7 @@ end
 local function act(storage, cat, view, op)
     local ok, result, n = L.commit(storage, cat, view, op)
     if not ok then return nil, result, n end
-    local v, err = L.load(storage, cat, {owner=view.owner, session=n.session, verified=true})
+    local v, err = L.load(storage, cat, {owner=view.owner, session=view.session or n.session, verified=true})
     if not v or v.locked then return nil, "uncertain: "..tostring(v and v.locked or err) end
     return v, result
 end
@@ -446,7 +460,7 @@ end
 
 -- main.lua's own save: lines is main.lua's club.txt without a shop block, as a list of lines.
 function L.save(storage, cat, view, lines)
-    return act(storage, cat, view, {kind="club", lines=lines})
+    return act(storage, cat, view, {kind="club", lines=lines, session=type(view) == "table" and view.session})
 end
 
 -- Removes one cooler entry by id (the Club's discard button). No credit changes.

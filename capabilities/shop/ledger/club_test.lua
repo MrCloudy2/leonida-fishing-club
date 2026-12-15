@@ -32,7 +32,10 @@ local function club(world)
     local clock = {YEAR=2026, MONTH=5, DAY_OF_MONTH=10, HOURS=12, MINUTES=0}
     local evidence = world.owner ~= false and {
         identity=function() return world.owner and {owner=world.owner, verified=true} or nil end,
-        mission=function() return world.mission end,
+        mission=function(landing)
+            if type(world.mission) == "function" then return world.mission(landing) end
+            return world.mission
+        end,
         stow=function(landing)
             local key = world.stow and world.stow[landing]
             return key and {verified=true, session=tostring(world.session), landing=landing, key=key.key, oz=key.oz} or nil
@@ -160,8 +163,10 @@ case("verified owner: explicit link, then pass, keep and upgrade through the led
     assert(c.has("!|Keep   /   Stow not verified"))
     -- Mission unknown blocks keeps and purchases.
     w.stow[13] = {key=BASS, oz=19}
-    w.mission = nil
     c.land({{BASS, "1.2"}})
+    assert(c.has("|Keep this fish"))
+    w.mission = nil
+    c.clock.HOURS = 13; c.tick()   -- the hourly refresh republishes the page
     assert(c.has("!|Keep   /   Not during a mission"))
     local snap = w.files["club.txt"]
     c.press("Upgrade to 9 slots   $100")   -- mission still unknown
@@ -423,8 +428,185 @@ case("club save rules: no credit without landings, shop fields untouchable", fun
     local ls = {}
     for i, line in ipairs(base) do ls[i] = line end
     local f = {ls[1]:match("^v1 (.-) (%d+) (%d+) (%d+) (.*)$")}
-    ls[1] = ("v1 %s %s %d %d %s"):format(f[1], f[2], f[3]+1, f[4]+275, f[5])
+    ls[1] = ("v1 %s %d %d %d %s"):format(f[1], f[2]+1, f[3]+1, f[4]+275, f[5])
     assert(L.save(st, cat, fresh, ls))
+end)
+
+
+-- PR #25 review regressions ----------------------------------------------------------------
+local function linked()
+    local w = {files={}, session=111, owner=JASON, mission=false, stow={}}
+    local c = club(w)
+    c.land(MIXED)
+    c.press("Link Club ledger to this save")
+    assert(assert(view(w.files)).state.total == 10)
+    return w, c
+end
+
+case("R1 owner change stops every managed step; no backlog replay on return", function()
+    for _, other in ipairs({LUCIA, false}) do
+        local w, c = linked()
+        local snap = w.files["club.txt"]
+        w.owner = other or nil
+        c.land({{BLUEGILL, "0.6"}})
+        assert(w.files["club.txt"] == snap and c.has("# CLUB NEEDS REVIEW\nClub save owner changed"))
+        -- Jason returns in the same session: Lucia's landing is not credited, now or after a restart.
+        w.owner = JASON
+        c.land({{CHUB, "0.7"}})
+        local c2 = club(w)
+        c2.land({{BASS, "1.2"}})
+        assert(w.files["club.txt"] == snap and c2.has("Club save owner changed this session"))
+        -- A new session continues normally from Jason's last revision.
+        w.session = 222
+        local c3 = club(w)
+        c3.land({{BASS, "1.2"}})
+        assert(assert(view(w.files, JASON, 222)).state.total == 11)
+    end
+    -- Menu claim callback after an owner change.
+    local w, c = linked()
+    local snap = w.files["club.txt"]
+    local claimNow = c.menu["Claim $420 for current character"]
+    w.owner = LUCIA
+    claimNow()
+    assert(w.files["club.txt"] == snap and c.has("Club save owner changed"))
+end)
+
+case("R1 link offer is bound to the owner it was shown to (phone and menu)", function()
+    for _, via in ipairs({"phone", "menu"}) do
+        local w = {files={}, session=111, owner=JASON, mission=false}
+        local c = club(w)
+        c.land(MIXED)
+        local menu = c.menu["Link Club ledger to this save"]
+        local ticket = c.phone():match("\n!([^|\n]+)|Link Club ledger")
+        w.owner = LUCIA
+        if via == "phone" then w.files["action.txt"] = ticket; c.tick() else menu() end
+        assert(w.files["shop-anchor.txt"] == nil and not w.files["club.txt"]:find("\nshop ", 1, true), via)
+    end
+end)
+
+case("R2 missing anchor over a managed file: no legacy fallback", function()
+    local w = linked()
+    w.files["shop-anchor.txt"] = nil
+    local snap = w.files["club.txt"]
+    local c = club(w)
+    c.land({{BLUEGILL, "0.6"}})
+    assert(w.files["club.txt"] == snap and c.has("Club ledger anchor missing"))
+    -- Same with no evidence provider at all.
+    w.owner = false
+    c = club(w)
+    c.land({{BLUEGILL, "0.6"}})
+    assert(w.files["club.txt"] == snap)
+    -- Import fails after the club write: block without anchor. Review now and on restart.
+    local f = {files={}, session=111, owner=JASON, mission=false}
+    local cf = club(f)
+    cf.land(MIXED)
+    f.fault = function(n) if n == "shop-anchor.txt" then return "fail" end end
+    cf.press("Link Club ledger to this save")
+    f.fault = nil
+    local blockOnly = f.files["club.txt"]
+    assert(blockOnly:find("\nshop rev ", 1, true) and f.files["shop-anchor.txt"] == nil and cf.has("# CLUB NEEDS REVIEW"))
+    cf.land({{CHUB, "0.5"}})
+    local cr = club(f)
+    cr.land({{CHUB, "0.5"}})
+    assert(f.files["club.txt"] == blockOnly and cr.has("Club ledger anchor missing"))
+end)
+
+case("R2 a legacy Club rechecks before every write", function()
+    local w = {files={}, session=111, owner=false}
+    local c = club(w)
+    c.land(MIXED)
+    -- Another writer links the file under the running legacy Club.
+    local x = copy(w.files)
+    local cx = club({files=x, session=111, owner=JASON, mission=false})
+    cx.press("Link Club ledger to this save")
+    w.files["club.txt"], w.files["shop-anchor.txt"] = x["club.txt"], x["shop-anchor.txt"]
+    c.land({{BLUEGILL, "0.6"}})
+    assert(w.files["club.txt"] == x["club.txt"] and c.has("legacy save stopped"))
+    -- Delayed anchor: block present, anchor not yet written.
+    local y = {files={}, session=111, owner=false}
+    local cy = club(y)
+    cy.land(MIXED)
+    y.files["club.txt"] = x["club.txt"]
+    cy.land({{BLUEGILL, "0.6"}})
+    assert(y.files["club.txt"] == x["club.txt"])
+end)
+
+case("R3 journal position and session cannot be rewound or forged", function()
+    local w = linked()
+    local v, st = view(w.files)
+    local function forged(fn)
+        local ls = {}
+        for i, line in ipairs(v.club) do ls[i] = line end
+        ls[1] = fn(ls[1])
+        local snap = w.files["club.txt"]
+        local ok, why = L.save(st, cat, assert(view(w.files)), ls)
+        assert(ok == nil and why == "club save not allowed" and w.files["club.txt"] == snap, ls[1])
+    end
+    forged(function(h) return (h:gsub("^v1 111 10 ", "v1 111 0 ")) end)
+    forged(function(h) return (h:gsub("^v1 111 10 ", "v1 999 0 ")) end)
+    forged(function(h) return (h:gsub("^v1 111 10 ", "v1 222 0 ")) end)
+    -- One landing needs one journal step.
+    forged(function(h) local a, b, rest = h:match("^v1 111 10 (%d+) (%d+) (.*)$"); return ("v1 111 10 %d %d %s"):format(a+1, b, rest) end)
+    -- The reported replay: restart still gives 10 landings and $420.
+    local c = club(w)
+    c.tick()
+    local after = assert(view(w.files))
+    assert(after.state.total == 10 and after.state.pending == 420)
+    -- A real new session resets the position: the new journal counts from 1.
+    w.session = 222
+    local c2 = club(w)
+    c2.land({{BLUEGILL, "0.6"}})
+    local n = assert(view(w.files, JASON, 222))
+    assert(n.state.total == 11 and n.club[1]:match("^v1 222 1 11 "))
+end)
+
+case("R3 new session with an open claim: position resets only for the real session", function()
+    local w, c = linked()
+    c.menu["Claim $420 for current character"]()
+    w.session = 222
+    local c2 = club(w)
+    c2.land({{BLUEGILL, "0.6"}})
+    local v, st = view(w.files, JASON, 222)
+    assert(v.readonly and v.state.session == "111" and v.club[1]:match("^v1 222 1 11 "))
+    local ls = {}
+    for i, line in ipairs(v.club) do ls[i] = line end
+    ls[1] = ls[1]:gsub("^v1 222 1 ", "v1 333 0 ")
+    assert(select(2, L.save(st, cat, v, ls)) == "club save not allowed")
+end)
+
+case("R4 mission or unknown mission landings are never credited, now or later", function()
+    for _, m in ipairs({true, "unknown"}) do
+        local w, c = linked()
+        w.mission = m == true or nil
+        local before = assert(view(w.files)).state
+        c.land({{BASS, "6.2"}, {BLUEGILL, "0.6"}, {CHUB, "0.7"}})
+        local v = assert(view(w.files))
+        assert(v.state.total == before.total and v.state.pending == before.pending and v.club[1]:match("^v1 111 13 "))
+        w.mission = false
+        c.tick(); c.tick()
+        local c2 = club(w)
+        c2.tick()
+        v = assert(view(w.files))
+        assert(v.state.total == before.total and v.state.pending == before.pending)
+        -- Spending (claim) needs non-mission evidence too.
+        w.mission = true
+        local again = club(w)
+        again.tick()
+        again.menu["Claim $420 for current character"]()
+        assert(assert(view(w.files)).state.claim == "idle")
+    end
+    -- Backlog after a restart: only landings verified as non-mission count.
+    local w = linked()
+    w.mission = function(landing) if landing == 12 then return false end end
+    w.files["landings.txt"] = w.files["landings.txt"].."11 "..BASS.." 6.2 1\n12 "..BLUEGILL.." 0.6 1\n"
+    local c = club(w)
+    c.tick()
+    local v = assert(view(w.files))
+    assert(v.state.total == 11 and v.club[1]:match("^v1 111 12 11 "))
+    -- Without an evidence provider the legacy Club still credits every landing.
+    local l = {files={}, session=111, owner=false}
+    club(l).land(MIXED)
+    assert(l.files["club.txt"]:match("^v1 111 10 10 420 "))
 end)
 
 print("Club ledger OK  "..passed.." cases")

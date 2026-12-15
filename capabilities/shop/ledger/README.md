@@ -151,8 +151,8 @@ Searched GitHub for GTA VI save, ledger, journal and storage code in ViceHook, V
 |---|---|
 | [Club/main.lua](../../../Club/main.lua) | Managed mode once `shop-anchor.txt` exists. Every save, the app's pass, upgrade, keep and discard buttons, and the wallet claim go through the ledger. Record lines are written in sorted order so an unchanged state never makes a new revision |
 | [ledger.lua](ledger.lua) | `save` (main.lua's own changes, rules below), `discard`, `vh` storage over `vh.read_file`/`vh.write_file`, shop module injected because ViceHook has no `dofile` |
-| [club_test.lua](club_test.lua) | 12 cases on the packaged script folder in a ViceHook-shaped sandbox |
-| [package.sh](../../../package.sh) | Ships `shop.lua` and `ledger.lua` flat in `mods/scripts/Club/` and in SHA256SUMS. `--scripts DIR` stages only the script folder offline |
+| [club_test.lua](club_test.lua) | 19 cases on the packaged script folder in a ViceHook-shaped sandbox, 7 of them PR #25 review regressions |
+| [package.sh](../../../package.sh) | Ships `shop.lua` and `ledger.lua` flat in `mods/scripts/Club/` and in SHA256SUMS. `--scripts DIR` stages only the script folder offline into a new or empty folder. It refuses a non-empty folder or a symbolic link and never deletes anything. The test uses a fresh temporary folder |
 
 ### Modes
 
@@ -162,14 +162,19 @@ Searched GitHub for GTA VI save, ledger, journal and storage code in ViceHook, V
 | No anchor, verified owner, claim idle | *Link Club ledger to this save* on the phone and in ViceMenu. Import only on that press, never silently |
 | Anchor, verified owner, clean load | Managed. Shop-owned fields always come from the committed revision |
 | Anchor, owner unknown or wrong, ledger files missing, or a locked file | *Club needs review*. No writes to club.txt or the anchor, no landings, actions or claims processed |
+| Shop block but no anchor (deleted anchor, import cut short) | *Club ledger anchor missing*. Never a legacy save over it |
+| Legacy Club, and the file becomes managed while it runs | Each legacy save re-reads both files first and stops instead of overwriting |
+| Owner changes or becomes unknown after linking | Checked every frame and in every callback before expiry, claims, actions or landings. The Club stops and writes `club-hold.txt` for that session, so a returning owner never gets the other owner's landings. A new game session continues from the last revision |
 | Write failed, torn or unconfirmed | Reload. Continue only if the files hold exactly the intended lines, otherwise review |
 | New session with an old claim | Read-only for shop actions. Landings and the claim settlement still save. Once the claim is idle the old session rolls over |
 
-Keeps need injected stow and area evidence for that landing and `mission == false`. Passes and upgrades need `mission == false` and the same owner. Discards and claims need the same owner.
+The link offer, on the phone and in ViceMenu, names the owner it was shown to. A press after the owner changed links nothing.
+
+Each managed landing needs `mission(landing) == false` from the provider. Otherwise it is not credited, but the journal position still moves past it, so it is never credited on a later frame or after a restart. A backlog after a restart is judged per landing. Keeps also need stow and area evidence for that landing. Passes, upgrades and wallet claims need `mission() == false` and the same owner. Discards need the same owner.
 
 ### Rules for main.lua's own saves (`ledger.save`)
 
-Landings never decrease. Credit grows only with landings, by at most $275 per landing (Heavy Lifter $150 plus a timed challenge $125, checked against main.lua). A claim opens for the whole balance with the next wallet serial, settles once (paid: minus its amount, blocked: unchanged) or moves to review. Pass, expiry, capacity, kept lines (including legacy flags), receipts, shop serial, guard and past sessions cannot change. Anything else refuses and writes nothing.
+Landings never decrease. main.lua's journal position (header run and seq) only moves forward within a session, and each counted landing uses at least one journal step. The position resets only for the process session the view was loaded under (`view.session`), which also covers a new session that is still waiting on an old claim. A rewound position or a forged session refuses, so the journal cannot be replayed. Credit grows only with landings, by at most $275 per landing (Heavy Lifter $150 plus a timed challenge $125, checked against main.lua). A claim opens for the whole balance with the next wallet serial, settles once (paid: minus its amount, blocked: unchanged) or moves to review. Pass, expiry, capacity, kept lines (including legacy flags), receipts, shop serial, guard and past sessions cannot change. Anything else refuses and writes nothing.
 
 ### Evidence (`capabilities/shop/ledger/test.sh`)
 
@@ -183,10 +188,17 @@ The test copies the script folder with `package.sh --scripts`, checks it matches
 - An unknown owner, no evidence, Lucia's identity or a broken ledger.lua leave both files byte-identical and show review.
 - A failed write stops the Club, and a restart replays the journal without loss. A lost acknowledgement continues after readback. A torn write locks and every later start stays in review.
 - A second writer committing under the Club makes the next Club save stop with `stale snapshot`. The outside revision is not overwritten.
+- PR #25 regressions:
+  - R1: Lucia, or an unknown owner, after the link stops the Club. Jason's return in the same session or a restart does not credit the gap, while a new session continues. A stale menu claim callback refuses. Link tickets and menu actions shown to Jason do nothing for Lucia.
+  - R2: a deleted anchor, with or without evidence, and an import whose anchor write failed (block only) stay in review across restarts. A running legacy Club stops when another writer links the file or a block appears.
+  - R3: a rewound seq, a forged or foreign run, and a landing without a journal step refuse. The reported replay now restarts at 10 landings and $420. A real new session counts from 1, and so does one with an open claim, but not a forged one.
+  - R4: landings during a mission or with unknown mission state are not credited, even after mission ends or after a restart. Claims refuse during a mission. A restart backlog credits only landings verified as non-mission. Without a provider the legacy Club still credits all.
+  - R5: `package.sh --scripts` refuses a non-empty folder and a symbolic link, and leaves a sentinel file untouched.
 - Save rules: credit without a landing, $276 on one landing, fewer landings, pass, capacity or kept-flag edits, a shop line, a forged claim and a wallet serial jump all refuse.
 
 ### Live dependencies and rollback
 
+- **Fail-closed owner checks.** If the provider briefly reports no owner, for example on a loading screen, the Club stops for the rest of that game session. The provider must stay answerable while the save is loaded.
 - **Evidence.** ViceHook 0.9.0 has no owner, stow or mission source. In real play the Club stays legacy until S01 identity and E01 stow evidence exist as an `vh.club_evidence` provider (or equivalent). That provider is the production gate.
 - **Counter.** The E02c/E02d counter must commit through the Club's own view in the same Lua state. A separate writer is detected as `stale snapshot` and stops the Club for review.
 - **Runtime.** Atomic replace, the fixed `.tmp` name and two-file ordering on Proton remain as listed above. The instruction budget (50M per call) was not measured with a large club.txt.
