@@ -58,6 +58,11 @@ pub mod registry {
         DuplicateView,
         /// Another app already owns actions for this folder. Entry kept read-only.
         ActionsOwned,
+        /// Actions asked for in a host-reserved folder without the exact host
+        /// binding (other id, other view or another letter case). Entry kept read-only.
+        ReservedFolder,
+        /// A host-bound id registered for a different view. Entry refused.
+        ReservedId,
         OverCapacity,
         /// Valid, but both tiles are taken.
         NoTile,
@@ -72,14 +77,39 @@ pub mod registry {
         pub problem: Problem,
     }
 
-    /// Defaults supplied by the host build, not by the SDK.
+    /// Host policy supplied by the build, not by the SDK.
+    ///
+    /// Trust boundary: the registry file is user-editable and untrusted. Only
+    /// `bindings` can grant actions in a folder that contains a bound view, and
+    /// only to the exact id and the exact view spelling, whatever the file order.
     pub struct Legacy<'a> {
         /// v1 slot defaults in `Title|Folder|file.txt` form.
         pub slots: [&'a str; SLOTS],
-        /// v1 view paths that keep the action capability, e.g. `Folder/view.txt`.
-        pub action_views: &'a [&'a str],
         /// Stable IDs for the v1 defaults, same order as `slots`.
         pub ids: [&'a str; SLOTS],
+        /// Approved action owners as `(id, "Folder/view.txt")`. Their folders are
+        /// reserved, compared without letter case because Windows folds case.
+        pub bindings: &'a [(&'a str, &'a str)],
+    }
+
+    impl Legacy<'_> {
+        fn bound(&self, id: &str, path: &str) -> bool {
+            self.bindings.iter().any(|&(i, p)| i == id && p == path)
+        }
+        fn bound_path(&self, path: &str) -> Option<&str> {
+            self.bindings.iter().find(|b| b.1 == path).map(|b| b.0)
+        }
+        fn reserved(&self, dir: &str) -> bool {
+            self.bindings.iter().any(|b| b.1.split('/').next().is_some_and(|d| d.eq_ignore_ascii_case(dir)))
+        }
+        fn reserved_id(&self, id: &str) -> Option<&str> {
+            self.bindings.iter().find(|b| b.0 == id).map(|b| b.1)
+        }
+    }
+
+    /// Same file on Windows: compare paths and folders without ASCII case.
+    fn same(a: &str, b: &str) -> bool {
+        a.eq_ignore_ascii_case(b)
     }
 
     #[derive(Debug, Default)]
@@ -135,7 +165,7 @@ pub mod registry {
             title: title.into(),
             dir: dir.into(),
             view: view.into(),
-            actions: legacy.action_views.contains(&path.as_str()),
+            actions: legacy.bound(id, &path),
         }
     }
 
@@ -194,10 +224,24 @@ pub mod registry {
                     legacy.slots[i]
                 }
             };
-            let mut app = legacy_app(legacy.ids[i], chosen, legacy);
-            if chosen != legacy.slots[i] {
-                // A custom v1 line gets a derived ID. Actions follow the view path only.
+            // v1 identity is the view path, as in apps.rs: an exact bound path keeps
+            // its binding (a renamed title included). Other custom lines get a
+            // derived id and stay read-only. Case aliases are not exact.
+            let (_, dir, view) = legacy_line(chosen).unwrap();
+            let path = format!("{dir}/{view}");
+            let id = match legacy.bound_path(&path) {
+                Some(id) => id.to_string(),
+                None if chosen == legacy.slots[i] => legacy.ids[i].to_string(),
+                None => format!("v1_slot{}", i + 1),
+            };
+            let mut app = legacy_app(&id, chosen, legacy);
+            // apps.rs lets both tiles write when both show the bound view. Keep one owner.
+            if reg.apps.iter().any(|a| a.id == app.id) {
+                if app.actions {
+                    reg.problem(i + 1, Problem::ActionsOwned);
+                }
                 app.id = format!("v1_slot{}", i + 1);
+                app.actions = false;
             }
             reg.apps.push(app);
             reg.tiles.push(i);
@@ -224,16 +268,24 @@ pub mod registry {
                 reg.problem(n, Problem::OverCapacity);
                 continue;
             }
+            if legacy.reserved_id(&app.id).is_some_and(|p| p != app.view_path()) {
+                reg.problem(n, Problem::ReservedId);
+                continue;
+            }
             if reg.apps.iter().any(|a| a.id == app.id) {
                 reg.problem(n, Problem::DuplicateId);
                 continue;
             }
-            if reg.apps.iter().any(|a| a.view_path() == app.view_path()) {
+            if reg.apps.iter().any(|a| same(&a.view_path(), &app.view_path())) {
                 reg.problem(n, Problem::DuplicateView);
                 continue;
             }
             let mut app = app;
-            if app.actions && reg.apps.iter().any(|a| a.actions && a.dir == app.dir) {
+            if app.actions && legacy.reserved(&app.dir) && !legacy.bound(&app.id, &app.view_path()) {
+                reg.problem(n, Problem::ReservedFolder);
+                app.actions = false;
+            }
+            if app.actions && reg.apps.iter().any(|a| a.actions && same(&a.dir, &app.dir)) {
                 reg.problem(n, Problem::ActionsOwned);
                 app.actions = false;
             }
@@ -251,7 +303,9 @@ pub mod registry {
             }
             let app = legacy_app(legacy.ids[i], legacy.slots[i], legacy);
             let clash = reg.apps.iter().any(|a| {
-                a.id == app.id || a.view_path() == app.view_path() || (app.actions && a.actions && a.dir == app.dir)
+                a.id == app.id
+                    || same(&a.view_path(), &app.view_path())
+                    || (app.actions && a.actions && same(&a.dir, &app.dir))
             });
             if !clash && reg.apps.len() < MAX_APPS {
                 reg.tiles.push(reg.apps.len());
@@ -583,8 +637,8 @@ pub mod host {
     #[derive(Default)]
     struct SlotState {
         nav: Nav,
-        /// Last delivered id, kept until the view stops offering it.
-        delivered: Option<String>,
+        /// Delivered ids, each kept while the view still offers it.
+        delivered: Vec<String>,
         in_flight: Option<String>,
         message: String,
     }
@@ -645,11 +699,7 @@ pub mod host {
             let s = &mut self.slots[slot];
             let anchor = s.nav.focused_key(&old);
             s.nav.reconcile(&tabs, anchor.as_deref());
-            if let Some(d) = &s.delivered
-                && !tabs.iter().any(|t| t.buttons.iter().any(|b| b.0 == d))
-            {
-                s.delivered = None;
-            }
+            s.delivered.retain(|d| tabs.iter().any(|t| t.buttons.iter().any(|b| b.0 == d)));
         }
 
         pub fn input(&mut self, slot: usize, body: &str, input: Input) -> Event {
@@ -673,7 +723,7 @@ pub mod host {
                         Some(Refusal::BadId)
                     } else if s.in_flight.is_some() {
                         Some(Refusal::Busy)
-                    } else if s.delivered.as_deref() == Some(id.as_str()) {
+                    } else if s.delivered.contains(&id) {
                         Some(Refusal::Replay)
                     } else {
                         None
@@ -699,11 +749,12 @@ pub mod host {
         }
 
         /// Report the outcome of a `Write`. A failed write can be retried.
+        /// A report with no write pending is ignored.
         pub fn written(&mut self, slot: usize, ok: bool) {
             let s = &mut self.slots[slot];
-            let id = s.in_flight.take();
-            if ok {
-                s.delivered = id;
+            let Some(id) = s.in_flight.take() else { return };
+            if ok && !s.delivered.contains(&id) {
+                s.delivered.push(id);
             }
             s.message = if ok { "Request sent" } else { "Write failed" }.into();
         }

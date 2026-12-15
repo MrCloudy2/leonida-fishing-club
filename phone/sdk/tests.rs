@@ -13,8 +13,8 @@ use sdk::{Input, Key};
 /// The production defaults live in the host build. The SDK only sees them here.
 const LEGACY: Legacy = Legacy {
     slots: ["Fishing Club|Club|phone.txt", "Catch Log|Club|logbook.txt"],
-    action_views: &["Club/phone.txt"],
     ids: ["club", "catch_log"],
+    bindings: &[("club", "Club/phone.txt")],
 };
 
 fn fixture(name: &str) -> String {
@@ -156,7 +156,7 @@ fn hijack_attempts_get_no_club_actions() {
     let r = reg("hijack.txt");
     assert_eq!(
         problems(&r),
-        vec![(4, Problem::ActionsOwned), (4, Problem::NoTile), (5, Problem::DuplicateId), (6, Problem::BadPath)]
+        vec![(4, Problem::ReservedFolder), (4, Problem::NoTile), (5, Problem::ReservedId), (6, Problem::BadPath)]
     );
     let deals = r.by_id("deals").unwrap();
     assert!(!deals.actions);
@@ -496,4 +496,147 @@ fn unverified_signals_are_marked() {
     assert_eq!(evidence(&Signal::Mission(true)), Evidence::Unverified);
     assert_eq!(evidence(&Signal::Phone(true)), Evidence::Unverified);
     assert_eq!(evidence(&Signal::Landing(Landing::Mission)), Evidence::Unverified);
+}
+
+// ---------------------------------------------------------------- review fixes (PR #13)
+
+fn v2(lines: &str) -> registry::Registry {
+    registry::parse(Some(format!("#phone-apps 2\n{lines}").as_bytes()), &LEGACY)
+}
+
+fn forged_write(r: registry::Registry, slot: usize) -> Event {
+    let mut h = Host::new(r);
+    let b = fixture("views/tideboard-forged.txt");
+    h.open(slot, &b, false, None);
+    h.input(slot, &b, press(Key::Accept));
+    h.input(slot, &b, press(Key::Accept))
+}
+
+#[test]
+fn reserved_folder_is_order_independent() {
+    // Alone, first, or after the real owner: never actions in the Club folder.
+    let alone = v2("id=deals|title=Deals|dir=Club|view=deals.txt|actions=1\n");
+    assert_eq!(problems(&alone), vec![(2, Problem::ReservedFolder)]);
+    assert!(!alone.tile(0).unwrap().actions);
+    assert_eq!(alone.tile(1).unwrap().id, "club", "the real owner still fills a free tile");
+    assert!(alone.tile(1).unwrap().actions);
+    assert_eq!(forged_write(alone, 0), Event::Refused(Refusal::ReadOnly));
+    let first = v2("id=deals|title=Deals|dir=Club|view=deals.txt|actions=1\nid=club|title=Fishing Club|dir=Club|view=phone.txt|actions=1\n");
+    assert_eq!(problems(&first), vec![(2, Problem::ReservedFolder)]);
+    assert!(!first.by_id("deals").unwrap().actions);
+    assert!(first.by_id("club").unwrap().actions);
+    let owners: Vec<_> = first.apps.iter().filter(|a| a.actions).map(|a| a.id.as_str()).collect();
+    assert_eq!(owners, vec!["club"]);
+}
+
+#[test]
+fn reserved_folder_case_aliases_and_ids() {
+    for (line, problem) in [
+        // Windows resolves these to the Club folder or the Club view.
+        ("id=x|title=X|dir=CLUB|view=deals.txt|actions=1", Problem::ReservedFolder),
+        ("id=x|title=X|dir=club|view=PHONE.txt|actions=1", Problem::ReservedFolder),
+        ("id=x|title=X|dir=Club|view=phone.txt|actions=1", Problem::ReservedFolder),
+    ] {
+        let r = v2(&format!("{line}\n"));
+        assert_eq!(problems(&r), vec![(2, problem)], "{line}");
+        assert!(!r.by_id("x").unwrap().actions, "{line}");
+        // The real owner is still registered from the defaults, read-only alias aside.
+        assert!(r.by_id("club").is_none_or(|c| c.actions));
+    }
+    // The bound id must use the exact bound view.
+    for line in [
+        "id=club|title=Fishing Club|dir=club|view=phone.txt|actions=1",
+        "id=club|title=Fishing Club|dir=Fake|view=phone.txt|actions=1",
+        "id=club|title=Fishing Club|dir=Club|view=deals.txt|actions=1",
+    ] {
+        let r = v2(&format!("{line}\nid=tideboard|title=Tide Board|dir=TideBoard|view=view.txt\n"));
+        assert_eq!(problems(&r), vec![(2, Problem::ReservedId)], "{line}");
+        assert_eq!(r.tile(1).unwrap().view_path(), "Club/phone.txt", "{line}");
+        assert!(r.tile(1).unwrap().actions);
+    }
+    // Case-folded duplicate of the real view after the owner is skipped.
+    let r = v2("id=club|title=Fishing Club|dir=Club|view=phone.txt|actions=1\nid=x|title=X|dir=CLUB|view=Phone.txt\n");
+    assert_eq!(problems(&r), vec![(3, Problem::DuplicateView)]);
+    // A read-only app may still show another file in the Club folder.
+    let r = v2("id=log|title=Log|dir=Club|view=extra.txt\n");
+    assert!(r.diagnostics.is_empty());
+    assert!(!r.by_id("log").unwrap().actions);
+}
+
+#[test]
+fn generic_action_owner_is_unique_ignoring_case() {
+    let r = v2("id=a|title=A|dir=Tide|view=a.txt|actions=1\nid=b|title=B|dir=TIDE|view=b.txt|actions=1\n");
+    assert_eq!(problems(&r), vec![(3, Problem::ActionsOwned)]);
+    assert!(r.by_id("a").unwrap().actions);
+    assert!(!r.by_id("b").unwrap().actions);
+}
+
+#[test]
+fn v1_aliases_follow_view_path() {
+    // Renamed title on the bound view: same app, actions kept (apps.rs semantics).
+    let r = registry::parse(Some(b"My Club|Club|phone.txt\n"), &LEGACY);
+    assert_eq!((r.tile(0).unwrap().id.as_str(), r.tile(0).unwrap().actions), ("club", true));
+    // Case alias: read-only, as apps.rs's exact path check.
+    let r = registry::parse(Some(b"Fishing Club|CLUB|phone.txt\n"), &LEGACY);
+    assert_eq!((r.tile(0).unwrap().id.as_str(), r.tile(0).unwrap().actions), ("v1_slot1", false));
+    // Other file in the Club folder: read-only.
+    let r = registry::parse(Some(b"Deals|Club|deals.txt\n"), &LEGACY);
+    assert!(!r.tile(0).unwrap().actions);
+    // Both tiles on the bound view: one owner. apps.rs would let both write.
+    let r = registry::parse(Some(b"Fishing Club|Club|phone.txt\nClub Two|Club|phone.txt\n"), &LEGACY);
+    assert_eq!(problems(&r), vec![(2, Problem::ActionsOwned)]);
+    assert_eq!((r.tile(1).unwrap().id.as_str(), r.tile(1).unwrap().actions), ("v1_slot2", false));
+    // The bound view moved to tile two keeps its binding.
+    let r = registry::parse(Some(b"Tide Board|TideBoard|view.txt\nFishing Club|Club|phone.txt\n"), &LEGACY);
+    assert_eq!((r.tile(1).unwrap().id.as_str(), r.tile(1).unwrap().actions), ("club", true));
+}
+
+#[test]
+fn every_delivered_id_is_refused_while_offered() {
+    let mut h = Host::new(reg("hijack.txt"));
+    let b = fixture("views/tideboard-forged.txt");
+    h.open(1, &b, false, None);
+    // A, then B, then A again without the view removing A.
+    for key in [Key::Down, Key::Up] {
+        h.input(1, &b, press(Key::Accept));
+        assert!(matches!(h.input(1, &b, press(Key::Accept)), Event::Write { .. }));
+        h.written(1, true);
+        h.input(1, &b, press(key));
+    }
+    h.input(1, &b, press(Key::Accept));
+    assert_eq!(h.input(1, &b, press(Key::Accept)), Event::Refused(Refusal::Replay));
+    h.input(1, &b, press(Key::Down));
+    h.input(1, &b, press(Key::Accept));
+    assert_eq!(h.input(1, &b, press(Key::Accept)), Event::Refused(Refusal::Replay));
+    // The view drops only the first id: the second stays refused.
+    let fewer = "@Board\n!r1-10-1 claim|Claim rewards\n";
+    h.refresh(1, fewer, &b);
+    h.input(1, fewer, press(Key::Accept));
+    assert_eq!(h.input(1, fewer, press(Key::Accept)), Event::Refused(Refusal::Replay));
+    // New ticket: accepted.
+    let next = "@Board\n!r1-11-2 claim|Claim rewards\n";
+    h.refresh(1, next, fewer);
+    h.input(1, next, press(Key::Accept));
+    assert!(matches!(h.input(1, next, press(Key::Accept)), Event::Write { .. }));
+}
+
+#[test]
+fn stray_written_reports_are_ignored() {
+    let mut h = Host::new(reg("v2.txt"));
+    let body = fixture("views/club.txt");
+    h.open(0, &body, false, None);
+    h.written(0, true);
+    assert_eq!(h.message(0), "");
+    h.input(0, &body, press(Key::Accept));
+    assert!(matches!(h.input(0, &body, press(Key::Accept)), Event::Write { .. }));
+    h.written(0, false);
+    // A second, stray success must not mark the failed id as delivered.
+    h.written(0, true);
+    assert_eq!(h.message(0), "Write failed");
+    h.input(0, &body, press(Key::Accept));
+    assert!(matches!(h.input(0, &body, press(Key::Accept)), Event::Write { .. }), "retry after failure");
+    h.written(0, true);
+    h.written(0, true);
+    h.input(0, &body, press(Key::Accept));
+    assert_eq!(h.input(0, &body, press(Key::Accept)), Event::Refused(Refusal::Replay));
 }
