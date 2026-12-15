@@ -40,3 +40,5 @@ E01a merged in #9 at c311a58 after five review fixes. The offline C++ controller
 
 - F04c uses a fresh chat with the F02 checkout. The short handoff and captures cover the setup, and the long prior chat predates the merged analysis corrections. Compare physical input and processed reel response across release, calm, struggle and stick use. No scaling.
 - S05 uses a fresh chat with the S04 checkout. The latest chat focused on Keep and the S04 report isolates the missing evidence. Trace request identity through delivery and world activation offline, test ambiguity and define the smallest diagnostic needed. No port edits or game access.
+
+S05 merged in #11 after six review fixes. The [offline validator](../research/identity/S05.md) found no supported load confirmations across 28 story reads. Three read-to-world associations lacked independent evidence. Persistence and payment recovery still require verified delivery, world activation and save lineage. The next offline step is to test request correlation across the port and title boundary.

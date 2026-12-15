@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · [E01a](tasks/E01a.md) is merged as an offline component. [F02](tasks/F02.md) is complete. F04c owns the live slot for read-only reel input trials. S05 is offline only. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · [E01a](tasks/E01a.md) is merged as an offline component. [F02](tasks/F02.md) is complete. F04c owns the live slot for read-only reel input trials. S05 is complete. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -12,7 +12,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [S02 — Read-only identity probe](tasks/S02.md) | [Merged #4](https://github.com/MrCloudy2/leonida-fishing-club/pull/4) · incomplete identity evidence | Before production ledger changes |
 | [S03 — Load evidence replay](tasks/S03.md) | [Merged #5](https://github.com/MrCloudy2/leonida-fishing-club/pull/5) · offline replay | Load completion validation |
 | [S04 — Confirm a selected load](tasks/S04.md) | [Merged #8](https://github.com/MrCloudy2/leonida-fishing-club/pull/8) · completion unproven | Save ownership |
-| S05 — Trace load completion | Assigned · offline only | Save ownership |
+| S05 — Trace load completion | [Merged #11](research/identity/S05.md) · no verified activation | Save ownership |
 | [E01 — Real keep and release](tasks/E01.md) | Prototype only · final integration requires S01 implementation | 0.5 legal retention |
 | [E01a — Keep acknowledgement](tasks/E01a.md) | [Merged #9](https://github.com/MrCloudy2/leonida-fishing-club/pull/9) · offline only | Before native Keep activation |
 | [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | 0.5 dock loop |
