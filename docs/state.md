@@ -66,3 +66,5 @@ F05 merged in #15. The [offline tension prototype](../capabilities/tension/READM
 - S06 starts fresh. The merged S05 contract supersedes the earlier validator context. The new work concerns port-side instrumentation and buffer lifetimes.
 
 All three remain offline. The runtime upgrade retains exclusive game access.
+
+F03 merged in #16. The [selection replay](../research/selection/README.md) found ten eligible trace landings across two sessions. At a one-second cutoff, recent sightings identified four species correctly versus six for the most common species in the training data. All eight traced weights first appeared at landing. Keep landing-only rewards. Future trials need synchronized phase, species and weight observations across independent sessions.

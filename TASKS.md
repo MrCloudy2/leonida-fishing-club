@@ -20,7 +20,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [E03 — Witnessed poaching](tasks/E03.md) | After E01 and dealer consent | 0.6 log-only witness trials |
 | [F01 — Reel, struggle and recovery](tasks/F01.md) | [Merged #7](https://github.com/MrCloudy2/leonida-fishing-club/pull/7) · offline normaliser | 0.4 cast dataset |
 | [F02 — Test for fatigue and line tension](tasks/F02.md) | [Research merged #10](research/fight-trials.md) · break cue open | 0.4 fight evidence |
-| [F03 — Species selection and weight](tasks/F03.md) | Assigned · offline evidence | 0.4 selection evidence |
+| [F03 — Species selection and weight](tasks/F03.md) | [Merged #16](research/selection/README.md) · early prediction unproven | 0.4 selection evidence |
 | [F04a — Offline skill prototype](tasks/F04a.md) | [Merged #3](https://github.com/MrCloudy2/leonida-fishing-club/pull/3) · simulation | F04 rank and adapter tests |
 | [F04b — Reel input observation](tasks/F04b.md) | [Merged #6](https://github.com/MrCloudy2/leonida-fishing-club/pull/6) · six baseline fights | Before native scaling |
 | F04c — Match physical input to reel response | [Merged #12](capabilities/reeling/response.md) · scaling deferred | F04 scaling decision |
