@@ -122,3 +122,7 @@ E02c merged in #22. An offline counter upgrade passed through the E02b ledger an
 M02 merged in #24. The optional marker adapter resolves the new ViceHook exports when available. The pinned 0.9.0 runtime has no such exports. Shop transactions remain independent of marker availability. The host must invalidate ownership after unexpected loads. Live coexistence and route checks remain open.
 
 E02e merged in #25. The packaged Club script routes linked profiles through the shared ledger. Its 22 offline integration cases include mixed-owner backlogs, owner uncertainty at startup, missing anchors, claims and interrupted saves. A managed catch needs ownership and mission evidence for that landing. Unknown or changed ownership holds the linked profile for this session. The installed ViceHook lacks these providers and continues to use legacy mode. Counter binding and live verification are pending.
+
+### E02d supplier counter · 2026-12-15
+
+The owner verified placement, Use, a single synthetic $10 sale, cancellation and walk-away closure in ViceMenu on VODKA 0.7.5. Both isolated attempts restored the original trees. The live slot is free. The first launch stalled before Lua ran, with cause unknown. The second used the Club-built ViceHook with its trial features inactive. The keyboard trial had no persistent balance or Club integration. Next connect the counter to the single Club writer and verify a fixed location and controller interaction before production.

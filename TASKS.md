@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). The shared ledger passed offline tests. The supplier counter passed offline tests. E02d holds the only live slot. The shared Club save path passed offline tests. M02 passed offline tests. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). The shared ledger passed offline tests. The supplier counter passed offline tests. The live slot is free. E02d verified a sale with synthetic credit in game. The shared Club save path passed offline tests. M02 passed offline tests. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -20,7 +20,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [E02a — Legal supplier and fish sales](tasks/E02a.md) | [Merged #19](capabilities/shop/README.md) · offline only | First playable dock loop |
 | [E02b — Shared Club and shop ledger](tasks/E02b.md) | [Merged #21](capabilities/shop/ledger/README.md) · offline only | Recoverable sales and purchases |
 | [E02c — Supplier counter](tasks/E02c.md) | [Merged #22](capabilities/counter/README.md) · offline only | Local shop interaction |
-| [E02d — Live supplier counter](tasks/E02d.md) | Assigned · isolated trial with synthetic inventory | In-game shop controls |
+| [E02d — Live supplier counter](tasks/E02d.md) | [Merged #26](capabilities/counter/trial/README.md) · live synthetic sale | In-game shop controls |
 | [E02e — Shared Club save path](tasks/E02e.md) | [Merged #25](capabilities/shop/ledger/README.md) · offline only | Durable purchases and inventory |
 | [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | Later dock expansion |
 | [E03 — Witnessed poaching](tasks/E03.md) | After E01 and dealer consent | 0.6 log-only witness trials |
