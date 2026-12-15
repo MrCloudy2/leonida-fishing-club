@@ -84,3 +84,11 @@ Allow for an A press on the title screen. Seven handled first-chance exceptions 
 - F05c alone holds the live slot. Reuse the native cue worker for its recent adapter, build and replay context. Check the merged re-arm fix before staging.
 - P02 is offline. Start fresh with the merged SDK and explicit integration notes. The earlier prototype history adds little to host testing.
 - A01 is offline. Start fresh because the model conversion work is independent of the prior fishing experiments. Defer all game loading and rendering checks.
+
+## Owner priority change · 15 December 2026
+
+The first playtest now covers legal retention, the shop, passes, cooler and wallet collection. A Club quest or introduction comes before new species. F05c stopped before staging or launching. The live slot is free. Preserve its untested draft privately.
+
+- E02a replaces A01. Reuse the newly started worker on a separate branch because only a short survey preceded the change and a clean base is available. The shop brief supersedes the earlier model assignment.
+- Continue P02 with the existing worker to keep host integration context and test the actual Club actions.
+- Next integrate the shared shop and app rules with one ledger. Validate the first-pass earning path, catch eligibility, stow and save isolation before the owner playtest. Keep uncertain wallet claims locked.

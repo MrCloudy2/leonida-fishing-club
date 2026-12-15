@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · VODKA 0.7.5 is the verified test default. F05c holds the only live slot. P02 and A01 are offline. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). E02a and P02 are offline. The live slot is free. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -14,20 +14,21 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [S04 — Confirm a selected load](tasks/S04.md) | [Merged #8](https://github.com/MrCloudy2/leonida-fishing-club/pull/8) · completion unproven | Save ownership |
 | S05 — Trace load completion | [Merged #11](research/identity/S05.md) · no verified activation | Save ownership |
 | [S06 — Save delivery diagnostic](tasks/S06.md) | [Merged #17](research/identity/delivery/README.md) · activation unverified | Save ownership |
-| [E01 — Real keep and release](tasks/E01.md) | Prototype only · final integration requires S01 implementation | 0.5 legal retention |
+| [E01 — Real keep and release](tasks/E01.md) | Prototype only · final integration requires S01 implementation | 0.4 legal retention |
 | [E01a — Keep acknowledgement](tasks/E01a.md) | [Merged #9](https://github.com/MrCloudy2/leonida-fishing-club/pull/9) · offline only | Before native Keep activation |
-| [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | 0.5 dock loop |
+| [E02a — Legal supplier and fish sales](tasks/E02a.md) | Assigned · offline | First playable dock loop |
+| [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | Later dock expansion |
 | [E03 — Witnessed poaching](tasks/E03.md) | After E01 and dealer consent | 0.6 log-only witness trials |
-| [F01 — Reel, struggle and recovery](tasks/F01.md) | [Merged #7](https://github.com/MrCloudy2/leonida-fishing-club/pull/7) · offline normaliser | 0.4 cast dataset |
-| [F02 — Test for fatigue and line tension](tasks/F02.md) | [Research merged #10](research/fight-trials.md) · break cue open | 0.4 fight evidence |
-| [F03 — Species selection and weight](tasks/F03.md) | [Merged #16](research/selection/README.md) · early prediction unproven | 0.4 selection evidence |
+| [F01 — Reel, struggle and recovery](tasks/F01.md) | [Merged #7](https://github.com/MrCloudy2/leonida-fishing-club/pull/7) · offline normaliser | Deferred cast dataset |
+| [F02 — Test for fatigue and line tension](tasks/F02.md) | [Research merged #10](research/fight-trials.md) · break cue open | Deferred fight research |
+| [F03 — Species selection and weight](tasks/F03.md) | [Merged #16](research/selection/README.md) · early prediction unproven | Deferred selection research |
 | [F04a — Offline skill prototype](tasks/F04a.md) | [Merged #3](https://github.com/MrCloudy2/leonida-fishing-club/pull/3) · simulation | F04 rank and adapter tests |
 | [F04b — Reel input observation](tasks/F04b.md) | [Merged #6](https://github.com/MrCloudy2/leonida-fishing-club/pull/6) · six baseline fights | Before native scaling |
 | F04c — Match physical input to reel response | [Merged #12](capabilities/reeling/response.md) · scaling deferred | F04 scaling decision |
-| [F04 — Earned reel speed](tasks/F04.md) | After F04a · persistence requires verified ownership and mission checks | 0.4 skill trials |
+| [F04 — Earned reel speed](tasks/F04.md) | After F04a · persistence requires verified ownership and mission checks | Deferred skill trials |
 | [F05 — Read tension as a fishing skill](tasks/F05.md) | [Merged #15](capabilities/tension/README.md) · offline only | XP-assisted fishing |
 | [F05b — Native tension cue](tasks/F05b.md) | [Merged #18](capabilities/tension-native/README.md) · offline only | Large-lure trial |
-| [F05c — Large-lure tension display trial](tasks/F05c.md) | Assigned · isolated live trial | XP display decision |
+| [F05c — Large-lure tension display trial](tasks/F05c.md) | Paused · preserve partial work | XP display decision |
 | [C01 — Field guide and additional species](tasks/C01.md) | [Merged #14](research/catalogue/README.md) · offline audit | 0.6 species validation |
 | [P01 — Magazine introduction and phone SDK](tasks/P01.md) | [Merged #13](docs/phone/README.md) · offline only | 0.5 invitation and 0.6 app API |
 | [P02 — Phone host integration](tasks/P02.md) | Assigned · offline | App registry and navigation |
@@ -38,7 +39,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | Brief | Start | Required by | Standalone deliverable |
 |---|---|---|---|
 | [M01 · Map marker](tasks/M01.md) | [Merged #2](https://github.com/MrCloudy2/leonida-fishing-club/pull/2) · standalone VODKA demo | 0.5 dock navigation | One owned, movable marker with reload and teardown evidence |
-| [A01 · Original model](tasks/A01.md) | Assigned · offline conversion only | Before original species production | Import feasibility report and reversible geometry demo if supported |
+| [A01 · Original model](tasks/A01.md) | Deferred until after the first quest | Before original species production | Import feasibility report and reversible geometry demo if supported |
 
 M01 needs route, coexistence and ownership checks before integration. A01 live loading is deferred. Commission separate integration briefs after standalone review. See the [roadmap](ROADMAP.md) for animation, entity and audio dependencies.
 
