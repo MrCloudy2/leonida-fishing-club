@@ -130,7 +130,7 @@ case("pass at retention", function()
     for i = 11, 16 do s = assert(shop.keep(s, cat, catchOf(i, BLUEGILL, 8), keepCtx(i, true))) end
     assert(#s.cooler == 6)
     refuses("cooler full", shop.keep(s, cat, catchOf(17, BLUEGILL, 8), keepCtx(17, true)))
-    refuses("already kept", shop.can_keep(s, cat, catchOf(16, BLUEGILL, 8), keepCtx(16, true)))
+    refuses("landing already kept", shop.can_keep(s, cat, catchOf(16, BLUEGILL, 8), keepCtx(16, true)))
     base = s
 end)
 
@@ -160,7 +160,7 @@ case("quote and sell legal fish once at the supplier", function()
     local again2, why2 = shop.confirm(reloaded, cat, q, ctx({tick=101200}))
     assert(again2 == nil and why2 == "already applied")
     -- A sold fish cannot be kept again under the same landing.
-    refuses("already sold", shop.can_keep(n, cat, catchOf(11, BLUEGILL, 8), keepCtx(11, true)))
+    refuses("landing already kept", shop.can_keep(n, cat, catchOf(11, BLUEGILL, 8), keepCtx(11, true)))
     base = n
 end)
 
@@ -197,8 +197,7 @@ case("proximity, ownership, claim and channel are rechecked at confirmation", fu
     refuses("quote stale", shop.confirm(s, cat, q, ctx({tick=99000, proximity=prox({tick=98900})})))
     local claimed = shop.decode(shop.encode(s):gsub("\nclaim idle\n", "\nclaim claim 111 1 5 120 77\n"), cat)
     refuses("wallet claim pending", shop.quote(claimed, cat, ctx(), {kind="sell", ids={"111:12"}}))
-    local cq = q; cq.basis = shop.fingerprint(claimed)
-    refuses("wallet claim pending", shop.confirm(claimed, cat, cq, ctx({tick=100500})))
+    refuses("quote stale", shop.confirm(claimed, cat, q, ctx({tick=100500})))
     refuses("sell at the supplier", shop.quote(s, cat, app(), {kind="sell", ids={"111:12"}}))
 end)
 
@@ -373,6 +372,172 @@ case("randomized operations conserve credit and fish", function()
         for _, e in ipairs(s.cooler) do assert(not sold[e.id]) end
     end
     assert(credits > 0 and debits > 0, "the run should exercise both directions")
+end)
+
+-- Review regressions (PR #19) ---------------------------------------------------------
+
+local function fresh(session, owner)
+    local s = shop.new(owner or OWNER, session or "s")
+    s.total, s.level, s.expiry = 20, 1, MINUTE+shop.TERM
+    return assert(shop.decode(shop.encode(s), cat))
+end
+local function sctx(session, owner, extra)
+    local c = {owner=owner or OWNER, session=session, tick=100000, minute=MINUTE, channel="shop",
+        proximity={supplier=shop.supplier.id, session=session, tick=99900, metres=1, verified=true}}
+    for k, v in pairs(extra or {}) do c[k] = v end
+    return c
+end
+local function kc(session, landing, owner)
+    return {owner=owner or OWNER, session=session, minute=MINUTE,
+        area={session=session, landing=landing, permitted=true}}
+end
+
+case("R1 a landing kept and sold cannot be kept again after receipts roll off", function()
+    local s = fresh("s")
+    for i = 1, 17 do
+        s = assert(shop.keep(s, cat, {session="s", landing=i, key=BLUEGILL, oz=8}, kc("s", i)))
+        local q = assert(shop.quote(s, cat, sctx("s"), {kind="sell", ids={"s:"..i}}))
+        s = assert(shop.confirm(s, cat, q, sctx("s")))
+    end
+    s = assert(shop.decode(shop.encode(s), cat))
+    for _, r in ipairs(s.receipts) do for _, id in ipairs(r.items) do assert(id ~= "s:1") end end
+    refuses("landing already kept", shop.keep(s, cat, {session="s", landing=1, key=BLUEGILL, oz=8}, kc("s", 1)))
+    refuses("landing already kept", shop.keep(s, cat, {session="s", landing=17, key=BLUEGILL, oz=8}, kc("s", 17)))
+    -- An earlier landing that was never kept is also closed once a later one is kept.
+    local n = assert(shop.keep(fresh("s"), cat, {session="s", landing=5, key=BLUEGILL, oz=8}, kc("s", 5)))
+    refuses("landing already kept", shop.keep(n, cat, {session="s", landing=4, key=BLUEGILL, oz=8}, kc("s", 4)))
+    -- New session: landings restart, the old session stays closed.
+    local t = assert(shop.rollover(s, "t"))
+    assert(t.guard == 0 and t.past[1] == "s")
+    t = assert(shop.keep(t, cat, {session="t", landing=1, key=BLUEGILL, oz=8}, kc("t", 1)))
+    refuses("session already closed", shop.rollover(t, "s"))
+    refuses("unknown session", shop.rollover(t, "t"))
+    refuses("unknown session", shop.rollover(t, "bad:session"))
+    refuses("malformed state", shop.decode(shop.encode(t):gsub("\npast s\n", "\npast s\npast s\n"), cat))
+    refuses("malformed state", shop.decode(shop.encode(t):gsub("\npast s\n", "\npast t\n"), cat))
+    refuses("unknown context", shop.keep(t, cat, {session="s", landing=99, key=BLUEGILL, oz=8}, kc("s", 99)))
+    -- A guard below a kept landing of this session is malformed.
+    refuses("malformed state", shop.decode(shop.encode(t):gsub("\nguard 1\n", "\nguard 0\n"), cat))
+end)
+
+case("R2 quotes are bound to the exact request, owner, session and channel", function()
+    local s = fresh("s")
+    for i = 18, 19 do s = assert(shop.keep(s, cat, {session="s", landing=i, key=BLUEGILL, oz=8}, kc("s", i))) end
+    local q1 = assert(shop.quote(s, cat, sctx("s"), {kind="sell", ids={"s:18"}}))
+    local q2 = assert(shop.quote(s, cat, sctx("s"), {kind="sell", ids={"s:19"}}))
+    assert(q1.id ~= q2.id)
+    local n, r = assert(shop.confirm(s, cat, q1, sctx("s")))
+    local x, why, leak = shop.confirm(n, cat, q2, sctx("s"))
+    assert(x == nil and why == "quote stale" and leak == nil)
+    -- q2 still works against the state it was quoted on, and sells the other fish.
+    local n2, r2 = assert(shop.confirm(s, cat, q2, sctx("s")))
+    assert(r2.items[1] == "s:19" and n2.cooler[1].id == "s:18")
+    -- Exact replay discloses the receipt; anything else does not.
+    local _, w, back = shop.confirm(n, cat, q1, sctx("s"))
+    assert(w == "already applied" and back.id == r.id)
+    local function tamper(fn)
+        local c = {}
+        for k, v in pairs(q1) do c[k] = v end
+        c.request = {kind="sell", ids={table.unpack(q1.request.ids)}}
+        fn(c)
+        local a, b, c3 = shop.confirm(n, cat, c, sctx("s"))
+        assert(a == nil and b ~= "already applied" and c3 == nil, b)
+        return b
+    end
+    assert(tamper(function(c) c.request.ids = {"s:19"} end) == "unknown quote")
+    assert(tamper(function(c) c.items = nil end) == "unknown quote")
+    assert(tamper(function(c) c.request = "sell" end) == "unknown quote")
+    assert(tamper(function(c) c.request = {kind="sell", ids={"s:18", nil, "s:19"}} end) == "unknown quote")
+    assert(tamper(function(c) c.request = {kind="pass", tier=1} end) == "unknown quote")
+    assert(tamper(function(c) c.items = {"x"} end) == "unknown quote")
+    assert(tamper(function(c) c.channel = "app" end) == "unknown quote")
+    assert(tamper(function(c) c.owner = "other" end) == "unknown quote")
+    assert(tamper(function(c) c.id = 7 end) == "unknown quote")
+    -- Correct quote, wrong caller.
+    local _, w2, l2 = shop.confirm(n, cat, q1, sctx("s", "other"))
+    assert(w2 == "unknown context" and l2 == nil)
+    local app2 = sctx("s"); app2.channel = "app"
+    local _, w3, l3 = shop.confirm(n, cat, q1, app2)
+    assert(w3 == "unknown context" and l3 == nil)
+    -- A stored receipt for the same quote id but other items never discloses.
+    local forged = shop.encode(s).."receipt r:s:1 "..q1.id.." sell 10 0 s:99\n"
+    local fs = assert(shop.decode(forged, cat))
+    local _, w4, l4 = shop.confirm(fs, cat, q1, sctx("s"))
+    assert(w4 == "unknown quote" and l4 == nil)
+    refuses("unknown quote", shop.confirm(s, cat, "q", sctx("s")))
+    refuses("unknown request", shop.quote(s, cat, sctx("s"), "sell"))
+    refuses("unknown request", shop.quote(s, cat, sctx("s"), {kind="sell", ids={"s:18", nil, "s:19"}}))
+    refuses("unknown request", shop.quote(s, cat, sctx("s"), {kind="sell", ids="s:18"}))
+end)
+
+case("R3 club.txt import validates every line it uses", function()
+    local head = "v1 111 1 12 300 1 0 - 0\nNone\nidle\nserial 0\ncup 1 0 0 0 0\n"
+    local ok = head.."member 1 9999999 0 0 -\ncapacity 9\nkept "..BLUEGILL.." 8 1\nkept "..CHUB.." 9 0\n"
+    local s = assert(shop.from_club(ok, OWNER, cat))
+    assert(#s.cooler == 2 and s.capacity == 9 and s.level == 1)
+    assert(s.cooler[1].id == "legacy:111:1" and s.cooler[2].id == "legacy:111:2")
+    local bad = {
+        head.."kept badrow\n",
+        head.."kept "..BLUEGILL.." 8\n",
+        head.."kept "..BLUEGILL.." 8 2\n",
+        head.."kept "..BLUEGILL.." 8 1 extra\n",
+        head.."kept  "..BLUEGILL.." 8 1\n",
+        head.."keptx\n",
+        head.."member 1 9999999 0 0 -\nmember 2 9999999 0 0 -\n",
+        head.."member 1 9999999\n",
+        head.."capacity 9\ncapacity 12\n",
+        head.."capacity 7\n",
+        head.."capacity\n",
+        head:gsub("\nserial 0\n", "\n"),
+        "v1 111 1 12 300 9 0 - 0\nNone\nidle\nserial 0\n",
+        head:sub(1, -2),
+        head:gsub("\n", "\r\n"),
+        head.."kept "..("1"):rep(40).." 8 1\n",
+    }
+    for i, text in ipairs(bad) do
+        local r, why = shop.from_club(text, OWNER, cat)
+        assert(r == nil and why == "malformed state", "bad club "..i)
+    end
+    -- Sparse lists and duplicate sold ids are malformed.
+    local t = shop.decode(shop.encode(s), cat)
+    t.cooler[4] = t.cooler[1]
+    refuses("malformed state", shop.quote(t, cat, sctx("111"), {kind="upgrade"}))
+    t = shop.decode(shop.encode(s), cat); t.receipts = {[2]={id="r:111:1", quote="q:1", kind="upgrade", credit=0, debit=1, items={}}}
+    refuses("malformed state", shop.quote(t, cat, sctx("111"), {kind="upgrade"}))
+    local enc = shop.encode(s)
+    refuses("malformed state", shop.decode(enc.."receipt r:111:1 q:a sell 10 0 s:1\nreceipt r:111:2 q:b sell 10 0 s:1\n", cat))
+    refuses("malformed state", shop.decode(enc.."receipt r:111:1 q:a sell 10 0 s:1,s:1\n", cat))
+    refuses("malformed state", shop.decode(enc.."receipt r:111:1 q:a sell 10 0 s:1,,s:2\n", cat))
+    refuses("malformed state", shop.decode(enc.."receipt r:111:1 q:a sell 10 0 -\n", cat))
+    refuses("malformed state", shop.decode(enc.."receipt r:111:1 q:a upgrade 0 100 s:1\n", cat))
+    refuses("malformed state", shop.decode(enc.."receipt r:111:1 q:a pass 0 75 -\nreceipt r:111:1 q:b pass 0 75 -\n", cat))
+end)
+
+case("R4 longest valid tokens round-trip; overlong ones refuse cleanly", function()
+    local owner, session = ("o"):rep(shop.NAME_LEN), ("9"):rep(shop.NAME_LEN)
+    local s = fresh(session, owner)
+    local big = shop.MAX_COUNT
+    s = assert(shop.keep(s, cat, {session=session, landing=big, key=BLUEGILL, oz=16*2000}, kc(session, big, owner)))
+    local q = assert(shop.quote(s, cat, sctx(session, owner), {kind="sell", ids={session..":"..big}}))
+    local n, r = assert(shop.confirm(s, cat, q, sctx(session, owner)))
+    assert(#r.id <= shop.ID_LEN and #q.id <= shop.ID_LEN)
+    assert(shop.encode(assert(shop.decode(shop.encode(n), cat))) == shop.encode(n))
+    refuses("landing already kept", shop.keep(n, cat, {session=session, landing=big, key=BLUEGILL, oz=8}, kc(session, big, owner)))
+    refuses("unknown catch", shop.keep(n, cat, {session=session, landing=big+1, key=BLUEGILL, oz=8}, kc(session, big+1, owner)))
+    -- Overlong or odd tokens are refused, never asserted on.
+    for _, st in ipairs({shop.new(owner.."o", "s"), shop.new(OWNER, session.."9"), shop.new("a b", "s"),
+            shop.new(OWNER, "a:b"), shop.new(OWNER, "")}) do
+        refuses("malformed state", shop.quote(st, cat, sctx(st.session, st.owner), {kind="upgrade"}))
+        assert(not pcall(shop.encode, st))
+    end
+    local c = shop.new(OWNER, "s"); c.claim = "idle "
+    refuses("malformed state", shop.quote(c, cat, sctx("s"), {kind="upgrade"}))
+    -- Exhausted serial and an out-of-range clock refuse instead of producing invalid state.
+    local e = fresh("s"); e.pending, e.serial = 500, big
+    refuses("serial exhausted", shop.quote(e, cat, sctx("s"), {kind="upgrade"}))
+    local m = fresh("s"); m.pending, m.total = 500, 50
+    refuses("game clock unknown", shop.quote(m, cat, sctx("s", nil, {minute=big}), {kind="pass", tier=2}))
+    refuses("unknown request", shop.quote(m, cat, sctx("s"), {kind="sell", ids={("x"):rep(65)}}))
 end)
 
 print(("Shop OK  %d cases"):format(passed))

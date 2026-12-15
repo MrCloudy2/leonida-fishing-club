@@ -4,8 +4,8 @@
 
 | File | Role |
 |---|---|
-| [shop.lua](shop.lua) | Pure state transitions: pass check at retention, quotes, confirmation, pass and cooler purchases, snapshot encode/decode, club.txt import |
-| [test.lua](test.lua) | 14 cases. Runs the unchanged [Club/main.lua](../../Club/main.lua) for the reward schedule and uses the real [catalogue](../../Club/guide.txt) |
+| [shop.lua](shop.lua) | Pure state transitions: pass check at retention, quotes, confirmation, pass and cooler purchases, session rollover, snapshot encode/decode, club.txt import |
+| [test.lua](test.lua) | 18 cases, four of them review regressions. Runs the unchanged [Club/main.lua](../../Club/main.lua) for the reward schedule and uses the real [catalogue](../../Club/guide.txt) |
 | [test.sh](test.sh) | `capabilities/shop/test.sh` from any directory |
 
 ## Rules used
@@ -40,7 +40,9 @@ The first pass has no dead end. First Cast pays $75 after three landings, the Sh
 
 `shop.can_keep(state, catalogue, catch, ctx)` and `shop.keep(...)` refuse, in this order:
 
-malformed state · unknown context (owner, session) · unknown catch · unknown species · game clock unknown · no pass · pass expired · needs a higher pass · **eligibility unknown** · not permitted here · already kept · already sold · cooler full.
+malformed state · unknown context (owner, session) · unknown catch · unknown species · game clock unknown · no pass · pass expired · needs a higher pass · **eligibility unknown** · not permitted here · landing already kept · cooler full.
+
+**Landing guard.** The state persists `guard`, the highest landing kept in the current session. A landing at or below it can never be kept again, whether or not its receipt is still in the bounded history. Landings are kept in order because main.lua replaces the offer on each new catch. `shop.rollover(state, session)` starts a new game session. It moves the old session into `past` (up to 512 sessions), resets the guard and refuses any session already in `past`. When that history is full, rollover refuses and keeping stops until integration decides how to archive old sessions.
 
 **Location condition.** `ctx.area = {session=, landing=, permitted=true|false}` is the only place where area permission enters. It must name the exact landing. Anything else counts as unknown and refuses, including a missing value, another landing, or a table holding the guide spot. The model does not include coordinates or boundaries. A future location check must produce this value from its own verified evidence. A guide spot is a suggestion and never proof of where the player fished. The integration must call `keep` only after E01 confirms an actual stow. The model itself cannot observe a stow.
 
@@ -56,7 +58,7 @@ Confirmation rechecks:
 - **Entry identity.** Every cooler entry has a unique id (`session:landing`). Selection is by id, so two identical fish of the same species and weight stay distinct.
 - **Legality, price and claim.** The entry must still be legal. The catalogue price must equal the quote. Any wallet claim (`claim …`, `review …`) refuses.
 - **Freshness.** Quotes expire after 60 s. A quote binds a fingerprint of owner, session, XP, credit, claim, pass, expiry, capacity, serial and every cooler entry. Any change in between makes it stale, including a keep, a discard, an app purchase or another sale.
-- **Replay.** A receipt records its quote id. Confirming that quote again returns `nil, "already applied", receipt`, so the integration can answer idempotently. The last 16 receipts are kept. An older quote is still refused because the serial in its fingerprint has moved on.
+- **Replay.** The quote id is a 64-bit digest of the owner, session, channel, tick, exact request (kind, tier, ids in order) and fingerprint. Confirmation first rebuilds that id from the quote's own fields. It refuses a quote that is malformed or altered (missing items, a request that is not a table, sparse ids, a changed channel or owner). It then requires the caller's owner, session and channel to match. Only then does an identical quote with a matching receipt return `nil, "already applied", receipt`. Two quotes for different fish in the same tick get different ids. Once the first is confirmed, the second goes stale. It is never confused with the first. The last 16 receipts are kept. An older quote is still refused because the serial in its fingerprint has moved on.
 
 ## Proven by the tests
 
@@ -68,9 +70,12 @@ Confirmation rechecks:
 - An app upgrade racing a shop sale, in both orders, stales the loser. A keep after quoting also stales the quote.
 - Forged quote prices, a changed catalogue price, duplicate or missing selections, illicit entries and a flag flipped after quoting all refuse.
 - Passes and upgrades follow the app rules in both channels. A renewal after expiry costs the full price.
+- Ids stay within 64 characters. The longest valid owner and session (24 characters each), the largest landing and the heaviest fish round-trip through encode and decode. Overlong or colon-bearing names, an odd claim string, an exhausted serial and an out-of-range clock refuse cleanly and never raise. Every successful transition re-validates its result before returning it.
+- club.txt import checks the lines it relies on. It refuses malformed, truncated or extra-field `kept` lines (for example `kept badrow`), duplicate `member` or `capacity` lines, unknown capacities, a missing serial, CRLF text and a truncated file. Before, main.lua's loose pattern skipped such rows and the fish were lost.
 - Malformed snapshots fail closed: negative credit, unknown capacity or level, duplicate ids, a sold id back in the cooler, too many entries, unknown species, misordered or unknown lines, truncation, integer overflow and stray fields. The same holds for malformed catalogues and club.txt.
+- Sparse cooler, receipt or session lists, an id sold twice, a receipt whose items do not fit its kind, a cooler entry above the guard and repeated past sessions are malformed too.
 - In 3,000 seeded random operations with reloads, credit always equals the start plus receipt credits minus debits. No fish id is sold twice or reappears after sale. Every call leaves its input state byte-identical.
-- Mutation check (manual): removing any of ten guards fails at least one case. These were the fingerprint, replay, legality, claim, area permission, quote equality, proximity age, capacity, pass tier and sold-id checks.
+- Mutation check (manual, after review): removing any of 20 guards fails at least one case. These were the fingerprint, receipt match, quote digest, landing guard (check and update), legality, claim, area permission, quote equality, proximity age, capacity, pass tier, sold-id uniqueness, dense lists, duplicate member line, past-session uniqueness, closed-session rollover and serial exhaustion. The strict `kept` match in from_club is backed up by state validation: removing it alone still refuses.
 
 ## Integration contract
 
@@ -84,6 +89,7 @@ For a later brief, keep shared Lua changes serial.
 
 ## Persistence gates (not done here)
 
+- Persist `guard` and `past` with the cooler. Losing them would reopen old landings.
 - club.txt `kept` lines have no id. `shop.from_club` assigns `legacy:<run>:<n>` positional ids **once**. Repeating the import after a sale would renumber them. The integration must persist ids, `serial` and receipts before enabling sales. One option is to extend `kept` with an id and add `receipt` lines, written in the same atomic replace as the rest of club.txt. Preserve the first three lines read by the wallet bridge.
 - `owner` needs verified save and character ownership (S01). Until then the Club shares one installation-wide ledger, and the shop must stay disabled in real play.
 - Receipts are bounded at 16. Replay safety for older quotes relies on the serial, so the integration must never decrease it. It also must not restore a club.txt older than the last receipt without restoring the matching game save.
