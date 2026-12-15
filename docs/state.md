@@ -100,3 +100,9 @@ E01b holds the only live slot. A fresh worker can read the merged controller and
 E02a merged in #19. The offline shop model covers licences, cooler upgrades and supplier sales. The first Shore pass is affordable after ten qualifying catch-and-release landings in the single-species fixture. Persist the landing guard, session history, receipts and inventory together before enabling any sale. No in-game shop or wallet test yet.
 
 P02 merged in #20. Phone host tests exercise the Club Lua app with synthetic inputs, time and wallet. Licence and Cooler actions, focus and write failures passed offline. Check controller flow, file delivery and rendering on a disposable profile before claiming live support. Wallet collection still uses the existing separate claim flow.
+
+## Offline dock integration · 15 December 2026
+
+- E02b reuses the shop worker. Its recent replay and migration fixes carry directly into the ledger adapter. Read the extra validation merged in #19.
+- E02c reuses the phone host worker. Its controller and Lua test harness experience transfers to the counter without revisiting the full phone history.
+- Both start on new branches after #20. The common interface is the merged E02a state and receipt. Each tests independently with injected dependencies. E01b retains exclusive live access.
