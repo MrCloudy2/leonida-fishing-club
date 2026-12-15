@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). The shared ledger passed offline tests. The supplier counter passed offline tests. E02d holds the only live slot. E02e and M02 are offline. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). The shared ledger passed offline tests. The supplier counter passed offline tests. E02d holds the only live slot. E02e is offline. M02 passed offline tests. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -44,7 +44,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | Brief | Start | Required by | Standalone deliverable |
 |---|---|---|---|
 | [M01 · Map marker](tasks/M01.md) | [Merged #2](https://github.com/MrCloudy2/leonida-fishing-club/pull/2) · standalone VODKA demo | 0.5 dock navigation | One owned, movable marker with reload and teardown evidence |
-| [M02 · Optional shop marker](tasks/M02.md) | Assigned · offline | Dock navigation | One optional marker with a tested fallback |
+| [M02 · Optional shop marker](tasks/M02.md) | [Merged #24](capabilities/markers/README.md) · offline only | Dock navigation | One optional marker with a tested fallback |
 | [A01 · Original model](tasks/A01.md) | Deferred until after the first quest | Before original species production | Import feasibility report and reversible geometry demo if supported |
 
 M01 needs route, coexistence and ownership checks before integration. A01 live loading is deferred. Commission separate integration briefs after standalone review. See the [roadmap](ROADMAP.md) for animation, entity and audio dependencies.

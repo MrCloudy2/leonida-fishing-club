@@ -118,3 +118,5 @@ E02c merged in #22. An offline counter upgrade passed through the E02b ledger an
 - E02d alone holds the live slot. Reuse the last VODKA trial worker for its current staging and restoration knowledge. Start from the merged counter on a new branch. Use a fresh disposable setup.
 - E02e owns the shared Lua changes. Start fresh with the merged ledger and counter tests. The earlier shop worker has several rounds of superseded migration and review history.
 - M02 starts fresh. The small SDK adapter needs the merged upstream headers and local M01 notes. The old marker experiment predates the new API.
+
+M02 merged in #24. The optional marker adapter resolves the new ViceHook exports when available. The pinned 0.9.0 runtime has no such exports. Shop transactions remain independent of marker availability. The host must invalidate ownership after unexpected loads. Live coexistence and route checks remain open.
