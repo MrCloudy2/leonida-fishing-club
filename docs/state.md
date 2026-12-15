@@ -106,3 +106,5 @@ P02 merged in #20. Phone host tests exercise the Club Lua app with synthetic inp
 - E02b reuses the shop worker. Its recent replay and migration fixes carry directly into the ledger adapter. Read the extra validation merged in #19.
 - E02c reuses the phone host worker. Its controller and Lua test harness experience transfers to the counter without revisiting the full phone history.
 - Both start on new branches after #20. The common interface is the merged E02a state and receipt. Each tests independently with injected dependencies. E01b retains exclusive live access.
+
+E02b merged in #21. The offline ledger tests cover migration, pending claims, mismatched revisions, write failures and readback. The production Club writer still drops shop metadata. Route all saves through one writer before enabling transactions. E01b released the live slot after two verified releases. No genuine stow was observed.

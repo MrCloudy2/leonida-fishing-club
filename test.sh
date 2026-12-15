@@ -7,6 +7,8 @@ mkdir -p .build
 "${CXX:-c++}" -std=c++17 -O2 capabilities/markers/test.cpp -o .build/test-marker
 .build/test-marker
 capabilities/keep/test.sh
+capabilities/shop/test.sh
+capabilities/shop/ledger/test.sh
 lua5.4 test.lua
 lua5.4 test-season.lua
 python3 -m unittest discover -s research -p 'test_*.py'
