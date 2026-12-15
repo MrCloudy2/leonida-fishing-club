@@ -34,7 +34,7 @@ F04a merged in #3 at 2023841 with 18 passing simulator tests. F04b merged in #6 
 
 E01a merged in #9 at c311a58 after five review fixes. The offline C++ controller and Lua authority pass fault and replay tests. Before native integration verify stow evidence, ownership, mission exclusion, durable replay protection and the 500 ms exit window. Test phone actions racing a delayed release. No live activation.
 
-[F02](../research/fight-trials.md) merged in #10. Seven button-mode fights across two sessions reproduced a tension signal and a 0.9 pull ratio across 12 burst transitions. No confirmed breaks. Stick trials and independent loss annotations remain open. F04c now holds the live slot. Automate routine work and reserve owner prompts for gameplay.
+[F02](../research/fight-trials.md) merged in #10. Seven button-mode fights across two sessions reproduced a tension signal and a 0.9 pull ratio across 12 burst transitions. No confirmed breaks. Stick trials and independent loss annotations remain open. F04c has completed its live trials. Automate routine work and reserve owner prompts for gameplay.
 
 ### Dispatch · 15 December 2026
 
@@ -42,3 +42,7 @@ E01a merged in #9 at c311a58 after five review fixes. The offline C++ controller
 - S05 uses a fresh chat with the S04 checkout. The latest chat focused on Keep and the S04 report isolates the missing evidence. Trace request identity through delivery and world activation offline, test ambiguity and define the smallest diagnostic needed. No port edits or game access.
 
 S05 merged in #11 after six review fixes. The [offline validator](../research/identity/S05.md) found no supported load confirmations across 28 story reads. Three read-to-world associations lacked independent evidence. Persistence and payment recovery still require verified delivery, world activation and save lineage. The next offline step is to test request correlation across the port and title boundary.
+
+F04c merged in #12. Button input stayed active for 1.2–1.7 seconds after release in 38 measured cases. Three measured stick releases took at most 59 ms. See [input response](../capabilities/reeling/response.md). No live scaling. The VODKA upgrade has exclusive access pending verification.
+
+The owner prioritizes easier late-game fishing with large lures. Prototype [F05](../tasks/F05.md) first to compare rank-based tension cues. Keep faster reeling open pending player-only input and cleanup evidence. Break timing remains unverified. No new gameplay benefits are active.

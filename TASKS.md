@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · [E01a](tasks/E01a.md) is merged as an offline component. [F02](tasks/F02.md) is complete. F04c owns the live slot for read-only reel input trials. S05 is complete. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · [E01a](tasks/E01a.md) is merged as an offline component. [F02](tasks/F02.md) is complete. F04c is complete. The VODKA upgrade has the live slot. S05 is complete. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -22,8 +22,9 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [F03 — Species selection and weight](tasks/F03.md) | After F01 | 0.4 selection evidence |
 | [F04a — Offline skill prototype](tasks/F04a.md) | [Merged #3](https://github.com/MrCloudy2/leonida-fishing-club/pull/3) · simulation | F04 rank and adapter tests |
 | [F04b — Reel input observation](tasks/F04b.md) | [Merged #6](https://github.com/MrCloudy2/leonida-fishing-club/pull/6) · six baseline fights | Before native scaling |
-| F04c — Match physical input to reel response | Assigned · exclusive read-only live slot | F04 scaling decision |
+| F04c — Match physical input to reel response | [Merged #12](capabilities/reeling/response.md) · scaling deferred | F04 scaling decision |
 | [F04 — Earned reel speed](tasks/F04.md) | After F04a · persistence requires verified ownership and mission checks | 0.4 skill trials |
+| [F05 — Read tension as a fishing skill](tasks/F05.md) | Proposed · offline replay | XP-assisted fishing |
 | [C01 — Field guide and additional species](tasks/C01.md) | Ready · independent | 0.6 species validation |
 | [P01 — Magazine introduction and phone SDK](tasks/P01.md) | Ready · independent | 0.5 invitation and 0.6 app API |
 | [Q01 — Port and release checks](tasks/Q01.md) | Ready · repeat on candidate build | Port comparison and release checks |
