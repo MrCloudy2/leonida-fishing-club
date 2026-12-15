@@ -26,6 +26,8 @@ class Replay(unittest.TestCase):
             self.assertEqual(s['checks'], [])
             self.assertIn('b_to_release_ms', s)
             self.assertGreaterEqual(s['control_return_ms'], 4000)
+            self.assertLess(s['control_return_ms'], 4200)  # first clear, not later flag 8 toggles
+            self.assertEqual(s['screen_off_calls'], 3)
             self.assertEqual(s['release_minus_close_ms'], 0)
         self.assertEqual((unused, drops, bad), ([], 0, 0))
 
@@ -56,7 +58,8 @@ class Replay(unittest.TestCase):
 
     def test_duplicate_close_and_no_landing(self):
         _, screens, _, _, _ = load('duplicate-close')
-        self.assertIn('duplicate-screen-off', screens[0]['checks'])
+        self.assertEqual(screens[0]['screen_off_calls'], 2)
+        self.assertNotIn('duplicate-screen-off', screens[0]['checks'])
         self.assertIn('no-fresh-landing', screens[0]['checks'])
         self.assertIsNone(screens[0]['landing'])
 

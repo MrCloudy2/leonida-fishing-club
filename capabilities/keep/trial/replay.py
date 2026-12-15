@@ -11,8 +11,10 @@ Each screen runs from its screen-on to the next screen-on. The verdicts are:
 - unknown: anything else, including a task clear, entity clean-up, a screen close or a quiet timeout.
   Elapsed time and a missing release never count as a stow.
 
-Checks flag a stale overlay, a duplicate screen close, more than one release per screen, a landing that
-no screen used and drops in the ring.
+Checks flag a stale overlay, more than one release per screen, a release for another ped, a screen
+without a fresh landing and drops in the ring. Repeated screen-off calls are vanilla (twice on the
+release frame and once at control return on VODKA 0.7.5) and are only counted. Control return is the
+first clear of flag 32 after the release.
 """
 import json
 import re
@@ -99,8 +101,6 @@ def classify(events):
             if not reasons:
                 reasons.append('no-outcome')
         checks = []
-        if len(offs) > 1:
-            checks.append('duplicate-screen-off')
         if len(releases) > 1:
             checks.append('duplicate-release')
         if other_releases:
@@ -115,7 +115,7 @@ def classify(events):
             checks.append('no-fresh-landing')
         r = {'screen': n, 'landing': landing if bound else None, 'verdict': verdict, 'reasons': reasons,
              'checks': checks, 'throw_back': throw_back, 'game_keep_offered': keep_offered,
-             'mission': keep_offered, 'a_presses': len(a_down)}
+             'mission': keep_offered, 'a_presses': len(a_down), 'screen_off_calls': len(offs)}
         if on and off:
             r['screen_ms'] = off['ms'] - on['ms']
         if releases and on:
@@ -125,9 +125,9 @@ def classify(events):
                 r['b_to_release_ms'] = releases[0]['ms'] - prior_b[-1]['ms']
             if off:
                 r['release_minus_close_ms'] = releases[0]['ms'] - off['ms']
-            later = [e for e in returns if e['ms'] > releases[0]['ms']]
-            if later:
-                r['control_return_ms'] = later[-1]['ms'] - releases[0]['ms']
+            cleared = [e for e in returns if e['a'] == RELEASE and e['ms'] > releases[0]['ms']]
+            if cleared:
+                r['control_return_ms'] = cleared[0]['ms'] - releases[0]['ms']
         results.append(r)
     unused = sorted(k for k in landings if k not in used)
     return results, unused

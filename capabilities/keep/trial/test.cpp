@@ -58,8 +58,19 @@ struct Sim {
     // The vanilla catch: landing, screen ~4.8 s later, Throw Back for the player.
     void catchScreen() { land(); wait(4800); screen(true); throwBack(); tick(); }
     // The release frame as recorded in research/natives.md: UI message, screen off, post, flag 32.
-    void releaseFrame() { call(uiSendId, {1, 2, 0}); screen(false); call(uiPostId, {1, 2}); flag(releaseFlag, true); tick(); }
-    void controlReturn() { wait(4000); flag(16, false); flag(32, false); flag(8, false); tick(); }
+    // Shaped like the two live VODKA 0.7.5 releases (E01b): Throw Back deleted, three UI sends, screen off,
+    // post, screen off again, then flag 32, all on one frame.
+    void releaseFrame() {
+        call(deleteId, {0x51}); for (int i = 0; i < 3; ++i) call(uiSendId, {1, 2, 0});
+        screen(false); call(uiPostId, {1, 2}); screen(false); flag(releaseFlag, true); tick();
+    }
+    // About 4 s later: 16 and 32 cleared, a post and a third screen off, 8 cleared, rod prompts return,
+    // and flag 8 keeps toggling with later casts.
+    void controlReturn() {
+        wait(4000); flag(16, false); flag(32, false); call(uiPostId, {1, 2}); screen(false); flag(8, false);
+        throwBackLike(0x3FD59E76); tick(); wait(20000); flag(8, true); wait(4000); flag(8, false); tick();
+    }
+    void throwBackLike(uint32_t action) { call(createId, {action, 0, 0, P0, P1, 0, 0, 1, 0, 0, 0}, 0x60); }
 };
 
 int main() {
