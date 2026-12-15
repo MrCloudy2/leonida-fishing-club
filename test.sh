@@ -9,6 +9,7 @@ mkdir -p .build
 capabilities/keep/test.sh
 capabilities/shop/test.sh
 capabilities/shop/ledger/test.sh
+capabilities/counter/test.sh
 lua5.4 test.lua
 lua5.4 test-season.lua
 python3 -m unittest discover -s research -p 'test_*.py'
