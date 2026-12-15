@@ -25,3 +25,16 @@ Searched GitHub for GTA VI and GTA6 phone, phone app and ViceHook phone, the lar
 ## What transfers
 
 The registry, focus and action rules in [the SDK](README.md) are an independent implementation of the adapted ideas above. The invitation follows the project's own [integration plan](../integration.md#joining). The evidence gaps are in [the invitation spec](invitation.md#evidence-for-each-trigger).
+
+## P02 refresh · 15 December 2026
+
+Rechecked the pinned sources with the GitHub API and searched GitHub for GTA VI phone apps pushed since 10 December. larp-phone-mod (4406d43), ReVIctory (dd307da), FruitBasket (a48290e), Pocket-iOS (8e90128) and larp-phone-bing (7fcce61) have no new commits, so the decisions above stand. Read READMEs and docs only. Nothing was installed, built or run and no code was copied.
+
+| Source · pinned revision · licence | Mechanism | Evidence limits | Decision |
+|---|---|---|---|
+| [phone-kit](https://github.com/dazacode/phone-kit/tree/68df9af4c6cd1683506b50d72fdfa47049b6f77d) 68df9af · MIT OR Apache-2.0 ([apps](https://github.com/dazacode/phone-kit/blob/68df9af4c6cd1683506b50d72fdfa47049b6f77d/docs/APPS.md), [design](https://github.com/dazacode/phone-kit/blob/68df9af4c6cd1683506b50d72fdfa47049b6f77d/docs/DESIGN.md)) | VISE framework for HTML apps on the handset. Each app declares the files it may read, append or write in app.json and the host refuses everything else. Pad events carry a `repeat` flag. B backs out of a dialog, then page history, then the app. Frames are sent only when the page changes. | Needs VISE, Keystone and WebView2. Its own in-game evidence is on VODKA 0.7.1. | **Adapt** the idea already in the SDK: a declared, host-enforced write target per app, and an explicit repeat flag. **Reject** the VISE, WebView2 and JSON runtime for this ViceHook and Larp build. |
+| [Vice-Phone](https://github.com/ethanfel/Vice-Phone/tree/b8623aaacd4626477ff4e91f61ce36716e1899e6) b8623aa · GPL-3.0 | Android remote for the native phone over the LAN. Back closes one submenu at a time. | Network and pairing. Says menu sync is unreliable. | Confirms the back order. **Reject** for offline mode. |
+| [Doomscroll](https://github.com/Oerum/doomscroll/tree/a8efac2cfd033d21b7cc246aa9e29bfb8dc2bf06) a8efac2 · GPL-3.0 | Another larp-phone-mod fork. Replaces the DuckDuckGo tile and keeps YouTube. Esc, Backspace or B closes. | WebView2. Same two-tile limit. | A second renderer in the same DLL slot. Use one phone renderer at a time, as the README says. Nothing to adopt. |
+| [Disc Golf](https://github.com/extralifemike/gta6-discgolf/tree/86434cd9c56211200a1b495a36afda955b2c16cd) 86434cd · MIT and [Apple Music Radio](https://github.com/Dowflamingow/apple-music-radio-gta6/tree/85bdb845781387020679c094d7de8d2ba1748355) 85bdb84 · licence not asserted | VISE phone apps with their own shop or controls. | VISE only. | Shop flows for reference. No code. |
+
+No PC phone host other than the larp-phone family was found for this ViceHook path. The host integration in P02 is an independent implementation.

@@ -11,6 +11,8 @@ cp "${CLUB_FONT:-/usr/share/fonts/TTF/DejaVuSans-Bold.ttf}" "$dest/DejaVuSans-Bo
 cp "${CLUB_FONT_LICENSE:-/usr/share/licenses/ttf-dejavu/LICENSE}" "$dest/FONT-LICENSE"
 cp Cargo.lock "$dest/"
 cp apps.rs "$dest/src/phone_yt/apps.rs"
+# P02: the SDK is compiled into the host as a private module of apps.rs.
+cp sdk/lib.rs "$dest/src/phone_yt/phone_sdk.rs"
 cp hud_probe.rs "$dest/src/phone_yt/hud_probe.rs"
 for art in club log; do
     cp "$art.svg" "$dest/"

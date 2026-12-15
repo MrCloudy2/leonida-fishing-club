@@ -112,7 +112,7 @@ pub mod registry {
         a.eq_ignore_ascii_case(b)
     }
 
-    #[derive(Debug, Default)]
+    #[derive(Clone, Debug, Default)]
     pub struct Registry {
         pub version: u32,
         pub apps: Vec<App>,
@@ -520,9 +520,25 @@ pub mod nav {
             let t = &tabs[self.tab];
             let keys = t.focus_keys();
             if let Some(k) = previous_key
-                && let Some(p) = keys.iter().position(|x| x == k)
+                && keys.get(self.item).map(String::as_str) != Some(k)
             {
-                self.item = p;
+                // Nearest match, so repeated labels never pull focus back to the first copy.
+                let at = self.item;
+                let near = |hit: &dyn Fn(&str) -> bool| {
+                    keys.iter()
+                        .enumerate()
+                        .filter(|(_, x)| hit(x))
+                        .min_by_key(|(i, _)| i.abs_diff(at))
+                        .map(|(i, _)| i)
+                };
+                // A ticketed button id is `<ticket> <action>`. When a refresh replaces
+                // the ticket, focus stays on the same action. Its confirmation still drops.
+                let action = k.rsplit_once(' ').map(|(_, a)| a).filter(|_| t.entries.is_empty());
+                if let Some(p) = near(&|x| x == k).or_else(|| {
+                    action.and_then(|a| near(&|x| x.rsplit_once(' ').is_some_and(|(_, b)| b == a)))
+                }) {
+                    self.item = p;
+                }
             }
             self.item = self.item.min(keys.len().saturating_sub(1));
             if t.open_entries().next().is_none() {
@@ -598,7 +614,7 @@ pub mod nav {
 pub mod host {
     use super::nav::{Nav, Outcome};
     use super::registry::Registry;
-    use super::view::{self, valid_action};
+    use super::view::{self, valid_action, Tab};
     use super::Input;
 
     #[derive(Debug, PartialEq, Eq)]
@@ -667,12 +683,22 @@ pub mod host {
             &self.slots[slot].nav
         }
 
+        /// Host-specific navigation such as a sort key. Keep it to focus changes.
+        pub fn nav_mut(&mut self, slot: usize) -> &mut Nav {
+            &mut self.slots[slot].nav
+        }
+
         /// Open a tile. Focus returns to the last tab and key of this session
         /// unless `highlight_home` (the invitation) asks for the first tab.
         /// A pending confirmation never survives a close.
         pub fn open(&mut self, slot: usize, body: &str, highlight_home: bool, banner: Option<String>) -> Landing {
+            self.open_tabs(slot, &view::parse(body), highlight_home, banner)
+        }
+
+        /// As [`Host::open`], for a host that reorders or filters the parsed view
+        /// before display. Focus keys then follow the displayed order.
+        pub fn open_tabs(&mut self, slot: usize, tabs: &[Tab], highlight_home: bool, banner: Option<String>) -> Landing {
             self.open = Some(slot);
-            let tabs = view::parse(body);
             let s = &mut self.slots[slot];
             s.message.clear();
             s.nav.confirm = None;
@@ -681,8 +707,8 @@ pub mod host {
                 s.nav.tab = 0;
                 s.nav.item = 0;
             }
-            let anchor = s.nav.focused_key(&tabs);
-            s.nav.reconcile(&tabs, anchor.as_deref());
+            let anchor = s.nav.focused_key(tabs);
+            s.nav.reconcile(tabs, anchor.as_deref());
             Landing { tab: s.nav.tab, item: s.nav.item, banner }
         }
 
@@ -694,23 +720,30 @@ pub mod host {
 
         /// The view body was re-read. Forget a delivered id once the view drops it.
         pub fn refresh(&mut self, slot: usize, body: &str, previous_body: &str) {
-            let old = view::parse(previous_body);
-            let tabs = view::parse(body);
+            self.refresh_tabs(slot, &view::parse(body), &view::parse(previous_body))
+        }
+
+        /// As [`Host::refresh`], with the displayed tabs before and after.
+        pub fn refresh_tabs(&mut self, slot: usize, tabs: &[Tab], old: &[Tab]) {
             let s = &mut self.slots[slot];
-            let anchor = s.nav.focused_key(&old);
-            s.nav.reconcile(&tabs, anchor.as_deref());
+            let anchor = s.nav.focused_key(old);
+            s.nav.reconcile(tabs, anchor.as_deref());
             s.delivered.retain(|d| tabs.iter().any(|t| t.buttons.iter().any(|b| b.0 == d)));
         }
 
         pub fn input(&mut self, slot: usize, body: &str, input: Input) -> Event {
+            self.input_tabs(slot, &view::parse(body), input)
+        }
+
+        /// As [`Host::input`], with the displayed tabs.
+        pub fn input_tabs(&mut self, slot: usize, tabs: &[Tab], input: Input) -> Event {
             if self.open != Some(slot) {
                 return Event::PassThrough;
             }
-            let tabs = view::parse(body);
             let app = self.registry.tile(slot).expect("tile").clone();
             let s = &mut self.slots[slot];
             s.message.clear();
-            match s.nav.apply(&tabs, input) {
+            match s.nav.apply(tabs, input) {
                 Outcome::Handled | Outcome::Ignored => Event::Handled,
                 Outcome::Close => {
                     self.open = None;
