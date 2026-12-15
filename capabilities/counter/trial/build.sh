@@ -11,6 +11,11 @@ out=.build/counter-trial
 rm -rf "$out"; mkdir -p "$out/release" "$out/package/mods/scripts/CounterTrial" "$out/package/notices"
 unzip -q "$zip" bin/ViceHook.dll bin/ViceMenu.asi LICENSE NOTICE.md -d "$out/release"
 cp "$out/release/bin/ViceHook.dll" "$out/release/bin/ViceMenu.asi" "$out/package/mods/"
+# Stock ViceHook 0.9.0 gave a black screen at gameplay on VODKA 0.7.5 (E02d attempt 1). The live run used
+# the Club-built ViceHook from the same pinned source instead: set VICEHOOK_DLL to it, for example
+# .build/keep-trial/out/ViceHook.dll from capabilities/keep/trial/build.sh. Without keep-trial.on and a
+# Club folder its additions stay inactive.
+if [[ -n ${VICEHOOK_DLL:-} ]]; then cp "$VICEHOOK_DLL" "$out/package/mods/ViceHook.dll"; fi
 mod=$out/package/mods/scripts/CounterTrial
 cp capabilities/counter/trial/{main.lua,manifest.ini,ledger.lua,selfcheck.lua} "$mod/"
 cp capabilities/counter/counter.lua capabilities/shop/shop.lua Club/species.txt Club/guide.txt "$mod/"
