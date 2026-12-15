@@ -1,0 +1,5 @@
+key,species,status,model,label,spawn,lure,fight,animation,landing,refs,note
+8B19306E7F81E808,Common Snook,club,observed,static,observed,claimed,observed,observed,observed,S1,synthetic fixture
+5768F373FBEB1D09,Greater Amberjack,club,static,static,claimed,conflict,unknown,unknown,unknown,S1 P1 P2,synthetic fixture
+E3B9AC6FEE19E020,Yellowfin Tuna,club,static,static,claimed,claimed,unknown,unknown,unknown,S1 P2,synthetic fixture
+60484B4C8192A3B9,Atlantic Bluefin Tuna,candidate,static,static,claimed,unknown,unknown,unknown,unknown,S1 P5,synthetic fixture

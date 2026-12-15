@@ -1,0 +1,4 @@
+8B19306E7F81E808|1|24|Synthetic spot A|Medium saltwater
+5768F373FBEB1D09|2|65|Synthetic spot B|Small or large saltwater*
+E3B9AC6FEE19E020|3|100|Synthetic spot C|Large saltwater
+E3B9AC6FEE19E020|3|90|Synthetic spot D|Large saltwater

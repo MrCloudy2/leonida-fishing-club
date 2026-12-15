@@ -25,7 +25,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | F04c — Match physical input to reel response | [Merged #12](capabilities/reeling/response.md) · scaling deferred | F04 scaling decision |
 | [F04 — Earned reel speed](tasks/F04.md) | After F04a · persistence requires verified ownership and mission checks | 0.4 skill trials |
 | [F05 — Read tension as a fishing skill](tasks/F05.md) | Assigned · offline replay | XP-assisted fishing |
-| [C01 — Field guide and additional species](tasks/C01.md) | Assigned · offline only | 0.6 species validation |
+| [C01 — Field guide and additional species](tasks/C01.md) | [Merged #14](research/catalogue/README.md) · offline audit | 0.6 species validation |
 | [P01 — Magazine introduction and phone SDK](tasks/P01.md) | [Merged #13](docs/phone/README.md) · offline only | 0.5 invitation and 0.6 app API |
 | [Q01 — Port and release checks](tasks/Q01.md) | Ready · repeat on candidate build | Port comparison and release checks |
 

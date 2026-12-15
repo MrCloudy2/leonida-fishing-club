@@ -1,0 +1,36 @@
+key,species,guide_spot,guide_water,observed_spot,leonidapedia_water,toolkit_water,gtavl_water,toolkit_spot,gtavl_spot,spot_agreement,note
+7EFE132328B8A025,Bluegill,Nehrling River,freshwater,unknown,freshwater,freshwater,freshwater,"Nehrling River, north Mariana County","Nehrling River, north Mariana County",agree,
+F2ECFE4F3DADC788,Lake Chubsucker,Lake Tallaloko,freshwater,unknown,freshwater,freshwater,freshwater,"Lake Tallaloko, east Lummox County",Lake Tallaloko,agree,
+763AEC56FEF02612,Largemouth Bass,Gullet Marsh,freshwater,unknown,freshwater,freshwater,freshwater,"Gullet Marsh, near Watson Bay","Gullet Marsh, near Watson Bay",agree,
+A7CF530F0F0C474F,Redbreast Sunfish,Upper Emerald River,freshwater,unknown,freshwater,freshwater,freshwater,"Northern Emerald River, Kelly County","northern Emerald River, Kelly County",agree,
+04739EA95782A9C9,Redfin Pickerel,Near Buckskin Swamp,freshwater,unknown,freshwater,freshwater,freshwater,"South-west Kelly County, near Buckskin Swamp",south-west of South Kelly County and Buckskin Swamp,agree,
+A6DA38950FE0CD06,American Eel,Cottonmouth Lake,freshwater,unknown,freshwater,freshwater,freshwater,"Cottonmouth Lake, Mariana County",Cottonmouth Lake,agree,
+7DB8AF74BA896E37,Channel Catfish,Buckskin Swamp,freshwater,unknown,freshwater,freshwater,freshwater,Buckskin Swamp; ScreenRant adds Lake Leonida,Buckskin Swamp,partial,P2 adds Lake Leonida as a second spot
+B6E532E2CA5A44DB,Leonida Gar,"Grassrivers, west of Hamlet",freshwater,unknown,freshwater,freshwater,freshwater,"Grassrivers, west of Hamlet","the Grassrivers, west of Hamlet",agree,
+9C2151090FF80B2A,Salt Fish,Lake Leonida,freshwater,unknown,freshwater,freshwater,freshwater,Lake Leonida,Lake Leonida,agree,
+0B135E2D42816BCB,Candy Fish,"Lake Leonida, near Ambrosia",unknown,unknown,freshwater,freshwater,unknown,"Lake Leonida, north-east of Ambrosia",Lake Leonida,agree,P1 sizes it large freshwater; P2 lists it in the freshwater section; P3 states no water
+C70D3751ADB2F360,Atlantic Spanish Mackerel,Jason's dock or Key Lento,saltwater,unknown,saltwater,saltwater,saltwater,Jason's dock and south of Key Lento,south of Key Lento,agree,
+D2EB9FFBE65A59E4,Atlantic Thread Herring,Off Vice Beach,saltwater,unknown,saltwater,saltwater,saltwater,"Atlantic, north-east of Vice Beach","Atlantic, off Vice Beach",partial,LibertyCity marker at Washington Beach; P4 says west coast and deeper eastern water; L3 trace has no location
+20A01E0A3DFB74DF,Bluestriped Grunt,Abismo Key,saltwater,unknown,saltwater,saltwater,saltwater,Around Abismo Key,Abismo Key,agree,
+4B600D7CC43F914B,Littlehead Porgy,South of the Crude Islands,saltwater,unknown,saltwater,saltwater,saltwater,"Gulf of Leonida, south of the Crude Islands",south of the Crude Islands,agree,
+394D5729078711DB,Rock Sea Bass,West of Watson Bay,saltwater,unknown,saltwater,saltwater,saltwater,West of Watson Bay,west of Watson Bay,agree,
+55583DCC6F7F4F4D,Stoplight Parrotfish,Gambit Bay,saltwater,unknown,saltwater,saltwater,saltwater,Gambit Bay; ScreenRant adds south-east of Shoeless Keys,south-east Shoeless Keys,partial,guide uses Gambit Bay; P3 names only the Shoeless Keys spot
+16F688DD327AB1AF,Yellowtail Snapper,Abismo Key toward Mile Zero,saltwater,unknown,saltwater,saltwater,saltwater,"Leonida Straits, between Mile Zero Air Station and Abismo Key",between Mile Zero Air Station and Abismo Key,agree,
+C141C11066A12B8F,Atlantic Spadefish,South of Key Lento,saltwater,unknown,saltwater,saltwater,saltwater,"Leonida Straits, south of Key Lento","Leonida Straits, south of Mariana County",partial,P2 and P3 name different reference points on the Straits
+6BF3296CA050F086,Black Grouper,"Leonida Bay, north of Mile Zero",saltwater,unknown,saltwater,saltwater,saltwater,"Leonida Bay, north of Mile Zero Air Station","Leonida Bay, north of Mile Zero",agree,
+8B19306E7F81E808,Common Snook,North of Starfish Island,saltwater,unknown,saltwater,saltwater,saltwater,North of Waxman and Starfish Islands,north of Starfish and Waxman islands,agree,
+F9E6D0D00315F95F,Hogfish,East of Gambit Bay,saltwater,unknown,saltwater,saltwater,saltwater,"North-east of Key Lento, east of Gambit Bay",north-east of Key Lento,agree,
+150551C453EA7AF1,Northern Red Snapper,Northwest Leonida Bay,saltwater,unknown,saltwater,saltwater,saltwater,"North-west Leonida Bay, south-west of Grassrivers",north-west Leonida Bay,agree,
+43593B465A4CAEE5,Red Lionfish,West of Bobcat Key,saltwater,unknown,saltwater,saltwater,saltwater,"Gulf of Leonida, west of Bobcat Key","Gulf of Leonida, by Bobcat Key and Tola Bay",agree,
+E07715A62483A78F,Spotted Moray Eel,Off Leonard County,saltwater,unknown,saltwater,saltwater,saltwater,"Atlantic, east of Leonard County","Atlantic, east of Leonard County",agree,
+31A72D634EE06CFC,Striped Bass,Partridge Bay,saltwater,unknown,saltwater,saltwater,saltwater,"Partridge Bay, north Lummox County","Partridge Bay, north Lummox County",agree,
+B6A3DAC55A48CBAF,Tiger Grouper,West Draper Bay,saltwater,unknown,saltwater,saltwater,saltwater,"West Draper Bay, Kelly County","western Draper Bay, Kelly County",agree,
+00A7CA802D95CF65,Atlantic Tarpon,Draper Island Bridge,saltwater,unknown,saltwater,saltwater,saltwater,"North-west of Port Gellhorn, near Draper Island Bridge",north-west Port Gellhorn,agree,
+590C4FEC573771A1,Black Drum,Okchiloha Bay,saltwater,unknown,saltwater,saltwater,unknown,"Okchiloha Bay, north-west Lummox County","Okchiloha Bay, north-west Lummox County",agree,
+14DD6EE78894DBED,Cobia,East of Vice Beach,saltwater,unknown,saltwater,saltwater,saltwater,"Atlantic, east of Vice Beach","Atlantic, off Vice Beach",agree,
+7F9C9A53448B095E,Great Barracuda,Straits near Key Lento,saltwater,unknown,saltwater,saltwater,saltwater,"Leonida Straits, near Key Lento","Leonida Straits, near Key Lento",agree,
+5768F373FBEB1D09,Greater Amberjack,Southeast of Dalton Island,saltwater,unknown,saltwater,saltwater,saltwater,South-east of Dalton Island,off south-east Dalton Island,agree,LibertyCity marker also at Dalton Island
+3483B991545EB8C3,Green Moray Eel,Millport Basin,saltwater,unknown,saltwater,saltwater,saltwater,"Millport Basin, east Lummox County","Millport Basin, east Lummox County",agree,
+7443A70527844EB4,Mahi-Mahi,South of Riquezas Keys,saltwater,unknown,saltwater,saltwater,saltwater,South of the Riquezas Keys,south of Riquezas Keys,agree,
+8D8BB9C60CC63D76,Permit,South of Vice-Dale County,saltwater,unknown,saltwater,saltwater,saltwater,"Leonida Straits, south of Vice-Dale County","Leonida Straits, south of Vice-Dale County",agree,
+E3B9AC6FEE19E020,Yellowfin Tuna,West of Tola Bay,saltwater,unknown,saltwater,saltwater,saltwater,"Gulf of Leonida, west of Tola Bay","Gulf of Leonida, west of Tola Bay",agree,

@@ -1,0 +1,1 @@
+tier 4 outside 1..3

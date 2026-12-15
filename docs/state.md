@@ -54,3 +54,5 @@ The owner prioritizes easier late-game fishing with large lures. Prototype [F05]
 - P01 starts fresh. The phone fixture and SDK brief give a smaller starting point than the Keep transaction history. Keep app registration and invitation experiments isolated from production.
 
 P01 merged in #13. The [phone SDK prototype](phone/README.md) passed 32 offline tests including reserved folder and action replay regressions. The invitation uses installation-wide state. Magazine events, mission and phone blockers, profile ownership and live controls still need evidence. An alias can occupy a default tile read-only. No DLL integration.
+
+C01 merged in #14. The [catalogue](../research/catalogue/README.md) validates all 35 Club keys. Six species have recorded landings. Local spot and lure assignments remain unverified. Keep both lure conflicts marked and bluefin out of production.

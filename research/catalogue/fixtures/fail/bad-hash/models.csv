@@ -1,0 +1,5 @@
+key,model,discoverable,species,status
+8B19306E7F81E808,crf_snook_common_m_00,discoverable_name_snook_common,Common Snook,club
+5768F373FBEB1D09,crf_jack_ambergreater_m_00,discoverable_name_jack_greateramber,Greater Amberjack,club
+E3B9AC6FEE19E021,crf_tuna_yellowfin_m_00,discoverable_name_tuna_yellowfin,Yellowfin Tuna,club
+60484B4C8192A3B9,crf_tuna_bluefinatlantic_m_00,discoverable_name_tuna_atlanticbluefin,Atlantic Bluefin Tuna,candidate
