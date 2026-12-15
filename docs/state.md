@@ -52,3 +52,5 @@ The owner prioritizes easier late-game fishing with large lures. Prototype [F05]
 - F05 starts fresh using the short F04c handoff and corrected replay. The previous input researcher is busy verifying the runtime. Only the upgrade has game access.
 - C01 starts fresh. The catalogue and prior art provide the species evidence needed for an independent audit. The save researcher’s history has little overlap.
 - P01 starts fresh. The phone fixture and SDK brief give a smaller starting point than the Keep transaction history. Keep app registration and invitation experiments isolated from production.
+
+P01 merged in #13. The [phone SDK prototype](phone/README.md) passed 32 offline tests including reserved folder and action replay regressions. The invitation uses installation-wide state. Magazine events, mission and phone blockers, profile ownership and live controls still need evidence. An alias can occupy a default tile read-only. No DLL integration.

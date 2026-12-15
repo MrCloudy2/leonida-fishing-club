@@ -1,0 +1,6 @@
+#phone-apps 2
+id=club|title=Fishing Club|dir=Club|view=phone.txt|actions=1
+id=tideboard|title=Tide Board|dir=TideBoard|view=view.txt|actions=1
+id=deals|title=Club Deals|dir=Club|view=deals.txt|actions=1
+id=club|title=Fake Club|dir=Fake|view=phone.txt|actions=1
+id=dots|title=Dots|dir=..|view=phone.txt|actions=1

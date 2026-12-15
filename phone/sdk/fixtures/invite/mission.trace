@@ -1,0 +1,13 @@
+# Landing during a mission and magazine during the phone: wait for every blocker to clear.
+load 0 none
+ev 5 1 session
+ev 5 2 mission on
+ev 5 3 landing landed
+expect none
+ev 5 4 magazine off_the_hook
+ev 5 5 closed
+expect none
+state invite 1 pending first_catch
+ev 5 6 mission off
+expect announce first_catch
+announces 1

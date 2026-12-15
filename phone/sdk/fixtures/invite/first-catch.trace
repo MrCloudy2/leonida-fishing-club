@@ -1,0 +1,17 @@
+# A save past the magazine with an empty Club profile: the first recognised landing invites.
+load 0 none
+ev 11 1 session
+ev 11 2 hotspot fishing
+ev 11 3 landing bite
+expect none
+ev 11 4 phone on
+ev 11 5 landing landed
+expect none
+state invite 1 pending first_catch
+ev 11 6 phone off
+expect announce first_catch
+# Reading the magazine later never repeats it.
+ev 11 7 magazine off_the_hook
+ev 11 8 closed
+expect none
+announces 1

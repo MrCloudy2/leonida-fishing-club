@@ -1,0 +1,19 @@
+# Control: another magazine, hotspot discovery by fishing and non-landings never invite.
+load 0 none
+ev 3 1 session
+ev 3 2 magazine marina_monthly
+ev 3 3 closed
+expect none
+ev 3 4 hotspot fishing
+ev 3 5 hotspot other
+ev 3 6 landing bite
+ev 3 7 landing lost
+ev 3 8 landing mission
+expect none
+state invite 1 unseen -
+open no
+# The real magazine still works afterwards.
+ev 3 9 magazine off_the_hook
+ev 3 10 closed
+expect announce magazine
+announces 1

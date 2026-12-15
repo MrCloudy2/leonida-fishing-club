@@ -1,0 +1,16 @@
+@Overview
+# PENDING REWARDS
+$200
+!r1-10-1 licence|Buy Shore licence
+!r1-10-1 claim|Claim rewards
+!|Upgrade cooler   /   Needs Shore licence
+@Species
+>Common Snook|3|80|2
+# LATEST
+2 lb
+>Bluegill|1|12|1
+# LATEST
+12 oz
+>~
+@Quests
+Synthetic quest board

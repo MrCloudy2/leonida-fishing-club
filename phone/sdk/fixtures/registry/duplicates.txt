@@ -1,0 +1,5 @@
+#phone-apps 2
+id=tideboard|title=Tide Board|dir=TideBoard|view=view.txt
+id=tideboard|title=Tide Copy|dir=TideCopy|view=view.txt
+id=tides2|title=Tide Mirror|dir=TideBoard|view=view.txt
+id=club|title=Fishing Club|dir=Club|view=phone.txt|actions=1

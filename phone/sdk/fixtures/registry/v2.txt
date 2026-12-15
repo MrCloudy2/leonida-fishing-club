@@ -1,0 +1,4 @@
+#phone-apps 2
+# Generic demo next to the default first tile.
+id=club|title=Fishing Club|dir=Club|view=phone.txt|actions=1
+id=tideboard|title=Tide Board|dir=TideBoard|view=view.txt

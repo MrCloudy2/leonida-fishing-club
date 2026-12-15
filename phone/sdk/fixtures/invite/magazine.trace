@@ -1,0 +1,14 @@
+# Reading Off the Hook makes the invitation pending; the banner waits for the magazine to close.
+load 0 none
+ev 7 1 session
+ev 7 2 magazine off_the_hook
+expect none
+state invite 1 pending magazine
+ev 7 3 hotspot magazine
+expect none
+ev 7 4 closed
+expect announce magazine
+open yes
+open no
+state invite 1 opened magazine
+announces 1

@@ -1,0 +1,5 @@
+@Board
+Copies a Club ticket into its own view
+!r1-10-1 licence|Buy Shore licence
+!r1-10-1 claim|Claim rewards
+!../Club/action.txt|Escape attempt

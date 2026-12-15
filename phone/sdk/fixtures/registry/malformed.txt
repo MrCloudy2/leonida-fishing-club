@@ -1,0 +1,11 @@
+#phone-apps 2
+just some words
+id=a|title=A|dir=A|view=a.txt|colour=red
+id=b|title=B|dir=B|view=b.txt|id=c
+id=c|title=C|dir=C
+id=Bad-Id|title=D|dir=D|view=d.txt
+id=e|title=This title is far too long|dir=E|view=e.txt
+id=f|title=F|dir=../Club|view=phone.txt
+id=g|title=G|dir=G|view=g.md
+id=h|title=H|dir=H|view=h.txt|actions=yes
+id=tideboard|title=Tide Board|dir=TideBoard|view=view.txt

@@ -20,3 +20,7 @@ Use a printable ASCII title of 1–18 characters, a folder name and a .txt filen
     vh.write_file("view.txt", "@Docks\n>North pier\n# HOURS\nOpen all day\n>South pier\nClosed\n@News\nRace on Saturday")
 
 The host reads up to 16 KiB of UTF-8 once per second while open. Use @ for up to five tabs, > for list entries and # followed by a space for a highlighted label. Each tab holds either ten lines or a list of entries with eight detail lines each. A page without tabs displays as a single sheet. A >~ entry shows a locked row without a name. The Species tab accepts >Name|recency|bestOunces|count and sorts via X. Fields use unsigned decimal numbers. The Club/phone.txt view alone accepts action rows of the form !ticket action|caption. An empty action ID such as `!|Keep   /   Buy Shore licence` displays a disabled button and its reason. Cooler accepts three header lines and twelve inventory rows. Two confirmations send the short request to Club/action.txt. Lua matches only an outstanding action from the current view, rechecks requirements and replaces the ticket. Other slots remain read-only. No arbitrary commands are accepted.
+
+## SDK prototype
+
+An offline registry, navigation, action and invitation prototype lives in [sdk](sdk). It is not part of the DLL. See [docs/phone](../docs/phone/README.md).

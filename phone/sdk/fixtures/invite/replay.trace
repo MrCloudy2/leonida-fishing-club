@@ -1,0 +1,37 @@
+# Repeated, old and foreign envelopes are dropped. A reload never repeats the banner.
+load 0 none
+ev 9 1 magazine off_the_hook
+expect replay
+ev 9 1 session
+ev 9 1 session
+expect replay
+ev 9 4 magazine marina_monthly
+ev 9 4 closed
+expect replay
+ev 9 3 closed
+expect replay
+ev 8 99 magazine off_the_hook
+expect replay
+ev 9 5 closed
+ev 9 6 magazine off_the_hook
+ev 9 7 closed
+expect announce magazine
+ev 9 7 closed
+expect replay
+# A later session in the same run, then the earlier session start replayed.
+ev 10 1 session
+ev 9 1 session
+expect replay
+ev 9 8 magazine off_the_hook
+expect replay
+persist
+reload
+ev 12 1 session
+ev 12 2 magazine off_the_hook
+ev 12 3 closed
+expect none
+ev 12 4 landing landed
+expect none
+open yes
+state invite 1 opened magazine
+announces 1

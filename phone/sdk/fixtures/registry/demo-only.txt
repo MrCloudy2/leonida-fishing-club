@@ -1,0 +1,2 @@
+#phone-apps 2
+id=tideboard|title=Tide Board|dir=TideBoard|view=view.txt
