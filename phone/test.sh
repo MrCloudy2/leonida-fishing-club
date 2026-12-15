@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+sdk/test.sh
 dir=../.build/phone-test
 mkdir -p ../.build/phone
 for art in club log; do
@@ -81,7 +82,16 @@ fn main(){
  other.apply(&locked,13);assert!(!other.detail);
  assert!(!nav.apply(&tabs,27));
  assert_eq!(render(&font,1,&parse(include_str!("../../logbook.txt")),&Nav::default()).len(),432*768*4);
- println!("Phone render and navigation OK, all tabs, sort modes, locked entries and log");
+ // P01: the generic demo view draws through the unchanged renderer, read-only in slot two.
+ let demo=parse(include_str!("../../../phone/sdk/fixtures/views/tideboard.txt"));
+ assert_eq!(demo.iter().map(|t|t.name).collect::<Vec<_>>(),["Tides","Spots","Board"]);
+ let mut dn=Nav::default();
+ for name in ["demo-tides","demo-spots","demo-board"]{
+    std::fs::write(format!("{name}.bgra"),render(&font,1,&demo,&dn)).unwrap();
+    dn.apply(&demo,39);
+ }
+ assert_eq!(dn.tab,0);
+ println!("Phone render and navigation OK, all tabs, sort modes, locked entries, log and P01 demo");
 }
 RS
 } > "$dir/src/main.rs"
@@ -89,4 +99,8 @@ cd "$dir"; cargo run --locked --quiet
 for name in home species detail Cooler Competition Quests; do
   magick -depth 8 -size 432x768 "bgra:$name.bgra" "$name.png"
 done
+for name in demo-tides demo-spots demo-board; do
+  magick -depth 8 -size 432x768 "bgra:$name.bgra" "$name.png"
+done
+magick montage demo-tides.png demo-spots.png demo-board.png -tile 3x1 -geometry 258x459+2+0 -background black demo.png
 magick montage home.png species.png detail.png Cooler.png Competition.png Quests.png -tile 3x2 -geometry 258x459+2+0 -background black check.png

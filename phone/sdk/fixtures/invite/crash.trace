@@ -1,0 +1,15 @@
+# Pending survives a crash; Announced is persisted before the banner, so a crash loses it rather than repeating it.
+load 0 none
+ev 4 1 session
+ev 4 2 magazine off_the_hook
+persist
+reload
+state invite 1 pending magazine
+ev 6 1 session
+expect announce magazine
+persist
+reload
+ev 7 1 session
+expect none
+open yes
+announces 1

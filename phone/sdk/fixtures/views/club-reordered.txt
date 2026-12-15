@@ -1,0 +1,17 @@
+@Overview
+# PENDING REWARDS
+$200
+!r1-10-1 claim|Claim rewards
+!r1-10-1 licence|Buy Shore licence
+@Species
+>Atlantic Spadefish|4|60|1
+# LATEST
+3 lb
+>Common Snook|3|80|2
+# LATEST
+2 lb
+>Bluegill|1|12|1
+# LATEST
+12 oz
+@Quests
+Synthetic quest board

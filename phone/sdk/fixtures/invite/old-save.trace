@@ -1,0 +1,13 @@
+# Existing Club profile without an invitation record: access kept, never announced.
+load 12 none
+state invite 1 legacy -
+ev 2 1 session
+ev 2 2 magazine off_the_hook
+ev 2 3 closed
+ev 2 4 landing landed
+expect none
+open no
+persist
+reload
+state invite 1 legacy -
+announces 0

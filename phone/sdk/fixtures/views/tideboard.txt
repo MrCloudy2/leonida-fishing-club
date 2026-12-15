@@ -1,0 +1,17 @@
+@Tides
+# HIGH WATER
+06:12   North pier
+# LOW WATER
+12:40   North pier
+@Spots
+>Mangrove Cut
+# NOTE
+Calm in the morning
+>Old Jetty
+# NOTE
+Shade after noon
+>~
+@Board
+Synthetic notes for the SDK demo
+!tb-1 mark|Mark spot visited
+!|Share   /   Needs a contact

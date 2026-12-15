@@ -1,0 +1,2 @@
+Fishing Club|Club|phone.txt
+Tide Board|TideBoard|view.txt
