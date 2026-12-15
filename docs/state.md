@@ -112,3 +112,9 @@ E02b merged in #21. The offline ledger tests cover migration, pending claims, mi
 E01b merged in #23. Two disposable VODKA releases showed flag 32 within 41 ms of B. Its first clear at 3989 and 3996 ms is a proxy for control return. Mission status remains unknown. The replay now rejects ambiguous prompt order, repeated openings, duplicate landings and late callbacks. Its only positive stow example is synthetic. Keep inventory writes disabled until there is independent evidence. The revised observer has only been checked offline. Adjust the informational overlay position before the next trial.
 
 E02c merged in #22. An offline counter upgrade passed through the E02b ledger and survived reload. Replaying the same quote charged nothing. Missing acknowledgements require reconciliation before another purchase. The production writer, in-game counter location, controller mapping, mission and save identity and genuine stow evidence remain open.
+
+## Supplier integration dispatch · 15 December 2026
+
+- E02d alone holds the live slot. Reuse the last VODKA trial worker for its current staging and restoration knowledge. Start from the merged counter on a new branch. Use a fresh disposable setup.
+- E02e owns the shared Lua changes. Start fresh with the merged ledger and counter tests. The earlier shop worker has several rounds of superseded migration and review history.
+- M02 starts fresh. The small SDK adapter needs the merged upstream headers and local M01 notes. The old marker experiment predates the new API.
