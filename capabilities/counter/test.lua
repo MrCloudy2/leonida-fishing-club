@@ -278,7 +278,7 @@ case("duplicate submissions: stray, late and repeated acknowledgements, lost ack
     local e2 = assert(t:confirm())
     assert(t.host:apply(e2))
     assert(t.c:acknowledge(e2.token, nil))
-    assert(t.c.result.text == "Not saved. Nothing changed")
+    assert(t.c.screen == "pending", "a refusal alone settles nothing")
     t:frame()
     assert(has(t.view, "Sold 1 fish   +$14") and has(t.view, "Receipt "..e2.receipt.id))
     t:frame(A)
@@ -306,6 +306,239 @@ case("an acknowledgement must carry exactly the proposed ledger", function()
     assert(t.c:acknowledge(e.token, noReceipt))
     t:frame()
     assert(has(t.view, "Not saved. Nothing changed"), "the receipt must be in the stored ledger")
+end)
+
+case("review 1: a commit stored without any answer settles from the ledger", function()
+    -- Stored, never acknowledged: the next frame's ledger proves it, however late.
+    local t = session(); t:open(); t:offer({"111:12"})
+    local e = assert(t:confirm())
+    t.host:apply(e)
+    t:frame(nil, nil, 90000)
+    assert(t.view.screen == "result" and has(t.view, "Sold 1 fish   +$10") and has(t.view, "Receipt "..e.receipt.id))
+    assert(not t.c:acknowledge(e.token, t.host.state), "a late answer after settling is ignored")
+    t:frame(A)
+    assert(t:row("fish:111:12") == nil and t:row("sell").reason == "Select fish to sell")
+    -- Neither stored nor answered: "Saving..." is bounded and becomes "not confirmed".
+    t = session(); t:open(); t:offer({"111:12"})
+    e = assert(t:confirm())
+    t:frame(nil, nil, counter.PENDING_MS-1000)
+    assert(t.view.screen == "pending")
+    t:frame(nil, nil, 1000)
+    assert(t.view.screen == "result" and t.c.result.ok == nil and has(t.view, counter.UNKNOWN))
+    assert(has(t.view, "Receipt "..e.receipt.id.." not found yet") and not has(t.view, "Sold"))
+    -- No blind retry: every frame stays quiet, and no new commit can be made until it settles.
+    t:frame(A)
+    assert(t.view.screen == "list" and has(t.view, counter.WAITING))
+    for _, id in ipairs({"pass:2", "upgrade", "sell"}) do assert(t:row(id).reason == counter.WAITING, id) end
+    t:focus("fish:111:13"); t:frame(A); t:focus("sell"); t:frame(A)
+    assert(t.view.screen == "list" and t.view.notice == counter.WAITING)
+    for _ = 1, 40 do t:frame(A, nil, 5000); assert(#t.effects == 0) end
+    -- The host stores it after all: the counter says so and the fish leaves the list.
+    t.host:apply(e)
+    t:frame()
+    assert(t.view.notice == "Earlier save confirmed: Sold 1 fish   +$10", counter.text(t.view))
+    assert(t:row("fish:111:12") == nil and not has(t.view, counter.WAITING) and t:row("upgrade").enabled)
+    assert(t.host.commits == 1)
+    -- Not confirmed, then a definite refusal with the ledger still at its base: failure.
+    t = session(); t:open(); t:offer({"111:12"})
+    e = assert(t:confirm())
+    t:frame(nil, nil, counter.PENDING_MS)
+    assert(t.c.result.ok == nil)
+    assert(t.c:acknowledge(e.token, nil))
+    assert(not t.c:acknowledge(e.token, t.host:apply(e) and t.host.state), "one answer per commit")
+    t.host.state = H.state()
+    t:frame()
+    assert(t.view.screen == "result" and has(t.view, counter.FAILED) and t.c.pending == nil)
+    -- Not confirmed, then the phone takes the receipt number: failure, and it can never land.
+    t = session(); t:open(); t:offer({"111:12"})
+    e = assert(t:confirm())
+    t:frame(nil, nil, counter.PENDING_MS)
+    t:frame(A)
+    t.host:app({kind="upgrade"}, t.tick)
+    t:frame()
+    assert(t.view.notice == "Earlier save failed. "..counter.FAILED and t:row("upgrade").enabled ~= nil)
+    assert(t.host:apply(e) == nil and t.host.commits == 0)
+    -- An unverified owner never settles it either way.
+    t = session(); t:open(); t:offer({"111:12"})
+    e = assert(t:confirm())
+    t.host:apply(e)
+    t:frame({}, {owner=NIL}, counter.PENDING_MS)
+    assert(t.view.screen == "closed" and t.view.notice == counter.UNKNOWN and t.c.pending ~= nil)
+    t:frame({}, {owner="slot-other"})
+    assert(t.c.pending ~= nil and not has(t.view, "Sold"))
+    t:frame()
+    assert(t.view.notice == "Earlier save confirmed: Sold 1 fish   +$10", counter.text(t.view))
+end)
+
+case("review 2: a later revision still proves the sale; definite failure differs from unknown", function()
+    local rich = H.state(); rich.pending = 400
+    local t = session(rich); t:open(); t:offer({"111:12"})
+    local e = assert(t:confirm())
+    t.host:apply(e)
+    t.host:app({kind="upgrade"}, t.tick+10)
+    assert(t.c:acknowledge(e.token, nil))
+    t:frame()
+    assert(t.view.screen == "result" and has(t.view, "Sold 1 fish   +$10"), counter.text(t.view))
+    assert(not has(t.view, counter.FAILED) and t.host.state.pending == 400+10-100)
+    -- After a session rollover the receipt is still found under the closed session.
+    t = session(); t:open(); t:offer({"111:12"})
+    e = assert(t:confirm())
+    t.host:apply(e)
+    t.host.state = assert(shop.rollover(t.host.state, "222"))
+    t:frame({}, {session="222"})
+    assert(t.c.result and t.c.result.ok == true, "rollover keeps the proof")
+    -- The receipt has scrolled out of a later ledger: unknown, never "Not saved".
+    t = session(); t:open(); t:offer({"111:12"})
+    e = assert(t:confirm())
+    local later = shop.decode(shop.encode(e.state), cat)
+    later.receipts, later.serial = {}, later.serial+5
+    assert(shop.validate(later, cat))
+    t.host.state = later
+    assert(t.c:acknowledge(e.token, nil))
+    t:frame(nil, nil, counter.PENDING_MS)
+    assert(t.c.result.ok == nil and has(t.view, counter.UNKNOWN) and not has(t.view, counter.FAILED))
+    -- Refused, ledger still at the base: a definite failure, and the fish can be sold again.
+    t = session(); t:open(); t:offer({"111:12"})
+    e = assert(t:confirm())
+    t:commit(e, true)
+    assert(t.c.result.ok == false and has(t.view, counter.FAILED))
+    t:frame(A)
+    assert(t:row("fish:111:12").selected and t:row("sell").enabled)
+end)
+
+case("review 3: success needs the complete receipt and history, never just its id", function()
+    -- The ledger in the answer carries a forged receipt with the same id. It validates and its
+    -- fingerprint matches, because the fingerprint leaves out receipts and closed sessions.
+    local t = session(); t:open(); t:offer({"111:12"})
+    local e = assert(t:confirm())
+    local forged = shop.decode(shop.encode(e.state), cat)
+    forged.receipts[1].items[1], forged.receipts[1].credit = "111:10", 999
+    assert(shop.validate(forged, cat) and shop.fingerprint(forged) == shop.fingerprint(e.state))
+    assert(t.c:acknowledge(e.token, forged))
+    assert(t.c.screen == "pending" and t.c.result == nil, "a forged answer is not success")
+    t:frame()
+    assert(has(t.view, counter.FAILED) and t.host.commits == 0, "the host's ledger never held it")
+    -- The host's own ledger carries the forged receipt: review, not success, not failure.
+    t = session(); t:open(); t:offer({"111:12"})
+    e = assert(t:confirm())
+    t.host.state = forged
+    t:frame()
+    assert(t.c.result.ok == nil and has(t.view, counter.REVIEW) and not has(t.view, "Sold"))
+    assert(t.c.pending ~= nil, "still watched, nothing resent")
+    -- Same receipt, rewritten history before it: also review.
+    t = session(); t:open(); t:offer({"111:12"})
+    e = assert(t:confirm())
+    local rewritten = shop.decode(shop.encode(e.state), cat)
+    rewritten.past = {"099"}
+    assert(shop.validate(rewritten, cat) and shop.fingerprint(rewritten) == shop.fingerprint(e.state))
+    assert(t.c:acknowledge(e.token, rewritten))
+    t.host.state = rewritten
+    t:frame()
+    assert(has(t.view, counter.REVIEW))
+    -- The host changing the effect tables after the commit cannot change what is shown or proven.
+    t = session(); t:open(); t:offer({"111:12", "111:13"})
+    e = assert(t:confirm())
+    -- shop.confirm puts the same receipt table in the new state, so this edits both.
+    e.receipt.credit, e.receipt.items[2] = 999, "111:9"
+    assert(e.state.receipts[1] == e.receipt and shop.validate(e.state, cat))
+    assert(t.c:acknowledge(e.token, t.host:apply(e)))
+    t:frame()
+    assert(has(t.view, counter.REVIEW) and not has(t.view, "999"))
+    -- The host's compare-and-swap sees receipts and closed sessions too.
+    t = session(); t:open(); t:offer({"111:12"})
+    e = assert(t:confirm())
+    local moved = shop.decode(shop.encode(t.host.state), cat)
+    moved.past = {"099"}
+    t.host.state = moved
+    assert(t.host:apply(e) == nil, "a base with different history is not the base")
+end)
+
+case("review 3b: the ledger's history must continue the commit's base", function()
+    -- A base with one earlier receipt and one closed session.
+    local base = H.state(); base.pending = 400; base.past = {"099"}
+    local t = session(base); t:open(); t:offer({"111:13"})
+    t:commit(assert(t:confirm()))
+    t:frame(A)
+    local function attempt(edit, frame)
+        local t2 = session(t.host.state); t2:open(); t2:offer({"111:12"})
+        local e = assert(t2:confirm())
+        local l = shop.decode(shop.encode(e.state), cat)
+        edit(l)
+        assert(shop.validate(l, cat), "the edited ledger is valid")
+        t2.host.state = l
+        t2:frame(nil, frame)
+        return t2
+    end
+    local ok = attempt(function() end)
+    assert(ok.c.result.ok == true, "the untouched ledger proves the sale")
+    local cases = {
+        {"an earlier receipt rewritten", function(l) l.receipts[1].credit = l.receipts[1].credit+1 end},
+        {"an extra receipt before it", function(l)
+            table.insert(l.receipts, 1, {id="r:099:1", quote="q:099:1", kind="upgrade", credit=0, debit=100, items={}})
+        end},
+        {"a closed session replaced", function(l) l.past = {"098"} end},
+        {"the serial rewound", function(l) l.serial = 0 end},
+        {"a rollover that did not close this session", function(l) l.past = {"099", "333"}; l.session = "222"; l.guard = 0
+            l.cooler = {l.cooler[1]} end, {session="222"}},
+    }
+    for _, c in ipairs(cases) do
+        local t2 = attempt(c[2], c[3])
+        assert(t2.c.result and t2.c.result.ok == nil and has(t2.view, counter.REVIEW), c[1].."\n"..counter.text(t2.view))
+    end
+end)
+
+case("review 4: malformed clock, position and host fields never throw or commit", function()
+    local t = session(); t:open()
+    t:frame(nil, {minute="bad"})
+    assert(t.view.screen == "list" and has(t.view, "Pass   Shore   time unknown"))
+    local bad = {
+        minute={"bad", 1.5, -1, math.huge, 0/0, {}, true, math.maxinteger},
+        tick={"bad", 1.5, -1, 0/0, {}, math.maxinteger},
+        position={"here", {x="1", y=0, z=0, verified=true}, {x=0/0, y=0, z=0, verified=true},
+            {x=H.COUNTER.x, y=H.COUNTER.y, z=H.COUNTER.z, verified="yes"}},
+        owner={7, {}, ""}, session={7, {}}, state={"ledger", {}, 7},
+        mission={"yes", 0, {}}, eligible={"yes", 1}, why={{}, 7, ("x"):rep(200)},
+    }
+    local rich = H.state(); rich.pending = 400
+    for _, screen in ipairs({"closed", "list", "confirm", "pending", "result"}) do
+        for field, values in pairs(bad) do
+            for _, v in ipairs(values) do
+                t = session(rich)
+                if screen ~= "closed" then t:open() else t:frame() end
+                if screen == "confirm" then t:focus("pass:2"); t:frame(A) end
+                if screen == "pending" or screen == "result" then
+                    t:offer({"111:12"}); local e = assert(t:confirm())
+                    if screen == "result" then t:commit(e) end
+                end
+                assert(t.view.screen == screen, screen)
+                local ok, err = pcall(t.frame, t, A, {[field]=v})
+                assert(ok, screen.." "..field.." "..tostring(v)..": "..tostring(err))
+                -- Only a malformed reason, which is dropped, leaves a valid confirm standing.
+                assert(#t.effects == 0 or field == "why" and screen == "confirm", screen.." "..field)
+                assert(type(counter.text(t.view)) == "string")
+                if field == "minute" then assert(not has(t.view, "Pass   Shore   2d")) end
+                if field == "tick" then assert(t.view.screen == "closed" or screen == "pending") end
+            end
+        end
+    end
+    -- A whole frame or input list of the wrong type.
+    t = session(); t:open()
+    for _, env in ipairs({false, "frame", 7}) do
+        local view, effects = t.c:step(env, 7)
+        assert(view.screen == "closed" and #effects == 0)
+    end
+    t:open()
+    t.view, t.effects = t.c:step(H.env(t.host, t.tick+500), 7)
+    assert(t.view.screen == "list" and #t.effects == 0)
+    -- A reason that is not short text is replaced, never rendered.
+    for _, why in ipairs({{}, 7, ("x"):rep(200)}) do
+        t:frame({}, {eligible=false, why=why})
+        assert(t.view.prompt == "Not available right now", counter.text(t.view))
+    end
+    -- A pass offer is dropped when the minute turns malformed, and nothing is bought.
+    t = session(rich); t:open(); t:focus("pass:2"); t:frame(A)
+    t:frame(A, {minute="bad"}, counter.CONFIRM_DELAY_MS)
+    assert(t.view.screen == "list" and #t.effects == 0 and t.host.commits == 0)
 end)
 
 case("pass and upgrade at the counter go through the same shop rules", function()
@@ -356,12 +589,13 @@ end)
 case("seeded random play keeps one ledger and sells each fish once", function()
     local keys = {"up", "down", "down", "down", "accept", "accept", "accept", "back", "use", "use"}
     local kinds = {sell=0, pass=0, upgrade=0}
+    local outcomes = {ok=0, failed=0, unsure=0}
     for seed = 1, 40 do
         math.randomseed(seed)
         local rich = H.state(); rich.pending = 500
         local t = session(rich)
         local start, credits, debits, app, sold = 500, 0, 0, 0, {}
-        local open = {}
+        local open, late, stored, failed, seen = {}, {}, {}, {}, {}
         for _ = 1, 300 do
             local inputs = {}
             local k = keys[math.random(#keys)]
@@ -375,7 +609,9 @@ case("seeded random play keeps one ledger and sells each fish once", function()
             if r < 0.04 then extra.metres = 4.5
             elseif r < 0.06 then extra.mission = true
             elseif r < 0.07 then extra.minute = NIL
-            elseif r < 0.08 then extra.owner = NIL end
+            elseif r < 0.08 then extra.owner = NIL
+            elseif r < 0.09 then extra.minute = "bad"
+            elseif r < 0.095 then extra.tick = "bad" end
             if math.random() < 0.03 then
                 local was = t.host.state.pending
                 pcall(t.host.app, t.host, {kind="upgrade"}, t.tick)
@@ -385,25 +621,66 @@ case("seeded random play keeps one ledger and sells each fish once", function()
             t:frame(inputs, extra, math.random(1, 700))
             assert(shop.encode(t.host.state) == before, "step never writes the ledger")
             for _, e in ipairs(t.effects) do open[#open+1] = e end
-            -- The host answers some commits now, some later, some never.
-            if #open > 0 and math.random() < 0.7 then
-                local e = table.remove(open, 1)
-                local stored = t.host:apply(e, math.random() < 0.2)
-                if stored then
+            -- Only the controller's one unsettled commit can still land. Every other proposal
+            -- the host holds has been ruled out by its compare-and-swap.
+            local now = shop.encode(t.host.state)
+            for _, q in ipairs({open, late}) do
+                for _, e in ipairs(q) do
+                    assert(t.c.pending and t.c.pending.token == e.token or e.base ~= now,
+                        "a settled commit could still land")
+                end
+            end
+            -- The host answers some commits now, some later without an answer, some with a
+            -- forged ledger, some never.
+            local function apply(e, fail)
+                local ledger = t.host:apply(e, fail)
+                if ledger then
                     local r2 = e.receipt
+                    stored[e.token] = true
                     kinds[r2.kind] = kinds[r2.kind]+1
                     credits, debits = credits+r2.credit, debits+r2.debit
                     for _, id in ipairs(r2.items) do
                         assert(not sold[id], "fish sold twice"); sold[id] = true
                     end
                 end
-                t.c:acknowledge(e.token, stored)
+                return ledger
+            end
+            if #open > 0 and math.random() < 0.7 then
+                local e = table.remove(open, 1)
+                local how = math.random()
+                if how < 0.6 then t.c:acknowledge(e.token, apply(e, math.random() < 0.2))
+                elseif how < 0.75 then apply(e)                       -- stored, never answered
+                elseif how < 0.85 then late[#late+1] = e              -- answered much later
+                elseif how < 0.92 then                                -- answer forged, ledger true
+                    local ledger = apply(e)
+                    local forged = ledger and shop.decode(shop.encode(ledger), cat)
+                    if forged then forged.receipts[#forged.receipts].credit = 999 end
+                    t.c:acknowledge(e.token, forged)
+                end                                                   -- else lost for good
+            elseif #late > 0 and math.random() < 0.05 then
+                local e = table.remove(late, 1)
+                t.c:acknowledge(e.token, apply(e, math.random() < 0.3))
             end
             for _, f in ipairs(t.host.state.cooler) do assert(not sold[f.id]) end
+            -- What the player is told always matches what the host stored.
+            local res = t.c.result
+            if t.c.screen == "result" and res and not seen[res] then
+                seen[res] = true
+                if res.ok == true then outcomes.ok = outcomes.ok+1; assert(stored[res.token], "shown sold, not stored")
+                elseif res.ok == false then outcomes.failed = outcomes.failed+1; failed[res.token] = true
+                else outcomes.unsure = outcomes.unsure+1 end
+            end
+            local n = t.view.notice or ""
+            if n:find("^Earlier save confirmed") then assert(next(stored)) end
+            assert(not n:find("999", 1, true) and not counter.text(t.view):find("+$999", 1, true))
         end
         assert(t.host.state.pending == start+credits-debits-app, "one ledger, every change has a receipt")
+        -- A definite failure stays true: that receipt was never stored, before or after.
+        for token in pairs(failed) do assert(not stored[token], "shown not saved, but stored") end
     end
-    io.write("    random play committed ", kinds.sell, " sales, ", kinds.pass, " passes, ", kinds.upgrade, " upgrades\n")
+    io.write("    random play committed ", kinds.sell, " sales, ", kinds.pass, " passes, ", kinds.upgrade,
+        " upgrades; results ", outcomes.ok, " saved, ", outcomes.failed, " not saved, ", outcomes.unsure, " not confirmed\n")
+    assert(outcomes.ok > 0 and outcomes.failed > 0 and outcomes.unsure > 0, "random play reached every outcome")
     assert(kinds.sell > 0 and kinds.pass > 0 and kinds.upgrade > 0, "random play reached every kind")
 end)
 

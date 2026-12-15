@@ -31,12 +31,13 @@ function H.state()
     return s
 end
 
--- The host: one ledger, compare-and-swap commits, optional failure injection.
+-- The host: one ledger, compare-and-swap commits, optional failure injection. A commit
+-- applies only to the exact ledger it was proposed from, receipts and closed sessions included.
 function H.host(state)
     local host = {state=state, commits=0, saves={}}
     function host:apply(effect, fail)
         if effect.kind ~= "commit" then return nil end
-        if fail or H.shop.fingerprint(self.state) ~= effect.base then return nil end
+        if fail or H.shop.encode(self.state) ~= effect.base then return nil end
         self.state, self.commits = effect.state, self.commits+1
         self.saves[#self.saves+1] = H.shop.encode(effect.state)
         return self.state

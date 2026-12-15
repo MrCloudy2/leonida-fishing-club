@@ -6,7 +6,7 @@
 |---|---|
 | [counter.lua](counter.lua) | Controller: gate, rows, input edges, offer, confirm, host acknowledgement, view model and text rendering |
 | [harness.lua](harness.lua) | Synthetic host for tests and demo: one ledger, compare-and-swap commits, phone purchases on the same ledger, a made-up counter position |
-| [test.lua](test.lua) | 16 cases, including seeded random play |
+| [test.lua](test.lua) | 21 cases, including the PR #22 review regressions and seeded random play |
 | [demo.lua](demo.lua) | Scripted walkthrough, or `-i` for an interactive session on stdin |
 | [test.sh](test.sh) | Runs the tests and checks the walkthrough. Works from any directory |
 
@@ -22,7 +22,7 @@ Standing within 4 m of the counter, the prompt says *Use the Club counter*. A bl
 
 Rows are keyed by stable ids: `pass:2`, `upgrade`, `fish:<ledger id>`, `sell`, `leave`. Two identical Bluegill are separate rows (`fish:111:12`, `fish:111:13`). Focus follows the id across rebuilds.
 
-Selecting a pass, the upgrade or *Sell* asks `shop.quote` on channel `shop` and shows the offer: items, price and *Club credit $180 → $204*. The offer screen has *Confirm* and *Cancel*. Confirm calls `shop.confirm` and the screen shows *Saving…*. After the host acknowledges, the screen shows the receipt (*Sold 2 fish +$24 · Receipt r:111:1*) or *Not saved. Nothing changed*. Back cancels an offer, then closes the counter. A cancel never asks the host for anything, so it can never consume a fish.
+Selecting a pass, the upgrade or *Sell* asks `shop.quote` on channel `shop` and shows the offer: items, price and *Club credit $180 → $204*. The offer screen has *Confirm* and *Cancel*. Confirm calls `shop.confirm` and the screen shows *Saving…*. It then settles to one of three outcomes. **Saved** shows the receipt (*Sold 2 fish +$24 · Receipt r:111:1*). **Not saved** reads *Not saved. Nothing changed*. **Not confirmed** reads *Save not confirmed yet. Check your Club receipts before trying again*, or *Save needs review* when the ledger contradicts the commit. Back cancels an offer, then closes the counter. A cancel never asks the host for anything, so it can never consume a fish.
 
 ## Guards
 
@@ -36,8 +36,9 @@ Selecting a pass, the upgrade or *Sell* asks `shop.quote` on channel `shop` and 
 | Missions and eligibility | `mission=nil` (unknown) or `true` blocks and closes. `eligible` must be exactly `true`, and the host's `why` is shown. The counter never reopens by itself. |
 | Competing app purchase | A phone purchase changes the ledger. The open offer is dropped on the next frame. If it lands after the commit was proposed, the host's compare-and-swap refuses the commit and the result is *Not saved*. |
 | Pending claim | Every pass, upgrade and sale shows *Finish the wallet claim in ViceMenu first*. Selection still works. |
-| Duplicate submissions | While *Saving…* every input is ignored and no second commit is proposed, even when walking away. An acknowledgement with a foreign token, or a second one, is ignored. |
-| Lost acknowledgement | Success needs the exact proposed ledger with the receipt. If the host reports failure but the next frame's ledger contains the receipt, the result corrects itself to the receipt. The fish is gone from the list, so it cannot be sold twice. |
+| Malformed host fields | The frame is copied and checked before any comparison or rendering. A tick that is not an integer in 0..`MAX_COUNT` is a clock fault. A game minute of the wrong type or range reads as unknown, which drops a pass offer. A `why` that is not short text is replaced, `mission` must be exactly `false`, and a frame or input list of the wrong type is ignored. Every field is exercised with bad values on every screen without a throw or a commit. |
+| Duplicate submissions | While *Saving…* every input is ignored and no second commit is proposed, even when walking away. Until a commit settles, every pass, upgrade and sale row is disabled (*Last save not confirmed*), so nothing is ever retried or sent alongside it. An acknowledgement with a foreign token, or a second one, is ignored. |
+| Settling a commit | At confirm the controller keeps only immutable text. That is the exact proposed ledger, the complete receipt (id, quote, kind, credit, debit and items) and the base's receipts and closed sessions. The tables handed to the host are never read back. **Saved** needs one of two proofs. The acknowledgement can carry exactly the proposed ledger, compared as a whole encoding, receipts and closed sessions included, because the fingerprint leaves those out. Or a frame's injected ledger, for the verified owner, can hold the identical receipt, with the base's closed sessions and newest receipts directly before it. Later revisions qualify too: a phone purchase after the sale, or a session rollover. **Not saved** needs proof that the commit cannot land: another receipt holds its number, or the host refused while the ledger is still at the base serial. **Not confirmed** covers everything else. It appears after 10 s without either proof, for example with no answer, an unverified owner, or a receipt that has scrolled out of the kept 16. It also appears when the ledger contradicts the base or holds a different receipt for the same quote (*Save needs review*). The controller keeps watching. A later answer or ledger settles it, as a notice if the player has moved on (*Earlier save confirmed: …*). |
 
 ## Host contract
 
@@ -51,7 +52,8 @@ end
 ```
 
 - `env = {tick=, minute=, owner=, session=, state=, position={x=, y=, z=, verified=true}, mission=false, eligible=true, why=}`. `state` is the host's current E02a ledger. The controller never changes it.
-- `host_apply(e)` stores `e.state` only if `shop.fingerprint(current) == e.base`, in one save that also persists ids, guard, past sessions and receipts (see [E02a persistence gates](../shop/README.md#persistence-gates-not-done-here)). It then acknowledges with the stored ledger. Anything else acknowledges `nil`.
+- `host_apply(e)` stores `e.state` only if `shop.encode(current) == e.base`. That is the whole ledger, receipts and closed sessions included, not just the fingerprint. It does so in one save that also persists ids, guard, past sessions and receipts (see [E02a persistence gates](../shop/README.md#persistence-gates-not-done-here)). It then acknowledges with the stored ledger. Anything else acknowledges `nil`. An answer may come late or never. The controller settles the commit from `env.state` as described under *Settling a commit*, and never resends it.
+- `env.state` must be the host's current ledger every frame, including while *Saving…*. It is the trusted source for settling a commit.
 - `inputs` are edge events: `{key="up"|"down"|"accept"|"back"|"use", down=true|false}`, or `{key="pick", id=<row id>}` for menus that activate an item directly.
 - `view = {screen, title, info, rows={id, label, enabled, reason, selected}, focus, prompt, notice, hint}`. `counter.text(view)` renders it as plain text.
 
@@ -73,7 +75,7 @@ So the counter cannot be enabled in real play until ownership, mission state, pe
 
 ## Tests
 
-`capabilities/counter/test.sh` runs 16 cases on the real catalogue and the merged shop.lua:
+`capabilities/counter/test.sh` runs 21 cases on the real catalogue and the merged shop.lua:
 
 - **Display:** prompt only at the counter. List contents: credit, pass time, three shortfalls, capacity, upgrade, illicit and legal fish, and disabled-row reasons.
 - **Selling:** one of two identical fish plus a Bass. Held A, saving state, spam during saving, walking off while saving, acknowledgement, receipt and list after.
@@ -85,12 +87,29 @@ So the counter cannot be enabled in real play until ownership, mission state, pe
 - **Competing app purchase:** before the commit, and after it through compare-and-swap.
 - **Pending claim:** before and during an offer.
 - **Acknowledgements:** foreign, repeated and lost acknowledgements, and a real failure. An acknowledgement with a different ledger or without the receipt is refused.
+- **Review regressions (PR #22):**
+  1. Stored with no answer, even 90 s later, settles to *Saved*. No store and no answer gives *Not confirmed* after 10 s, with no commit sent while it is unsettled. Then a late store gives *Earlier save confirmed*, and a late refusal or a phone purchase gives *Not saved*. An unverified owner never settles it.
+  2. The sale is proven by a later revision (a phone upgrade, or a session rollover). A receipt that scrolled out gives *Not confirmed*, never *Not saved*.
+  3. A forged receipt with the same id, items and credit is not success, whether it arrives in the answer or in the ledger. The same holds for rewritten earlier receipts, an extra earlier receipt, a replaced closed session, a rewound serial, a rollover that did not close the session, and effect tables the host mutated. The harness's compare-and-swap sees history too.
+  4. Every env field gets malformed values on every screen, including `minute="bad"`: nothing throws and nothing commits.
 - **Pass and upgrade:** both bought at the counter.
 - **Menu binding:** picks with the confirm delay.
 - **Purity:** the injected ledger is never changed.
-- **Random play:** 40 seeds × 300 frames of random keys, picks, walking, missions, missing clock and owner, phone upgrades and delayed or failed host answers. Credit always equals the start plus receipts minus phone debits. No fish is sold twice, and the controller never writes the ledger. The run commits 23 sales, 33 passes and 10 upgrades.
+- **Random play:** 40 seeds × 300 frames of random keys, picks, walking, missions, missing or malformed clock and owner, and phone upgrades. Host answers are immediate, failed, missing with the commit stored, late, forged or lost. Credit always equals the start plus receipts minus phone debits. No fish is sold twice, and the controller never writes the ledger. *Saved* is only ever shown for a stored commit, and *Not saved* for one that never lands. Every commit the host still holds, other than the one unsettled commit, is ruled out by compare-and-swap. The run commits 21 sales, 28 passes and 12 upgrades, and shows 49 *Saved*, 5 *Not saved* and 1 *Not confirmed*.
 
 **Mutation check (manual):** removing any of 16 guards fails a case. They are: held repeat, confirm delay, backwards tick, distance, unknown mission, mission, session match, stale view, pending lock, acknowledgement token, ledger match, receipt presence, lost-acknowledgement reconciliation, minute rewind, unknown eligibility and proximity recheck. Pruning sold ids from the selection is housekeeping only. Ids never return, so removing it changes no outcome.
+
+After the review fixes, a second scripted pass removed each of 19 new guards. Every removal fails a case. The guards are:
+
+- the exact-ledger answer and the complete-receipt compare;
+- review on a same-quote receipt;
+- the history checks: earlier receipts, closed-session prefix, closed-session count, rollover and rewound serial;
+- absent only at the base serial, and refusal needed for *Not saved*;
+- the owner check and the 10 s bound;
+- blocking new commits while unsettled, and one answer per commit;
+- minute, reason and mission cleaning, the closing-notice tick and non-table inputs.
+
+The first set of 16 was not run again.
 
 ## Prior art · 15 December 2026
 
@@ -110,6 +129,7 @@ No public GTA VI mod sells inventory at a counter against a quote and receipt. T
 - One shared ledger in main.lua (E02b), with ids, guard, past sessions and receipts persisted in the same save as the cooler. The host's compare-and-swap and acknowledgement must live there.
 - An owner-approved counter location, a verified owner, a verified mission source and mapped controls, as listed in the binding table.
 - Phone purchases should go through `shop.confirm` with channel `app` on the same ledger, as in the harness.
+- A commit that is never answered and never shows up in the ledger stays *Not confirmed*, and the counter's purchase and sale rows stay disabled. That lasts until the host answers or the ledger moves on, for example through a phone purchase. Restarting the script drops the watch, because the ledger is the record. E02b should decide whether the host also gives up on unanswered commits after a bound.
 - Root `./test.sh` does not run these tests yet, because this brief owns only capabilities/counter/. Add `capabilities/counter/test.sh` there when integrating.
 - No game, controller or rendering check.
 

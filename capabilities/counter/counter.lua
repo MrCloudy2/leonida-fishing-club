@@ -8,6 +8,12 @@ local M = {}
 
 M.CONFIRM_DELAY_MS = 300   -- a confirm press this soon after the offer appeared is ignored
 M.NOTICE_MS = 4000         -- how long a closing notice stays on the prompt line
+M.PENDING_MS = 10000       -- after this long without an answer, "Saving..." becomes "not confirmed"
+
+M.FAILED = "Not saved. Nothing changed"
+M.UNKNOWN = "Save not confirmed yet. Check your Club receipts before trying again"
+M.REVIEW = "Save needs review: the ledger does not match this receipt. Nothing more was sent"
+M.WAITING = "Last save not confirmed. Check your Club receipts"
 
 local REASONS = {
     ["proximity unknown"] = "Step up to the counter",
@@ -66,6 +72,22 @@ function M.new(opts)
         pending=nil, result=nil, token=0, view=nil}, {__index=M})
 end
 
+-- A tick or game minute the controller can compare: an integer within the shop's bounds.
+function M:count(v)
+    return math.type(v) == "integer" and v >= 0 and v <= self.shop.MAX_COUNT
+end
+
+-- A shallow copy of the host's frame with malformed optional fields dropped before any
+-- comparison or rendering. A bad game minute reads as an unknown one, a bad reason as none.
+function M:clean(env)
+    if type(env) ~= "table" then return nil end
+    local e = {}
+    for k, v in pairs(env) do e[k] = v end
+    if not self:count(e.minute) then e.minute = nil end
+    if type(e.why) ~= "string" or #e.why == 0 or #e.why > 80 then e.why = nil end
+    return e
+end
+
 local function distance(a, b)
     local dx, dy, dz = a.x-b.x, a.y-b.y, a.z-b.z
     return math.sqrt(dx*dx+dy*dy+dz*dz)
@@ -73,7 +95,7 @@ end
 
 -- Everything that must hold for the counter to be usable this frame. Returns a reason or nil.
 function M:gate(env)
-    if type(env) ~= "table" or math.type(env.tick) ~= "integer" then return "Clock fault" end
+    if type(env) ~= "table" or not self:count(env.tick) then return "Clock fault" end
     if self.lastTick and env.tick < self.lastTick then return "Clock fault" end
     -- Distance first, so a blocked counter only explains itself to a player standing at it.
     local p = env.position
@@ -88,8 +110,8 @@ function M:gate(env)
         or env.session ~= env.state.session then
         return "Shop unavailable: save owner unknown"
     end
-    if env.mission == nil then return "Mission state unknown" end
-    if env.mission then return "Not during a mission" end
+    if env.mission == true then return "Not during a mission" end
+    if env.mission ~= false then return "Mission state unknown" end
     if env.eligible ~= true then return env.why or "Not available right now" end
     return nil, d
 end
@@ -169,6 +191,13 @@ function M:rows(env, metres)
     else
         info[#info+1] = "Cooler empty"
     end
+    -- An unresolved commit blocks every new one. The controller never sends a second.
+    if self.pending then
+        info[#info+1] = M.WAITING
+        for _, r in ipairs(rows) do
+            if r.request then r.enabled, r.reason = false, M.WAITING end
+        end
+    end
     rows[#rows+1] = {id="leave", label="Leave counter", enabled=true}
     return rows, info
 end
@@ -197,7 +226,7 @@ end
 function M:close(notice, tick)
     self.screen, self.offer, self.result, self.focus = "closed", nil, nil, nil
     self.selected = {}
-    self.notice, self.noticeUntil = notice, (tick or 0)+M.NOTICE_MS
+    self.notice, self.noticeUntil = notice, (self:count(tick) and tick or 0)+M.NOTICE_MS
 end
 
 -- Leaves the offer and returns to the list. Nothing was asked of the host, so nothing changes.
@@ -211,20 +240,22 @@ end
 -- Returns the view and a list of effects for the host.
 function M:step(env, inputs)
     local effects = {}
+    env = self:clean(env)
+    if type(inputs) ~= "table" then inputs = {} end
     local why, metres = self:gate(env)
     local fault = why == "Clock fault"
     if not fault then self.lastTick = env.tick end
+    -- An unanswered commit is settled from the host's ledger, whatever else happens.
+    if self.pending then self:reconcile(env, fault) end
     -- A pending commit is the host's business now. Keep waiting whatever else happens.
     if self.screen == "pending" then
-        for _, i in ipairs(inputs or {}) do self:press(i) end
+        for _, i in ipairs(inputs) do self:press(i) end
         return self:render(env, nil), effects
-    end
-    if self.screen == "result" and self.result.watch and not why and self:stored(env.state, self.result.watch) then
-        self:succeed(self.result.watch)
     end
     if self.screen ~= "closed" and why then
         local text = why == "far" and "You walked away" or why
-        if self.offer then text = text..". Nothing was sold or bought" end
+        if self.offer then text = text..". Nothing was sold or bought"
+        elseif self.screen == "result" then text = self.result.text end
         self:close(text, env and env.tick)
     end
     if self.screen ~= "closed" and self.offer then
@@ -240,7 +271,7 @@ function M:step(env, inputs)
     local rows, info
     if self.screen ~= "closed" and not why then rows, info = self:rows(env, metres) end
     local done = false
-    for _, raw in ipairs(inputs or {}) do
+    for _, raw in ipairs(inputs) do
         -- After a commit or a close, later inputs in the frame only update which keys are held.
         local input = self:press(raw)
         if input and not done then
@@ -284,13 +315,14 @@ function M:step(env, inputs)
                 if key == "pick" then key = input.id == "confirm" and "accept" or input.id == "cancel" and "back" or nil end
                 if key == "back" then
                     self:cancel("Cancelled. Nothing changed")
+                elseif key == "accept" and self.pending then
+                    self:cancel(M.WAITING)
                 elseif key == "accept" and env.tick-self.offerAt >= M.CONFIRM_DELAY_MS then
                     local q = self.offer
                     local new, cwhy = self.shop.confirm(env.state, self.cat, q, self:context(env, metres))
                     if new then
                         self.token = self.token+1
-                        self.pending = {token=self.token, state=new, receipt=cwhy, quote=q,
-                            base=self.shop.fingerprint(env.state), expect=self.shop.fingerprint(new)}
+                        self.pending = self:remember(self.token, env.state, new, cwhy, env.tick)
                         self.screen, self.offer = "pending", nil
                         effects[#effects+1] = {kind="commit", token=self.token, state=new, receipt=cwhy,
                             base=self.pending.base}
@@ -314,40 +346,128 @@ function M:step(env, inputs)
     return self:render(env, why, rows, info, metres), effects
 end
 
+-- Settling a commit ----------------------------------------------------------------------
+-- The controller keeps only immutable text about a commit: the exact ledger it proposed, the
+-- exact receipt, and the base it came from. The tables handed to the host are never read back.
+local function rtext(r)
+    return table.concat({r.id, r.quote, r.kind, r.credit, r.debit, table.concat(r.items, ",")}, " ")
+end
+
+function M:remember(token, base, new, receipt, tick)
+    local p = {token=token, at=tick, owner=base.owner, session=base.session, serial=base.serial,
+        base=self.shop.encode(base), expect=self.shop.encode(new), rid=receipt.id, quote=receipt.quote,
+        receipt=rtext(receipt), receipts={}, past={},
+        shown={kind=receipt.kind, credit=receipt.credit, debit=receipt.debit, n=#receipt.items, id=receipt.id},
+        items={}}
+    for i, id in ipairs(receipt.items) do p.items[i] = id end
+    for i, r in ipairs(base.receipts) do p.receipts[i] = rtext(r) end
+    for i, s in ipairs(base.past) do p.past[i] = s end
+    return p
+end
+
+-- What a ledger says about a commit:
+--   "committed"  the exact receipt is there, on a history that continues the base
+--   "failed"     another change took the receipt number, so this commit can never apply
+--   "absent"     not applied (yet): the ledger is still at the base serial
+--   "review"     the ledger contradicts the base or carries a different receipt for this quote
+--   nil          unverifiable: not a valid ledger of this owner, or the receipt has scrolled out
+function M:judge(ledger, p)
+    if type(ledger) ~= "table" or not self.shop.validate(ledger, self.cat) or ledger.owner ~= p.owner then
+        return nil
+    end
+    -- History must continue the base: no rewound serial, the same closed sessions, and at most
+    -- the base session closed since.
+    if ledger.serial < p.serial then return "review" end
+    for i, s in ipairs(p.past) do if ledger.past[i] ~= s then return "review" end end
+    if ledger.session == p.session then
+        if #ledger.past ~= #p.past then return "review" end
+    elseif #ledger.past < #p.past+1 or ledger.past[#p.past+1] ~= p.session then
+        return "review"
+    end
+    local at
+    for i, r in ipairs(ledger.receipts) do if r.id == p.rid then at = i end end
+    if at then
+        local r = ledger.receipts[at]
+        if rtext(r) ~= p.receipt then
+            if r.quote == p.quote then return "review" end
+            return "failed"
+        end
+        -- The receipts before it must be the newest receipts of the base, in order.
+        local before = at-1
+        if before > #p.receipts then return "review" end
+        for k = 1, before do
+            if rtext(ledger.receipts[k]) ~= p.receipts[#p.receipts-before+k] then return "review" end
+        end
+        return "committed"
+    end
+    if ledger.serial == p.serial then return "absent" end
+    return nil
+end
+
+-- Every frame while a commit is unsettled. Success needs the receipt in the injected ledger of
+-- the verified owner; failure needs the ledger to rule the commit out, or the host's refusal
+-- with a ledger that does not hold it. Anything else waits, then says it is not confirmed.
+function M:reconcile(env, fault)
+    local p = self.pending
+    local verdict
+    if env and env.owner == p.owner then verdict = self:judge(env.state, p) end
+    if verdict == "committed" then return self:settle(p, true, env) end
+    if verdict == "failed" or (verdict == "absent" and p.refused) then return self:settle(p, false, env) end
+    if verdict == "review" then return self:unsure(p, M.REVIEW) end
+    if self.screen == "pending" and not fault and env.tick-p.at >= M.PENDING_MS then
+        self:unsure(p, M.UNKNOWN)
+    end
+end
+
 -- The host reports the outcome of a commit effect. committed is the host's ledger after it
--- saved, or nil if it did not apply the change. Success needs the exact proposed state.
+-- saved, or nil if it did not apply the change. Only the exact proposed ledger, receipts and
+-- closed sessions included, settles it at once. Anything else is a refusal that the next
+-- frame checks against the injected ledger. Returns false for a foreign or repeated token.
 function M:acknowledge(token, committed)
     local p = self.pending
-    if not p or token ~= p.token then return false end
-    self.pending = nil
-    if self:stored(committed, p) then
-        self:succeed(p)
+    if not p or token ~= p.token or p.answered then return false end
+    p.answered = true
+    if type(committed) == "table" and self.shop.validate(committed, self.cat)
+        and self.shop.encode(committed) == p.expect then
+        self:settle(p, true)
     else
-        -- Keep watching the ledger: if the host did store it and only the answer was lost,
-        -- the result corrects itself instead of inviting a second sale.
-        self.result = {ok=false, text="Not saved. Nothing changed", watch=p}
+        p.refused = true
     end
-    self.screen = "result"
     return true
 end
 
--- True when a ledger holds exactly the proposed state, receipt included.
-function M:stored(ledger, p)
-    if ledger == nil or not self.shop.validate(ledger, self.cat)
-        or self.shop.fingerprint(ledger) ~= p.expect then
-        return false
+function M:settle(p, ok, env)
+    self.pending = nil
+    local text
+    if ok then
+        for _, id in ipairs(p.items) do self.selected[id] = nil end
+        text = M.describe(p.shown)
+    else
+        text = M.FAILED
     end
-    for _, r in ipairs(ledger.receipts) do if r.id == p.receipt.id then return true end end
-    return false
+    if self.screen == "pending" or self.screen == "result" then
+        self.screen = "result"
+        self.result = {ok=ok, text=text, receipt=ok and p.rid or nil, attempt=p.rid, token=p.token}
+    else
+        -- The player moved on while it was unconfirmed. Say how it ended.
+        self.notice = (ok and "Earlier save confirmed: " or "Earlier save failed. ")..text
+        if self.screen == "closed" then
+            self.noticeUntil = (env and self:count(env.tick) and env.tick or 0)+M.NOTICE_MS
+        end
+    end
 end
 
-function M:succeed(p)
-    for _, id in ipairs(p.receipt.items) do self.selected[id] = nil end
-    self.result = {ok=true, receipt=p.receipt, text=M.describe(p.receipt)}
+-- Not settled. Show it, keep watching, never resend.
+function M:unsure(p, text)
+    if self.screen == "pending" or (self.screen == "result" and self.result.ok == nil) then
+        self.screen = "result"
+        self.result = {ok=nil, text=text, attempt=p.rid, token=p.token}
+    end
 end
 
+-- r: a receipt, or the summary the controller kept of one ({kind, credit, debit, n}).
 function M.describe(r)
-    if r.kind == "sell" then return "Sold "..#r.items.." fish   +$"..r.credit end
+    if r.kind == "sell" then return "Sold "..(r.n or #r.items).." fish   +$"..r.credit end
     if r.kind == "pass" then return "Pass bought   -$"..r.debit end
     return "Cooler upgraded   -$"..r.debit
 end
@@ -391,7 +511,8 @@ function M:render(env, why, rows, info, metres)
         v.hint = nil
     elseif self.screen == "result" then
         v.info = {self.result.text}
-        if self.result.receipt then v.info[#v.info+1] = "Receipt "..self.result.receipt.id end
+        if self.result.receipt then v.info[#v.info+1] = "Receipt "..self.result.receipt
+        elseif self.result.ok == nil then v.info[#v.info+1] = "Receipt "..self.result.attempt.." not found yet" end
         v.rows = {}
         v.hint = "A   Continue"
     else
