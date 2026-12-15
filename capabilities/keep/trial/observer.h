@@ -173,7 +173,9 @@ struct Correlator {
         case ScreenOn: ++screen; screenOpen = true; ped0 = ped1 = 0; break;
         case ScreenOff: screenOpen = false; windowUntil = e.ms + 10000; break;
         case Create:
-            if (e.a == throwBackAction && (e.ped0 | e.ped1)) { ped0 = e.ped0; ped1 = e.ped1; tag = "screen-ped"; }
+            // The first Throw Back on a screen binds its ped. A later Throw Back for a different ped is
+            // logged as other-ped and never rebinds; replay treats it as a conflict.
+            if (e.a == throwBackAction && (e.ped0 | e.ped1) && !(ped0 | ped1)) { ped0 = e.ped0; ped1 = e.ped1; tag = "screen-ped"; }
             break;
         default: break;
         }

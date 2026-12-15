@@ -173,6 +173,15 @@ int main() {
         Sim s; s.wait(100); s.screen(true); s.throwBack(); s.tick(); s.wait(300); s.screen(false); s.screen(false); s.tick(); s.wait(500);
         s.save("duplicate-close");
     }
+    // A second Throw Back for another ped never rebinds the screen ped.
+    {
+        Sim s; s.catchScreen(); s.throwBack(O0, O1); s.tick();
+        CHECK(s.corr.ped0 == P0 && s.corr.ped1 == P1);
+        s.flag(releaseFlag, true); s.tick();
+        CHECK(s.log.find("prompt landing=1 screen=1 ped=other-ped a=7fbdc842") != std::string::npos);
+        CHECK(s.log.find("flag landing=1 screen=1 ped=screen-ped a=20 b=1") != std::string::npos);
+        s.save("conflicting-throw-back");
+    }
     // Synthetic positive control (a mission-shaped stow). Only replay logic is exercised; no live claim.
     {
         Sim s; s.catchScreen(); s.call(createId, {keepAction, 0, 0, P0, P1, 0, 0, 1, 0, 0, 0}, 0x52);
