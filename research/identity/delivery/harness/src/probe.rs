@@ -230,6 +230,15 @@ impl State {
         }
     }
 
+    /// Marks live bindings overlapping `[start, end)` as overwritten by `req`.
+    fn supersede(&mut self, start: usize, end: usize, req: u64) {
+        for old in self.bindings.iter_mut() {
+            if old.by.is_none() && old.start < end && start < old.end {
+                old.by = Some(req);
+            }
+        }
+    }
+
     fn deliver(&mut self, req: u64, slot: u64, buf: *mut u8, count: u32, mode: &str) {
         let p = parse(buf, count);
         let b = self.buffer(buf as usize);
@@ -248,13 +257,12 @@ impl State {
             ("buf", V::I(b)),
             ("mode", s(mode)),
         ]);
+        // Every actual copy, story or not, overwrites what it overlaps: an
+        // earlier binding there no longer describes the bytes. Disjoint
+        // bindings stay.
+        let (start, end) = (buf as usize, p.end);
+        self.supersede(start, end, req);
         if let Some((data, _, digest)) = p.story {
-            let (start, end) = (buf as usize, p.end);
-            for old in self.bindings.iter_mut() {
-                if old.by.is_none() && old.start < end && start < old.end {
-                    old.by = Some(req);
-                }
-            }
             self.bindings.push(Binding { start, end, data, req, slot, digest, by: None });
         }
     }
@@ -480,11 +488,13 @@ impl Port {
         self.with(|st| st.settle(block));
     }
 
-    /// The title-side hook's question: which request produced the bytes at
-    /// `data` that hash to `digest`?
+    /// The title-side hook's question: which request produced the story
+    /// payload whose first byte is at `data` and that hashes to `digest`?
+    /// Only the payload's own data pointer matches. A buffer base or any
+    /// other pointer into the copy proves nothing about what is deserialized.
     pub fn carrier(&self, data: usize, digest: &str) -> Carrier {
         self.with(|st| {
-            let Some(b) = st.bindings.iter().rev().find(|b| b.data == data || b.start == data) else {
+            let Some(b) = st.bindings.iter().rev().find(|b| b.data == data) else {
                 return Carrier::Unbound;
             };
             match b.by {

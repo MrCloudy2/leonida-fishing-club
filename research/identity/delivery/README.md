@@ -4,7 +4,7 @@
 revisions. A request token reliably reaches the copied buffer. It
 cannot be carried beyond the title's next use of that memory.** An
 off-by-default probe at the port's title-facing read boundary produced
-valid S05 records for 23 synthetic scenarios per revision. The merged S05
+valid S05 records for 26 synthetic scenarios per revision. The merged S05
 validator confirmed every positive control and rejected every competing,
 cancelled, failed or stale case. It also accepted one **false confirmation**:
 identical bytes rebuilt by the title at a recycled buffer address. Port data
@@ -23,9 +23,11 @@ python3 -m unittest discover -s research/identity/delivery -v
 python3 research/identity/delivery/delivery.py          # replay observed.json
 ```
 
-The replay needs no Rust, port or network. It reruns the 358 committed
+The replay needs no Rust, port or network. It reruns the 408 committed
 records through `loadtrace.py` and checks supported, false and missed
-confirmations for all 46 runs.
+confirmations for all 52 runs. It fails on a missing
+or unexpected revision or scenario, so an empty or partial fixture never
+passes.
 
 To repeat the port observation (Rust 1.98.1, offline cargo, a local Larp
 checkout at 0fef5865, and `gh` for the upstream revision):
@@ -42,7 +44,9 @@ the Larp working tree or its build outputs. The upstream files come from the
 GitHub contents API at a pinned SHA. It copies [harness/](harness) beside
 them, builds with `cargo --offline`, runs each scenario in a separate process
 on a new synthetic save root and deletes the directory afterwards. It reports whether the
-fresh records match [observed.json](observed.json) (`--write` replaces it).
+fresh records match [observed.json](observed.json). Any drift in either
+direction, or a changed pinned revision, fails the command unless `--write`
+is given, which replaces the fixture.
 Three consecutive rebuilds produced byte-identical sanitized records. Three
 hundred thread-pool runs produced one record sequence. `selftest` runs
 the port's own unit tests in the same harness: 14 passed at 0fef5865 and 36 at d48a918.
@@ -101,7 +105,7 @@ records.
 | Unfetched block reuse | Both revisions refuse an unzeroed block with E_INVALIDARG. **0fef5865:** zeroing the block and reusing it is still refused, but the zeroed size word makes the fetch return **S_OK with zero blobs**. The original result is lost without an error, the call never leaves the map and the block refuses every later call. **d48a918:** the unfetched result is retired unread and the new call delivers the newer save. |
 | Restart | Each process starts a new epoch and the token sequence restarts at 1. Nothing carries over. |
 
-## Validator results · 23 scenarios × 2 revisions
+## Validator results · 26 scenarios × 2 revisions
 
 `false` counts supported confirmations of a request whose bytes the simulated
 title did not apply. `missed` counts applied deliveries that were left unconfirmed.
@@ -121,6 +125,8 @@ title did not apply. `missed` counts applied deliveries that were left unconfirm
 | buffer reuse, identical bytes | 0 | 0 | 1 | Carrier names the later request (misattributed). S05 rejects it as competing |
 | title copies the payload first | 0 | 0 | 1 | Carrier `unbound`. Only a hint remains |
 | **recycled address, identical bytes** | **1** | **1** | 0 | **Undetectable false confirmation** |
+| recycled address after a sync or async header copy into it | 0 each | 0 | 0 | The visible overwrite ends the binding (`superseded`) |
+| header copy into a disjoint part of the same allocation | 1 | 0 | 0 | Disjoint bindings stay `bound` |
 | failed read | 0 | 0 | 0 | Error at completion |
 | double fetch then block reuse | 1 | 0 | 0 | The second fetch is not attributed |
 | probe disabled | 0 | 0 | 0 | No records |
@@ -129,14 +135,18 @@ title did not apply. `missed` counts applied deliveries that were left unconfirm
 
 ## When the token follows the buffer
 
-The probe keys live calls by block address. Each successful copy is bound to
-the buffer range with its token, slot and digest. The title-side hook asks
-with the pointer it deserializes and the digest it computed. The association
+The probe keys live calls by block address. Each successful story copy is bound to
+the buffer range with its token, slot, payload data pointer and digest. The
+title-side hook asks with the payload pointer it deserializes and the digest
+it computed. Only that exact data pointer matches. A buffer base, or any
+other pointer into the copy, returns `unbound`, because it does not show which blob
+is read. The association
 is **exact** only between the return of a successful `read_result` or
 `read_blobs` and the first of these:
 
-1. another port copy into an overlapping range (`superseded`; the binding
-   moves to the newer request);
+1. any other successful port copy into an overlapping range, whether sync
+   or async and whether or not it contains a story payload (`superseded`). Bindings that do
+   not overlap it stay;
 2. any change to the bytes (`changed`);
 3. the title moving the payload elsewhere, for example to decompress or
    copy it (`unbound`);
@@ -159,6 +169,15 @@ title hook must sit at the **direct consumer** of the read result, in the
 same call chain and before any copy. It must name the buffer it received and
 report one outcome for every delivered request: success, failure or discard.
 Hooks at world activation alone cannot be bound.
+
+**Review correction.** The first version superseded bindings only when the
+new copy contained a story payload, and it also matched on the buffer base.
+Review reproduced an avoidable false confirmation: a header-only read into
+the payload buffer, after which the title restored identical payload bytes.
+Every copy now supersedes what it overlaps, and only the payload's data
+pointer matches. With the first probe the sync and async variants each
+gave `bound` and one supported confirmation. They now give `superseded` and
+zero. Truly invisible recycling remains the one false confirmation.
 
 ## S05 contract findings
 

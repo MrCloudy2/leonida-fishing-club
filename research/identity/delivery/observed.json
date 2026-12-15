@@ -935,6 +935,103 @@
     }
    ]
   },
+  "disjoint_header_copy": {
+   "facts": {
+    "carrier": "bound",
+    "header_copy_hr": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "buf": 2,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 1
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
   "double_fetch_and_block_reuse": {
    "facts": {
     "carrier": "bound",
@@ -1461,6 +1558,197 @@
     }
    ]
   },
+  "recycled_after_async_header_copy": {
+   "facts": {
+    "carrier": "superseded",
+    "header_copy_hr": "S_OK",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "header",
+     "buf": 1,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 0
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "recycled_after_header_copy": {
+   "facts": {
+    "carrier": "superseded",
+    "header_copy_hr": "S_OK",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "buf": 1,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 0
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
   "restart_clean": {
    "facts": {
     "carrier": [
@@ -1760,7 +2048,9 @@
   },
   "sync_read": {
    "facts": {
+    "base_is_not_payload": true,
     "carrier": "bound",
+    "carrier_at_base": "unbound",
     "count": 2,
     "result_hr": "S_OK",
     "truth": 1
@@ -3046,6 +3336,103 @@
     }
    ]
   },
+  "disjoint_header_copy": {
+   "facts": {
+    "carrier": "bound",
+    "header_copy_hr": "S_OK",
+    "truth": 1
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "buf": 2,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "branch": "success",
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "kind": "activate",
+     "phase": "post_deserialize",
+     "req": 1,
+     "seq": 1,
+     "sim": true,
+     "slot": 3,
+     "src": "title",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 1
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
   "double_fetch_and_block_reuse": {
    "facts": {
     "carrier": "bound",
@@ -3572,6 +3959,197 @@
     }
    ]
   },
+  "recycled_after_async_header_copy": {
+   "facts": {
+    "carrier": "superseded",
+    "header_copy_hr": "S_OK",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "blob": "header",
+     "buf": 1,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 2,
+     "seq": 6,
+     "src": "port",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 8
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 6,
+      "title": 0
+     },
+     "src": "host",
+     "t": 9
+    }
+   ]
+  },
+  "recycled_after_header_copy": {
+   "facts": {
+    "carrier": "superseded",
+    "header_copy_hr": "S_OK",
+    "truth": 0
+   },
+   "records": [
+    {
+     "epoch": "e1",
+     "kind": "epoch",
+     "src": "host",
+     "t": 1
+    },
+    {
+     "blob": "payload",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "async",
+     "req": 1,
+     "seq": 1,
+     "slot": 3,
+     "src": "port",
+     "t": 2
+    },
+    {
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "complete",
+     "req": 1,
+     "seq": 2,
+     "src": "port",
+     "t": 3
+    },
+    {
+     "blob": "payload",
+     "buf": 1,
+     "count": 1,
+     "digest": "eecb4f178acea9ca24ba2dcfc4f3e343836155b8adae8a074e81e4b4079f0db2",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "async",
+     "req": 1,
+     "seq": 3,
+     "src": "port",
+     "t": 4
+    },
+    {
+     "blob": "header",
+     "epoch": "e1",
+     "kind": "submit",
+     "mode": "sync",
+     "req": 2,
+     "seq": 4,
+     "slot": 3,
+     "src": "port",
+     "t": 5
+    },
+    {
+     "blob": "header",
+     "buf": 1,
+     "count": 1,
+     "digest": "b59ee254e833f93fd34773945d5291323b99b7e812003d6d5f4a0ef8fbac10f7",
+     "epoch": "e1",
+     "hr": "ok",
+     "kind": "result",
+     "mode": "sync",
+     "req": 2,
+     "seq": 5,
+     "src": "port",
+     "t": 6
+    },
+    {
+     "epoch": "e1",
+     "kind": "world_change",
+     "sim": true,
+     "src": "host",
+     "t": 7
+    },
+    {
+     "epoch": "e1",
+     "kind": "end",
+     "last": {
+      "port": 5,
+      "title": 0
+     },
+     "src": "host",
+     "t": 8
+    }
+   ]
+  },
   "restart_clean": {
    "facts": {
     "carrier": [
@@ -3871,7 +4449,9 @@
   },
   "sync_read": {
    "facts": {
+    "base_is_not_payload": true,
     "carrier": "bound",
+    "carrier_at_base": "unbound",
     "count": 2,
     "result_hr": "S_OK",
     "truth": 1

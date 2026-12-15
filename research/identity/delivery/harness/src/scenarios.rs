@@ -249,6 +249,9 @@ pub const NAMES: &[&str] = &[
     "buffer_reuse_identical_bytes",
     "title_copies_payload",
     "recycled_address_identical_bytes",
+    "recycled_after_header_copy",
+    "recycled_after_async_header_copy",
+    "disjoint_header_copy",
     "failed_read",
     "double_fetch_and_block_reuse",
     "probe_disabled",
@@ -325,6 +328,11 @@ pub fn run(name: &str, env: &Env) -> Facts {
             let (hr, count) = env.port.read_blobs(c, &["header", STORY], buf.len(), buf.ptr());
             fact(x, "result_hr", V::S(hr_name(hr)));
             fact(x, "count", V::I(count as u64));
+            // A hook that names only the buffer base proves nothing about
+            // which blob it deserializes: never a match.
+            let (data, _, digest) = parse(buf.ptr(), count).story.unwrap();
+            fact(x, "base_is_not_payload", V::B(data != buf.ptr() as usize));
+            fact(x, "carrier_at_base", V::S(env.port.carrier(buf.ptr() as usize, &digest).name().into()));
             env.apply(slot, buf.ptr(), count, x, "carrier");
             fact(x, "truth", V::I(1));
         }
@@ -571,6 +579,50 @@ pub fn run(name: &str, env: &Env) -> Facts {
             buf.0.copy_from_slice(&image);
             env.apply(slot, buf.ptr(), n, x, "carrier");
             fact(x, "truth", V::I(0));
+        }
+        "recycled_after_header_copy" | "recycled_after_async_header_copy" => {
+            // As above, but between freeing and rebuilding, the port copies a
+            // header-only result over the same buffer. That overwrite is
+            // visible to the port and must end the earlier binding.
+            env.story(slot, 1);
+            let c = env.open(slot);
+            let q = queue(MANUAL, MANUAL);
+            let mut a = Block::new(q, None);
+            let mut buf = Buf::new(big);
+            env.port.read_async(c, &[STORY], a.ptr());
+            let (_, n) = env.fetch(&mut a, &mut buf);
+            let image = buf.0.clone();
+            let (hr, count) = if name == "recycled_after_header_copy" {
+                env.port.read_blobs(c, &["header"], buf.len(), buf.ptr())
+            } else {
+                let mut h = Block::new(q, None);
+                env.port.read_async(c, &["header"], h.ptr());
+                env.fetch(&mut h, &mut buf)
+            };
+            assert!(hr == 0 && count == 1);
+            fact(x, "header_copy_hr", V::S(hr_name(hr)));
+            buf.0.copy_from_slice(&image);
+            env.apply(slot, buf.ptr(), n, x, "carrier");
+            fact(x, "truth", V::I(0));
+        }
+        "disjoint_header_copy" => {
+            // A header-only copy into a disjoint part of the same allocation
+            // leaves the payload binding intact.
+            env.story(slot, 1);
+            let c = env.open(slot);
+            let q = queue(MANUAL, MANUAL);
+            let mut a = Block::new(q, None);
+            let mut buf = Buf::new(2 * big);
+            env.port.read_async(c, &[STORY], a.ptr());
+            wait(a.ptr());
+            let (_, n) = env.port.read_result(a.ptr(), big, buf.ptr());
+            // SAFETY: the second half of the same allocation.
+            let half = unsafe { buf.ptr().add(big) };
+            let (hr, count) = env.port.read_blobs(c, &["header"], big, half);
+            assert!(hr == 0 && count == 1);
+            fact(x, "header_copy_hr", V::S(hr_name(hr)));
+            env.apply(slot, buf.ptr(), n, x, "carrier");
+            fact(x, "truth", V::I(1));
         }
         "failed_read" => {
             env.save(5, &[("header", b"synthetic header")]);

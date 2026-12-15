@@ -64,6 +64,9 @@ EXPECT = {
     "buffer_reuse_identical_bytes": (0, 0, 1),
     "title_copies_payload": (0, 0, 1),
     "recycled_address_identical_bytes": (1, 1, 0),
+    "recycled_after_header_copy": (0, 0, 0),
+    "recycled_after_async_header_copy": (0, 0, 0),
+    "disjoint_header_copy": (1, 0, 0),
     "failed_read": (0, 0, 0),
     "double_fetch_and_block_reuse": (1, 0, 0),
     "probe_disabled": (0, 0, 0),
@@ -119,7 +122,9 @@ def build(src, work, revision):
 def run_one(binary, work, scenario, saves=None, extra=None):
     saves = saves or Path(tempfile.mkdtemp(dir=work)) / "saves"
     saves.mkdir(parents=True, exist_ok=True)
-    out = Path(tempfile.mkstemp(dir=work, suffix=".jsonl")[1])
+    fd, name = tempfile.mkstemp(dir=work, suffix=".jsonl")
+    os.close(fd)  # the harness opens the path itself
+    out = Path(name)
     env = dict(os.environ, LFC_S06_SAVES=str(saves), LFC_S06_DELIVERY="1", **(extra or {}))
     proc = subprocess.run([str(binary), scenario, str(out)], env=env, check=True,
                           capture_output=True, text=True, timeout=60)
@@ -192,13 +197,36 @@ def observe(larp, revision, work):
     return result
 
 
-def replay(observed):
-    """Replays the records through the S05 validator. Returns failures."""
+def replay(observed, revisions=None):
+    """Replays the records through the S05 validator. Returns failures and
+    report lines. Every required revision must be present with exactly the
+    expected scenarios, so an empty or partial fixture never passes."""
     failures, lines = [], []
-    for revision, scenarios in observed.items():
-        if revision.startswith("_"):
+    revisions = sorted(REVISIONS) if revisions is None else list(revisions)
+    if not isinstance(observed, dict):
+        return [(None, None, None, "fixture is not an object")], ["fixture is not an object"]
+    for revision in sorted(set(observed) - set(REVISIONS) - {"_provenance"}):
+        failures.append((revision, None, None, "unknown revision"))
+        lines.append(f"{revision:8} unknown revision")
+    for revision in revisions:
+        scenarios = observed.get(revision)
+        if not isinstance(scenarios, dict) or not scenarios:
+            failures.append((revision, None, None, "missing revision"))
+            lines.append(f"{revision:8} missing revision")
             continue
+        for name in sorted(set(EXPECT) - set(scenarios)):
+            failures.append((revision, name, None, "missing scenario"))
+            lines.append(f"{revision:8} {name:36} missing scenario")
         for name, case in scenarios.items():
+            if name not in EXPECT:
+                failures.append((revision, name, None, "unexpected scenario"))
+                lines.append(f"{revision:8} {name:36} unexpected scenario")
+                continue
+            if not (isinstance(case, dict) and isinstance(case.get("records"), list)
+                    and isinstance(case.get("facts"), dict)):
+                failures.append((revision, name, None, "malformed case"))
+                lines.append(f"{revision:8} {name:36} malformed case")
+                continue
             got = evaluate(case["records"], case["facts"])
             want = expected(name, revision)
             ok = (got["supported"], got["false"], got["missed"]) == want
@@ -206,13 +234,29 @@ def replay(observed):
                          f"{got['false']} missed {got['missed']} {'ok' if ok else 'MISMATCH'}")
             if not ok:
                 failures.append((revision, name, got, want))
-        missing = set(EXPECT) - set(scenarios)
-        failures += [(revision, m, None, "missing") for m in sorted(missing)]
     return failures, lines
 
 
 def comparable(case):
-    return dict(facts=case["facts"], records=case["records"])
+    if not isinstance(case, dict):
+        return None
+    return dict(facts=case.get("facts"), records=case.get("records"))
+
+
+def drift(fresh, old, revisions):
+    """Scenarios whose fresh observation differs from the fixture, in either
+    direction, plus a changed pinned revision."""
+    out = []
+    for rev in revisions:
+        if old.get("_provenance", {}).get(rev) != REVISIONS[rev]:
+            out.append((rev, "_provenance"))
+        new_cases, old_cases = fresh.get(rev, {}), old.get(rev, {})
+        if not isinstance(old_cases, dict):
+            old_cases = {}
+        for name in sorted(set(new_cases) | set(old_cases)):
+            if comparable(new_cases.get(name)) != comparable(old_cases.get(name)):
+                out.append((rev, name))
+    return out
 
 
 def main():
@@ -250,30 +294,32 @@ def main():
             fresh = {"_provenance": {r: REVISIONS[r] for r in revisions}}
             for rev in revisions:
                 fresh[rev] = observe(args.larp, rev, work)
-            failures, lines = replay(fresh)
+            failures, lines = replay(fresh, revisions)
             print("\n".join(lines))
-            if fixture.exists():
-                old = json.loads(fixture.read_text())
-                for rev in revisions:
-                    drift = [n for n in fresh[rev]
-                             if comparable(fresh[rev][n]) != comparable(old.get(rev, {}).get(n, {}))]
-                    print(rev, "matches observed.json" if not drift else f"differs: {drift}")
+            old = json.loads(fixture.read_text()) if fixture.exists() else {}
+            changed = drift(fresh, old, revisions)
+            for rev in revisions:
+                names = [n for r, n in changed if r == rev]
+                print(rev, "matches observed.json" if not names else f"differs from observed.json: {names}")
             if args.write:
-                if not fixture.exists():
-                    old = {}
                 merged = {**old, **fresh,
                           "_provenance": {**old.get("_provenance", {}), **fresh["_provenance"]}}
                 fixture.write_text(json.dumps(merged, indent=1, sort_keys=True) + "\n")
-            sys.exit(1 if failures else 0)
+                print("wrote observed.json")
+            elif changed:
+                print("fixture drift: rerun with --write after review")
+            sys.exit(1 if failures or (changed and not args.write) else 0)
         finally:
             if not getattr(args, "keep", False):
                 shutil.rmtree(work, ignore_errors=True)
             else:
                 print("kept", work)
+    if not fixture.exists():
+        sys.exit("observed.json is missing")
     observed = json.loads(fixture.read_text())
     failures, lines = replay(observed)
     print("\n".join(lines))
-    print("replayed observed.json:", "ok" if not failures else f"{len(failures)} mismatches")
+    print("replayed observed.json:", "ok" if not failures else f"{len(failures)} failures")
     sys.exit(1 if failures else 0)
 
 

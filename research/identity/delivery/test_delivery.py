@@ -172,6 +172,7 @@ class Ambiguity(unittest.TestCase):
 
     def test_carrier_outcomes(self):
         want = {"async_manual": "bound", "sync_read": "bound", "buffer_reuse_reported": "bound",
+                "recycled_after_header_copy": "superseded", "disjoint_header_copy": "bound",
                 "buffer_reuse_late_report": "changed", "buffer_reuse_identical_bytes": "bound",
                 "title_copies_payload": "unbound", "recycled_address_identical_bytes": "bound"}
         for name, c in want.items():
@@ -179,6 +180,38 @@ class Ambiguity(unittest.TestCase):
         for rev in REVISIONS:
             f = OBSERVED[rev]["buffer_reuse_identical_bytes"]["facts"]
             self.assertEqual((f["carrier_req"], f["truth"]), (2, 1))  # misattributed
+
+    def test_visible_overwrite_ends_the_binding(self):
+        """Review regression: a header-only copy (sync or async) over the
+        payload buffer is visible to the port and must end the binding, even
+        if the title later restores identical payload bytes there."""
+        for rev in REVISIONS:
+            for name in ("recycled_after_header_copy", "recycled_after_async_header_copy"):
+                case = OBSERVED[rev][name]
+                self.assertEqual(case["facts"]["carrier"], "superseded", (rev, name))
+                self.assertEqual(case["facts"]["header_copy_hr"], "S_OK")
+                got = delivery.evaluate(**case)
+                self.assertEqual((got["supported"], got["false"]), (0, 0), (rev, name))
+                headers = [r for r in case["records"] if r["kind"] == "result" and r.get("blob") == "header"]
+                self.assertEqual(len(headers), 1)
+                self.assertEqual(headers[0]["buf"], 1)  # same buffer as the payload
+
+    def test_disjoint_copy_keeps_the_binding(self):
+        for rev in REVISIONS:
+            case = OBSERVED[rev]["disjoint_header_copy"]
+            self.assertEqual(case["facts"]["carrier"], "bound")
+            bufs = [r["buf"] for r in case["records"] if r["kind"] == "result"]
+            self.assertEqual(len(set(bufs)), 2)  # different addresses, one allocation
+            self.assertEqual(delivery.evaluate(**case)["supported"], 1)
+
+    def test_buffer_base_never_matches(self):
+        """Only the payload's own data pointer can bind; a base pointer
+        proves nothing about which blob is deserialized."""
+        for rev in REVISIONS:
+            f = OBSERVED[rev]["sync_read"]["facts"]
+            self.assertTrue(f["base_is_not_payload"])
+            self.assertEqual(f["carrier_at_base"], "unbound")
+            self.assertEqual(f["carrier"], "bound")
 
     def test_recycled_identical_bytes_is_a_false_confirmation(self):
         for rev in REVISIONS:
@@ -226,6 +259,61 @@ class Ambiguity(unittest.TestCase):
             self.assertEqual((got["supported"], got["contested"]), (1, 1))
 
 
+class Driver(unittest.TestCase):
+    """The driver must fail loudly on incomplete or drifting evidence."""
+
+    def reasons(self, observed, revisions=None):
+        return {(f[0], f[1], f[3]) for f in delivery.replay(observed, revisions)[0]
+                if isinstance(f[3], str)}
+
+    def test_empty_fixture_fails(self):
+        for empty in ({}, {"_provenance": {}}, {"local": {}, "upstream": {}}):
+            self.assertEqual(self.reasons(empty), {("local", None, "missing revision"),
+                                                   ("upstream", None, "missing revision")})
+        self.assertEqual(self.reasons([]), {(None, None, "fixture is not an object")})
+
+    def test_missing_unknown_and_malformed_cases_are_reported(self):
+        partial = copy.deepcopy(OBSERVED)
+        del partial["local"]["late_cancel"]
+        partial["upstream"]["invented"] = {"records": [], "facts": {}}
+        partial["upstream"]["sync_read"] = {"records": "x"}
+        partial["mystery"] = {}
+        self.assertEqual(self.reasons(partial), {
+            ("local", "late_cancel", "missing scenario"),
+            ("upstream", "invented", "unexpected scenario"),
+            ("upstream", "sync_read", "malformed case"),
+            ("mystery", None, "unknown revision")})
+        self.assertEqual(self.reasons(partial, ["local"]) & {("local", "late_cancel", "missing scenario")},
+                         {("local", "late_cancel", "missing scenario")})
+
+    def test_drift_is_detected_in_both_directions(self):
+        revs = ["local"]
+        self.assertEqual(delivery.drift(OBSERVED, OBSERVED, revs), [])
+        fresh = copy.deepcopy(OBSERVED)
+        fresh["local"]["sync_read"]["facts"]["count"] = 3
+        del fresh["local"]["late_cancel"]
+        fresh["local"]["new_case"] = {"records": [], "facts": {}}
+        self.assertEqual(delivery.drift(fresh, OBSERVED, revs),
+                         [("local", "late_cancel"), ("local", "new_case"), ("local", "sync_read")])
+        self.assertIn(("local", "_provenance"), delivery.drift(OBSERVED, {}, revs))
+
+    def test_run_one_closes_its_temporary_file(self):
+        work = Path(tempfile.mkdtemp(prefix="lfc-s06-fd-"))
+        try:
+            fake = work / "fake-harness"
+            fake.write_text('#!/bin/sh\necho \'{"t":1,"src":"host","epoch":"x","kind":"epoch"}\' > "$2"\n'
+                            'echo \'{"truth":0}\'\n')
+            fake.chmod(0o755)
+            before = len(os.listdir("/proc/self/fd"))
+            for _ in range(20):
+                rows, facts, _ = delivery.run_one(fake, work, "any")
+            self.assertEqual((len(rows), facts), (1, {"truth": 0}))
+            self.assertEqual(len(os.listdir("/proc/self/fd")), before)
+        finally:
+            import shutil
+            shutil.rmtree(work, ignore_errors=True)
+
+
 @unittest.skipUnless(os.environ.get("LFC_S06_LARP"), "set LFC_S06_LARP to rebuild against the port")
 class Rebuild(unittest.TestCase):
     def test_fresh_observation_matches_fixture(self):
@@ -235,8 +323,7 @@ class Rebuild(unittest.TestCase):
         finally:
             import shutil
             shutil.rmtree(work, ignore_errors=True)
-        for name, case in fresh.items():
-            self.assertEqual(delivery.comparable(case), delivery.comparable(OBSERVED["local"][name]), name)
+        self.assertEqual(delivery.drift({"local": fresh}, OBSERVED, ["local"]), [])
 
 
 if __name__ == "__main__":
