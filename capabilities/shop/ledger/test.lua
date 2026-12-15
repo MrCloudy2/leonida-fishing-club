@@ -158,11 +158,18 @@ case("main.lua still reads the ledger file", function()
     assert(files["phone.txt"]:find("Shore owned", 1, true) == nil)   -- clock absent in the harness
 end)
 
-case("a legacy writer drops the shop block; the ledger locks and never regenerates it", function()
+case("main.lua without a verified owner never writes a managed ledger (E02e)", function()
     local files = copyFiles(loop.files)
-    playClub({{CHUB, "0.5"}}, files, 222)   -- unchanged main.lua lands a fish and saves
-    assert(not files["club.txt"]:find("\nshop ", 1, true), "main.lua discards unknown lines")
-    -- What main.lua keeps: header, claim, serial, cup, member, capacity, kept lines with flags.
+    local club, anchor = files["club.txt"], files["shop-anchor.txt"]
+    playClub({{CHUB, "0.5"}}, files, 222)   -- no club_evidence: owner unknown
+    assert(files["club.txt"] == club and files["shop-anchor.txt"] == anchor)
+    assert(files["phone.txt"]:find("# CLUB NEEDS REVIEW\nClub save owner unknown", 1, true))
+end)
+
+case("an older legacy writer drops the shop block; the ledger locks and never regenerates it", function()
+    local files = copyFiles(loop.files)
+    -- What a 0.3.1 main.lua writes after a landing: every line except the shop block.
+    files["club.txt"] = table.concat(clubLines(files["club.txt"]), "\n").."\n"
     assert(files["club.txt"]:find("\ncapacity 9\n", 1, true) and files["club.txt"]:find("\nkept "..BLUEGILL.." 9 1\n", 1, true))
     local st = memory(files)
     local v = L.load(st, cat, JASON)

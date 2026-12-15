@@ -9,10 +9,15 @@
 --   shop end <digest>      digest of every byte before this line
 -- shop-anchor.txt holds "anchor v1 <owner> <revision> <digest>" for the last revision known
 -- to be committed. It survives a legacy writer that drops the shop block.
-local here = (debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "./")
-local shop = dofile(here.."../shop.lua")
+-- ViceHook's sandbox has no dofile, io or debug: the Club loads shop.lua itself and passes it.
+local shop = ...
+if type(shop) ~= "table" then
+    local here = (debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "./")
+    shop = dofile(here.."../shop.lua")
+end
 
 local L = {CLUB="club.txt", ANCHOR="shop-anchor.txt", shop=shop}
+local copyState, clubStep   -- defined with main.lua's save rules below
 
 -- Two 32-bit FNV-style digests, 16 hex digits. Detects truncation and edits, not attacks.
 local function digest(text)
@@ -253,10 +258,79 @@ function L.import(storage, cat, identity)
     return v
 end
 
+-- main.lua's own saves (E02e) ------------------------------------------------------------
+-- Once imported, main.lua writes club.txt only through this step. It may change its own lines
+-- (cup, fish, order, recent, challenges, last catch, seq) and three shared fields, under rules
+-- taken from main.lua: landings never go backwards; credit only grows with landings, by at
+-- most the largest contract reward plus a timed challenge per landing; a wallet claim opens
+-- for the whole balance with the next wallet serial and settles once, paid (minus its amount)
+-- or blocked (unchanged), or moves to review. Pass, expiry, capacity, kept lines, receipts,
+-- shop serial and guard stay as stored. Anything else refuses and nothing is written.
+L.MAX_REWARD = 150 + 125   -- Heavy Lifter plus a timed challenge, checked against main.lua in tests
+
+copyState = function(s, cat)
+    return assert(shop.decode(shop.encode(s), cat))
+end
+
+local function claimOf(c)
+    if c == "idle" then return "idle" end
+    local serial, amount = c:match("^claim %d+ (%d+) (%d+) %d+ %d+$")
+    if serial then return "claim", math.tointeger(tonumber(serial)), math.tointeger(tonumber(amount)) end
+    if c:match("^review ") then return "review" end
+end
+
+clubStep = function(base, cat, old, new)
+    if type(new) ~= "table" or #new < 4 then return nil, "malformed club save" end
+    for i = 1, #new do
+        local line = new[i]
+        if type(line) ~= "string" or #line > 512 or line:find("[\r\n]") or line:sub(1, 5) == "shop "
+            or line:match("^shop$") then
+            return nil, "malformed club save"
+        end
+    end
+    for k in pairs(new) do
+        if math.type(k) ~= "integer" or k < 1 or k > #new then return nil, "malformed club save" end
+    end
+    local at, was = locate(new), locate(old)
+    if not at or not was then return nil, "malformed club save" end
+    -- Kept lines are shop-owned, including the original flags of legacy entries.
+    if #at.kept ~= #was.kept then return nil, "club save changes shop fields" end
+    for i, k in ipairs(at.kept) do
+        if new[k.i] ~= old[was.kept[i].i] then return nil, "club save changes shop fields" end
+    end
+    local _, _, total, pending = new[1]:match(HEADER)
+    total, pending = math.tointeger(tonumber(total)), math.tointeger(tonumber(pending))
+    local w0 = math.tointeger(tonumber(old[4]:match("^serial (%d+)$")))
+    local w1 = math.tointeger(tonumber(new[4]:match("^serial (%d+)$")))
+    if not total or not pending or not w0 or not w1 then return nil, "malformed club save" end
+    local claim = new[3]
+    local k0, s0, a0 = claimOf(base.claim)
+    local k1, s1, a1 = claimOf(claim)
+    local dt, dp = total - base.total, pending - base.pending
+    local ok = false
+    if not k0 or not k1 or dt < 0 then
+        ok = false
+    elseif claim == base.claim then
+        ok = w1 == w0 and dp >= 0 and dp <= L.MAX_REWARD*dt
+    elseif k0 == "idle" and k1 == "claim" then
+        ok = dt == 0 and dp == 0 and w1 == w0+1 and s1 == w1 and a1 == base.pending and a1 > 0
+    elseif k0 == "claim" and k1 == "idle" then
+        ok = dt == 0 and w1 == w0 and (dp == 0 or dp == -a0)
+    elseif k0 == "claim" and claim == "review "..base.claim then
+        ok = dt == 0 and dp == 0 and w1 == w0
+    end
+    if not ok then return nil, "club save not allowed" end
+    local n = copyState(base, cat)
+    n.total, n.pending, n.claim = total, pending, claim
+    if not shop.validate(n, cat) or not agree(new, n) then return nil, "club save changes shop fields" end
+    return n, "saved"
+end
+
 -- Applies one shop operation to a base state taken from storage. Rules come from shop.lua.
 -- op = {kind="keep", catch=, ctx=, stow=} | {kind="confirm", quote=, ctx=} | {kind="rollover", session=}
-local function apply(base, cat, op)
+local function apply(base, cat, op, club)
     if type(op) ~= "table" then return nil, "unknown operation" end
+    if op.kind == "club" then return clubStep(base, cat, club, op.lines) end
     if base.claim ~= "idle" then return nil, "wallet claim pending" end
     if op.kind == "rollover" then return shop.rollover(base, op.session) end
     if op.kind == "keep" then
@@ -269,6 +343,16 @@ local function apply(base, cat, op)
         return shop.keep(base, cat, catch, op.ctx)
     elseif op.kind == "confirm" then
         return shop.confirm(base, cat, op.quote, op.ctx)
+    elseif op.kind == "discard" then
+        local n = copyState(base, cat)
+        for i, e in ipairs(n.cooler) do
+            if e.id == op.id then
+                table.remove(n.cooler, i)
+                if not shop.validate(n, cat) then return nil, "refused" end
+                return n, op.id
+            end
+        end
+        return nil, "unknown entry"
     end
     return nil, "unknown operation"
 end
@@ -280,20 +364,24 @@ end
 function L.commit(storage, cat, view, op)
     if type(view) ~= "table" then return nil, "unknown view" end
     if view.locked then return nil, view.locked end
-    if view.readonly then return nil, view.readonly end
+    -- A new session waiting on an old claim still records landings and settles the claim.
+    if view.readonly and not (type(op) == "table" and op.kind == "club"
+        and view.readonly == "wallet claim pending") then
+        return nil, view.readonly
+    end
     local text, rawAnchor = storage.read(L.CLUB), storage.read(L.ANCHOR)
     if text ~= view.text or rawAnchor ~= view.anchorText then return nil, "stale snapshot" end
     local cur, why = inspect(text, rawAnchor, cat, {owner=view.owner})
     if not cur then return nil, why end
     if cur.locked then return nil, cur.locked end
-    local n, result, prior = apply(cur.state, cat, op)
+    local n, result, prior = apply(cur.state, cat, op, cur.club)
     if not n then return nil, result, prior end
     -- Never let club.txt run two revisions ahead of the anchor: repair a lagging anchor first.
     if cur.anchorLag and not write(storage, L.ANCHOR, anchorText(cur.owner, cur.revision, text)) then
         view.locked = "ambiguous write"
         return nil, "anchor write failed"
     end
-    local out = render(cur.club, n, cur.revision+1, cur.state, digest(text))
+    local out = render(op.kind == "club" and op.lines or cur.club, n, cur.revision+1, cur.state, digest(text))
     if not write(storage, L.CLUB, out) then
         view.locked = "ambiguous write"
         return nil, "ambiguous write"
@@ -354,6 +442,25 @@ end
 -- game confirmed the fish was stowed. Anything else refuses before the shop is asked.
 function L.keep(storage, cat, view, catch, ctx, stow)
     return act(storage, cat, view, {kind="keep", catch=catch, ctx=ctx, stow=stow})
+end
+
+-- main.lua's own save: lines is main.lua's club.txt without a shop block, as a list of lines.
+function L.save(storage, cat, view, lines)
+    return act(storage, cat, view, {kind="club", lines=lines})
+end
+
+-- Removes one cooler entry by id (the Club's discard button). No credit changes.
+function L.discard(storage, cat, view, id)
+    return act(storage, cat, view, {kind="discard", id=id})
+end
+
+-- Storage over ViceHook 0.9.0's vh.read_file and vh.write_file (temp file and rename, raises
+-- on failure, returns nothing on success).
+function L.vh(vh)
+    return {
+        read=function(name) return vh.read_file(name) end,
+        replace=function(name, text) vh.write_file(name, text); return true end,
+    }
 end
 
 -- Plain storage over a directory (temp file and rename). Tests use an injected one.

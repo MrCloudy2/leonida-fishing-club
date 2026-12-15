@@ -1,11 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+# The Club script folder. ViceHook loads files from that folder only, so the shared ledger
+# modules ship flat beside main.lua.
+club=(Club/main.lua Club/manifest.ini Club/species.txt Club/guide.txt capabilities/shop/shop.lua capabilities/shop/ledger/ledger.lua)
+if [[ ${1:-} == --scripts ]]; then
+    # Offline: stage only the script folder, for tests. No DLLs needed.
+    dest="${2:?usage: package.sh --scripts DIR}"
+    rm -rf "$dest"; mkdir -p "$dest"
+    cp "${club[@]}" "$dest/"
+    exit 0
+fi
 build="${CLUB_BUILD:-../mod-dev/build-club}"
 dest="$build/FishingClub-0.3.1-test"
 mkdir -p "$dest"/{mods/scripts/Club,notices,phone-source,phone,docs,research}
 cp "$build/out/ViceHook.dll" "$build/phone/club_phone.dll" "$dest/mods/"
-cp Club/{main.lua,manifest.ini,species.txt,guide.txt} "$dest/mods/scripts/Club/"
+cp "${club[@]}" "$dest/mods/scripts/Club/"
 cp README.md ROADMAP.md TASKS.md CLAUDE.md AGENTS.md CONTRIBUTING.md LICENSE NOTICE.md Kerosene-LICENSE "$dest/"
 mkdir -p "$dest"/{tasks,capabilities/{markers,models}}
 cp tasks/*.md "$dest/tasks/"
@@ -16,7 +26,7 @@ cp phone/{README.md,LICENSE,club.svg} "$dest/phone/"
 cp -r "$build"/phone/{club.rgba,log.rgba,club.svg,log.svg,Cargo.lock,Cargo.toml,src,LICENSE,FONT-LICENSE,DejaVuSans-Bold.ttf} "$dest/phone-source/"
 cp Kerosene-LICENSE "$build"/vicehook/{LICENSE,NOTICE.md,data/LICENSE-nativedb} "$dest/notices/"
 cp "$build/minhook/LICENSE.txt" "$dest/notices/MinHook.txt"
-(cd "$dest" && sha256sum mods/*.dll mods/scripts/Club/{main.lua,manifest.ini,species.txt,guide.txt} > SHA256SUMS)
+(cd "$dest" && sha256sum mods/*.dll mods/scripts/Club/{main.lua,manifest.ini,species.txt,guide.txt,shop.lua,ledger.lua} > SHA256SUMS)
 python3 - "$dest" <<'PY'
 from pathlib import Path
 import sys,zipfile

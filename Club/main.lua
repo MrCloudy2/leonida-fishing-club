@@ -10,6 +10,55 @@ local jobs = {
 }
 local run = tostring(vh.session())
 local old = vh.read_file("club.txt")
+-- Shared ledger (E02e). Once shop-anchor.txt exists every club.txt write goes through
+-- ledger.lua, and only for a verified save owner. Without one the Club stops writing and asks
+-- for review, so a fallback can never overwrite the managed ledger. ViceHook 0.9.0 offers no
+-- owner, stow or mission evidence; tests inject vh.club_evidence. Without it nothing changes.
+local ANCHOR="shop-anchor.txt"
+local evidence=rawget(vh,"club_evidence")
+local shop,ledger,cat,store,view,review
+local function proof(name,...)
+    local fn=type(evidence)=="table" and rawget(evidence,name)
+    if type(fn)~="function" then return nil end
+    local ok,v=pcall(fn,...)
+    if ok then return v end
+end
+local function identity()
+    local id=proof("identity")
+    if type(id)=="table" and id.verified==true and type(id.owner)=="string" then
+        return {owner=id.owner,session=run,verified=true}
+    end
+end
+local function modules()
+    if ledger then return true end
+    local function get(name,...)
+        local text=vh.read_file(name)
+        local fn=text and load(text,"="..name,"t")
+        if not fn then return nil end
+        local ok,m=pcall(fn,...)
+        return ok and type(m)=="table" and m or nil
+    end
+    shop=get("shop.lua")
+    ledger=shop and get("ledger.lua",shop)
+    cat=ledger and shop.parse_catalogue(vh.read_file("species.txt") or "",vh.read_file("guide.txt") or "")
+    if not cat then ledger=nil return false end
+    store=ledger.vh(vh)
+    return true
+end
+local function open(id)
+    local v,why=ledger.load(store,cat,id)
+    if v and not v.locked then return v end
+    return nil,v and v.locked or why
+end
+if vh.read_file(ANCHOR) then
+    local id=identity()
+    if not id then review="Club save owner unknown"
+    elseif not modules() then review="Club ledger files missing"
+    else
+        view,review=open(id)
+        if view then old=view.text end
+    end
+end
 local last,seq,total,pending,stage,progress,first,best,lastCatch =
     "0",0,0,0,1,0,"-",0,"None yet"
 if old then
@@ -54,6 +103,11 @@ local function keepBlock()
     local tier=guide[offer.key].tier
     if legalTier()<tier then return "Buy "..licences[tier][1].." licence to keep this fish" end
     if #cooler>=capacity then return "Cooler full" end
+    if view then
+        if view.state.session~=run then return "Settle the wallet claim first" end
+        if proof("mission")~=false then return "Not during a mission" end
+        if type(proof("stow",offer.landing))~="table" then return "Stow not verified" end
+    end
 end
 local function licenceText()
     if level>0 and not minute then return "Checking expiry" end
@@ -141,7 +195,8 @@ end
 restore()
 for _,r in pairs(records) do r.order=r.order or r.seed or 0 end
 if last~=run then seq=0 end
-local function save()
+local adopt,hold,enrol,transact
+local function clubLines()
     local lines={string.format("v1 %s %d %d %d %d %d %s %d",run,seq,total,pending,stage,progress,first,best),
         lastCatch,claim,"serial "..serial,
         string.format("cup %d %d %d %d %d",round,entered,leader,previous,record)}
@@ -150,12 +205,95 @@ local function save()
     for _,entry in ipairs(cooler) do
         lines[#lines+1]=string.format("kept %s %d %d",entry.key,entry.oz,entry.legal and 1 or 0)
     end
-    for k,r in pairs(records) do
+    local order={}
+    for k in pairs(records) do order[#order+1]=k end
+    table.sort(order)
+    for _,k in ipairs(order) do
+        local r=records[k]
         lines[#lines+1]="order "..k.." "..(r.order or 0)
         lines[#lines+1]=string.format("fish %s %d %d %d",k,r.count,r.latest,r.biggest)
     end
     for _,v in ipairs(history) do lines[#lines+1]="recent "..v end
-    vh.write_file("club.txt",table.concat(lines,"\n").."\n")
+    return lines
+end
+local function save()
+    if review then return end
+    local lines=clubLines()
+    if not view then return vh.write_file("club.txt",table.concat(lines,"\n").."\n") end
+    if table.concat(lines,"\n")==table.concat(view.club,"\n") then return end
+    local v,why=ledger.save(store,cat,view,lines)
+    if not v then return hold(why,lines) end
+    adopt(v)
+end
+-- Shop-owned fields always come from the committed revision.
+adopt=function(v)
+    view=v
+    local s=v.state
+    total,pending,claim,level,expiry,capacity=s.total,s.pending,s.claim,s.level,s.expiry,s.capacity
+    serial=tonumber(v.club[4]:match("^serial (%d+)$"))
+    cooler={}
+    local i=0
+    for _,line in ipairs(v.club) do
+        local key,oz,flag=line:match("^kept (%x+) (%d+) ([01])$")
+        if key then
+            i=i+1
+            local e=s.cooler[i]
+            cooler[i]={key=key,oz=tonumber(oz),legal=flag=="1",id=e.id,sellable=e.legal}
+        end
+    end
+    -- A claim from the previous session has settled: close that session now.
+    if s.session~=run and claim=="idle" then
+        local id=identity()
+        local n,why=id and id.owner==v.owner and open(id)
+        if n then return adopt(n) end
+        review=why or "Club save owner unknown"
+    end
+end
+-- A failed or unconfirmed write. Continue only if the files show exactly what was meant.
+hold=function(why,lines)
+    local id=identity()
+    local v=id and id.owner==view.owner and open(id)
+    if v and lines and table.concat(v.club,"\n")==table.concat(lines,"\n") then return adopt(v) end
+    review=tostring(why)
+    vh.log("Club ledger review",review)
+    vh.notify("Club needs review: "..review)
+end
+-- Explicit, verified, one-time import of the current club.txt.
+enrol=function()
+    local id=identity()
+    if view or review or claim~="idle" or not id or not modules() then return end
+    save()
+    local v,why=ledger.import(store,cat,id)
+    if v then
+        adopt(v)
+        return vh.notify("Club ledger linked to this save")
+    end
+    if tostring(why):match("^uncertain") then review=why end
+    vh.notify("Club ledger not linked: "..tostring(why))
+end
+-- Pass, upgrade, keep and discard through the ledger. Refusals change nothing.
+transact=function(req)
+    local id=identity()
+    if not id or id.owner~=view.owner then return vh.notify("Club save owner unknown") end
+    if req.kind~="discard" and proof("mission")~=false then return vh.notify("Not during a mission") end
+    local v,why
+    if req.kind=="discard" then
+        v,why=ledger.discard(store,cat,view,req.id)
+    elseif req.kind=="keep" then
+        local c=req.offer
+        local catch={session=run,landing=c.landing,key=c.key,oz=c.oz}
+        local ctx={owner=view.owner,session=run,minute=minute,area=proof("area",c.landing)}
+        v,why=ledger.keep(store,cat,view,catch,ctx,proof("stow",c.landing))
+        if v then offer=nil end
+    else
+        local ctx={owner=view.owner,session=run,tick=vh.ticks(),minute=minute,channel="app"}
+        local q
+        q,why=ledger.quote(view,cat,ctx,req)
+        if q then v,why=ledger.confirm(store,cat,view,q,ctx) end
+    end
+    if v then return adopt(v) end
+    if view.locked or tostring(why):match("^uncertain") then return hold(why) end
+    vh.notify("Not saved: "..tostring(why))
 end
 local keys={}
 for key in pairs(fish) do keys[#keys+1]=key end
@@ -180,6 +318,10 @@ local function publish()
         actions[ticket.." "..id]=fn
         add("!"..ticket.." "..id.."|"..text)
     end
+    if review then add("# CLUB NEEDS REVIEW\n"..review.."\nNothing is saved until the files are checked") end
+    if not view and not review and identity() and claim=="idle" and modules() then
+        button("ledger","Link Club ledger to this save",function() enrol() end)
+    end
     add("# ANGLER   /   "..(total*10).." XP")
     add(total.." landed   /   $"..pending.." pending")
     local nextTier=licences[legalTier()+1]
@@ -192,6 +334,7 @@ local function publish()
     for i,t in ipairs(licences) do
         if minute and total*10>=t[2] and i>legalTier() and claim=="idle" and pending>=t[3] then
             button("tier"..i,"Buy "..t[1].." 7d  $"..t[3],function()
+                if view then return transact({kind="pass",tier=i}) end
                 if not minute or level>0 and legalTier()>=i or claim~="idle" or pending<t[3] then return end
                 pending=pending-t[3]
                 level,expiry=i,minute+7*1440
@@ -222,6 +365,7 @@ local function publish()
         else
             button("keep","Keep this fish",function()
                 if offer~=current or keepBlock() then return end
+                if view then return transact({kind="keep",offer=current}) end
                 cooler[#cooler+1]={key=current.key,oz=current.oz,legal=true}
                 offer=nil
             end)
@@ -238,13 +382,17 @@ local function publish()
         local label="Upgrade to "..slots.." slots   $"..cost
         if claim=="idle" and pending>=cost then
             button("expand",label,function()
+                if view then return transact({kind="upgrade"}) end
                 if upgrades[capacity]~=upgrade or claim~="idle" or pending<cost then return end
                 pending,capacity=pending-cost,slots
             end)
         else add("!|"..label.."   /   "..(claim=="idle" and "Need credit" or "Claim pending")) end
     end
     if #cooler>0 then
-        button("release","Discard first fish",function()table.remove(cooler,1)end)
+        button("release","Discard first fish",function()
+            if view then return transact({kind="discard",id=cooler[1].id}) end
+            table.remove(cooler,1)
+        end)
     end
     add("@Competition\n# FIVE-FISH CUP    /    ROUND "..round.."\n"..entered.." / 5 fish landed")
     add("# HEAVIEST THIS ROUND\n"..score(leader).."\n# LAST ROUND\n"..score(previous))
@@ -273,7 +421,8 @@ end
 local page=vh.page("Leonida Fishing Club")
 local display
 local function request()
-    if claim~="idle" or pending<1 then return end
+    if review or claim~="idle" or pending<1 then return end
+    if view and (identity() or {}).owner~=view.owner then return vh.notify("Club save owner unknown") end
     local ped=vh.native("PLAYER::PLAYER_PED_ID")
     local inv=vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED",ped)
     if not inv or inv==0 then return vh.notify("Wallet unavailable") end
@@ -311,6 +460,8 @@ display=function()
     page:info(job[1].."  |  $"..job[4])
     page:info(job[2].."  "..progress.."/"..job[3])
     page:info("Landed: "..total.."   XP: "..(total*10))
+    if review then page:info("Club needs review: "..review) end
+    if view then page:info("Club ledger revision "..view.revision) end
     page:info("Pending rewards: $"..pending)
     page:info("Last: "..lastCatch)
     if best>0 then page:info("Club best: "..weight(best)) end
@@ -319,6 +470,8 @@ display=function()
         local price=guide[v.key].price
         page:info(fish[v.key].." "..weight(v.oz)..(v.legal and " legal $"..price or " illicit $"..(price*60//100)))
     end
+    if review then return end
+    if not view and identity() and claim=="idle" and modules() then page:action("Link Club ledger to this save",function() enrol() end) end
     if claim~="idle" then page:info("Payment awaiting verification")
     elseif pending>0 then page:action("Claim $"..pending.." for current character",request) end
 end
@@ -336,7 +489,7 @@ local function landed(id,key,lb)
     remember(key,oz)
     total=total+1
     records[key].order=total
-    offer=guide[key] and {key=key,oz=oz,untilTick=vh.ticks()+90000} or nil
+    offer=guide[key] and {key=key,oz=oz,landing=id,untilTick=vh.ticks()+90000} or nil
     best=math.max(best,oz)
     local job=jobs[stage]
     if stage==1 or (stage==2 and first~=key) or (stage==3 and lb>=5) then
@@ -381,6 +534,10 @@ vh.on_frame(function()
     end
     if minute and (not ok or not stamp) then minute=nil;refresh=true end
     if offer and now>=offer.untilTick then offer=nil;refresh=true end
+    if review then
+        if refresh then display() end
+        return
+    end
     reconcile()
     local input=vh.read_file("action.txt")
     if input and actions[input] then
@@ -394,12 +551,14 @@ vh.on_frame(function()
     if not text or text:match("^(%d+)\n")~=run then return end
     for s,k,v in text:gmatch("\n(%d+) (%x+) (%S+) %d+") do
         local id=tonumber(s)
+        if review then return end
         if id>seq then
             if id>seq+1 then vh.log("Missing landings",seq+1,id-1) end
             landed(id,k,tonumber(v))
         end
     end
 end)
+if view then adopt(view) end
 if old and not old:find("\nserial ") then save() end
 display()
 vh.log("Club ready",run,"next contract",jobs[stage][1])

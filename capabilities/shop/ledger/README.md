@@ -1,6 +1,6 @@
 # E02b · One ledger for Club and shop
 
-**Offline adapter. Not wired into main.lua, the phone or the native build.** [E02b](../../../tasks/E02b.md) maps the real club.txt format onto the merged [E02a shop model](../README.md) and stores each change as one checkable revision. All shop rules come from [shop.lua](../shop.lua). This directory adds no prices, tiers or transition logic. No game, launcher, save, wallet or real file in the game folder was used.
+**Offline adapter, wired into Club/main.lua by [E02e](#e02e--the-club-saves-through-the-ledger) behind verified evidence that ViceHook 0.9.0 does not provide yet.** [E02b](../../../tasks/E02b.md) maps the real club.txt format onto the merged [E02a shop model](../README.md) and stores each change as one checkable revision. All shop rules come from [shop.lua](../shop.lua). This directory adds no prices, tiers or transition logic. No game, launcher, save, wallet or real file in the game folder was used.
 
 | File | Role |
 |---|---|
@@ -140,3 +140,64 @@ A locked view refuses every action. Recovery is manual review of both files.
 | [leonida-patrol · 208b453](https://github.com/Zockernext/leonida-patrol/tree/208b45342d157b7efdd8906daaa0277b388da3f9), GPL-3.0 | Charges first, then saves its own storage separately | Rejected ordering (E02a). No code |
 
 Searched GitHub for GTA VI save, ledger, journal and storage code in ViceHook, VISE and mod repositories. No GTA VI mod found that checksums a mod-owned save or detects a legacy rewrite. Nothing imported, so NOTICE.md is unchanged.
+
+## E02e · The Club saves through the ledger
+
+[E02e](../../../tasks/E02e.md) makes the ledger the single writer of club.txt once a save is linked. No game, save, wallet, launcher or live slot was used.
+
+### What changed
+
+| File | Change |
+|---|---|
+| [Club/main.lua](../../../Club/main.lua) | Managed mode once `shop-anchor.txt` exists. Every save, the app's pass, upgrade, keep and discard buttons, and the wallet claim go through the ledger. Record lines are written in sorted order so an unchanged state never makes a new revision |
+| [ledger.lua](ledger.lua) | `save` (main.lua's own changes, rules below), `discard`, `vh` storage over `vh.read_file`/`vh.write_file`, shop module injected because ViceHook has no `dofile` |
+| [club_test.lua](club_test.lua) | 12 cases on the packaged script folder in a ViceHook-shaped sandbox |
+| [package.sh](../../../package.sh) | Ships `shop.lua` and `ledger.lua` flat in `mods/scripts/Club/` and in SHA256SUMS. `--scripts DIR` stages only the script folder offline |
+
+### Modes
+
+| Situation | Club behaviour |
+|---|---|
+| No anchor, no verified owner (today's ViceHook) | Unchanged legacy Club. No ledger, no link offer |
+| No anchor, verified owner, claim idle | *Link Club ledger to this save* on the phone and in ViceMenu. Import only on that press, never silently |
+| Anchor, verified owner, clean load | Managed. Shop-owned fields always come from the committed revision |
+| Anchor, owner unknown or wrong, ledger files missing, or a locked file | *Club needs review*. No writes to club.txt or the anchor, no landings, actions or claims processed |
+| Write failed, torn or unconfirmed | Reload. Continue only if the files hold exactly the intended lines, otherwise review |
+| New session with an old claim | Read-only for shop actions. Landings and the claim settlement still save. Once the claim is idle the old session rolls over |
+
+Keeps need injected stow and area evidence for that landing and `mission == false`. Passes and upgrades need `mission == false` and the same owner. Discards and claims need the same owner.
+
+### Rules for main.lua's own saves (`ledger.save`)
+
+Landings never decrease. Credit grows only with landings, by at most $275 per landing (Heavy Lifter $150 plus a timed challenge $125, checked against main.lua). A claim opens for the whole balance with the next wallet serial, settles once (paid: minus its amount, blocked: unchanged) or moves to review. Pass, expiry, capacity, kept lines (including legacy flags), receipts, shop serial, guard and past sessions cannot change. Anything else refuses and writes nothing.
+
+### Evidence (`capabilities/shop/ledger/test.sh`)
+
+The test copies the script folder with `package.sh --scripts`, checks it matches the sources, and runs it with no `dofile`, `io`, `debug` or `require`, text-only `load`, plain file names and a raising `write_file`.
+
+- Legacy play without evidence is byte-for-byte the old format, with no anchor.
+- Explicit link, then Shore via the app, a verified keep (`111:11`, guard 11) and the 9-slot upgrade, all as receipts. Missing stow or unknown mission shows the reason and keeps nothing.
+- After more landings and a cold reload, receipts, shop serial, guard and ids are unchanged. The wallet header equals the shared balance. Landing 11 refuses as already kept.
+- Legacy simulated keeps import as `legacy:` entries, refuse a counter quote, and are removed by the discard button without flag changes.
+- Claim: the request writes `claim … ` and `serial 1`. Shop actions refuse while pending, landings still count, and *paid* subtracts exactly the claimed amount once. Across a restart an unknown claim goes to review with the shop session unchanged. A *blocked* answer settles to idle and rolls the session over.
+- An unknown owner, no evidence, Lucia's identity or a broken ledger.lua leave both files byte-identical and show review.
+- A failed write stops the Club, and a restart replays the journal without loss. A lost acknowledgement continues after readback. A torn write locks and every later start stays in review.
+- A second writer committing under the Club makes the next Club save stop with `stale snapshot`. The outside revision is not overwritten.
+- Save rules: credit without a landing, $276 on one landing, fewer landings, pass, capacity or kept-flag edits, a shop line, a forged claim and a wallet serial jump all refuse.
+
+### Live dependencies and rollback
+
+- **Evidence.** ViceHook 0.9.0 has no owner, stow or mission source. In real play the Club stays legacy until S01 identity and E01 stow evidence exist as an `vh.club_evidence` provider (or equivalent). That provider is the production gate.
+- **Counter.** The E02c/E02d counter must commit through the Club's own view in the same Lua state. A separate writer is detected as `stale snapshot` and stops the Club for review.
+- **Runtime.** Atomic replace, the fixed `.tmp` name and two-file ordering on Proton remain as listed above. The instruction budget (50M per call) was not measured with a large club.txt.
+- **Rollback.** Before linking, nothing changes. After linking, restore the backed-up club.txt and delete shop-anchor.txt together, with the matching game save. Restoring club.txt alone locks by design. A 0.3.1 main.lua over a linked file drops the block, and the ledger locks rather than re-importing.
+
+### Prior art · 15 December 2026
+
+| Source (pinned) | Mechanism | Decision |
+|---|---|---|
+| [ViceHook template-lua README · c4f3532](https://github.com/0x000NULL/vicehook/blob/c4f35328796b0b5119c0e2b1412a7839b10870fe/template-lua/README.md#L42-L43), MIT | Sandbox has no `io`, `require` or `debug`. For several files, `load` text read with `vh.read_file` | Adopted. main.lua loads shop.lua and ledger.lua this way and injects shop. No code copied. The local build source of `luahost.cpp` is byte-identical to that commit (sandbox, flat names, raising `write_file`) |
+| [VISE wiki](https://github.com/letilav0/VISE/wiki), MIT | Hosts ViceHook mods alongside its own plugins | Not adopted. Coexistence under VISE was not tested. One Club state must remain the only writer |
+| Web search for multi-file ViceHook mods and single-writer mod saves | No other Lua mod with a checksummed shared save found | Nothing to reuse |
+
+No third-party code, data or assets added, so NOTICE.md is unchanged.
