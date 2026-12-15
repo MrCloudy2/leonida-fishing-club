@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · [E01a](tasks/E01a.md) is merged as an offline component. [F02](tasks/F02.md) is complete. F04c is complete. The VODKA upgrade has the live slot. S05 is complete. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · VODKA 0.7.5 is the verified test default. The live slot is free. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 

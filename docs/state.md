@@ -43,13 +43,13 @@ E01a merged in #9 at c311a58 after five review fixes. The offline C++ controller
 
 S05 merged in #11 after six review fixes. The [offline validator](../research/identity/S05.md) found no supported load confirmations across 28 story reads. Three read-to-world associations lacked independent evidence. Persistence and payment recovery still require verified delivery, world activation and save lineage. The next offline step is to test request correlation across the port and title boundary.
 
-F04c merged in #12. Button input stayed active for 1.2–1.7 seconds after release in 38 measured cases. Three measured stick releases took at most 59 ms. See [input response](../capabilities/reeling/response.md). No live scaling. The VODKA upgrade has exclusive access pending verification.
+F04c merged in #12. Button input stayed active for 1.2–1.7 seconds after release in 38 measured cases. Three measured stick releases took at most 59 ms. See [input response](../capabilities/reeling/response.md). No live scaling. The VODKA upgrade followed these trials.
 
 The owner prioritizes easier late-game fishing with large lures. Prototype [F05](../tasks/F05.md) first to compare rank-based tension cues. Keep faster reeling open pending player-only input and cleanup evidence. Break timing remains unverified. No new gameplay benefits are active.
 
 ### Parallel offline assignments · 15 December 2026
 
-- F05 starts fresh using the short F04c handoff and corrected replay. The previous input researcher is busy verifying the runtime. Only the upgrade has game access.
+- F05 starts fresh using the short F04c handoff and corrected replay. The previous input researcher is busy verifying the runtime. The upgrade held game access during this assignment.
 - C01 starts fresh. The catalogue and prior art provide the species evidence needed for an independent audit. The save researcher’s history has little overlap.
 - P01 starts fresh. The phone fixture and SDK brief give a smaller starting point than the Keep transaction history. Keep app registration and invitation experiments isolated from production.
 
@@ -65,10 +65,16 @@ F05 merged in #15. The [offline tension prototype](../capabilities/tension/READM
 - F05b starts fresh. The merged Python oracle includes review corrections and the next work is native rendering, a different implementation from the replay.
 - S06 starts fresh. The merged S05 contract supersedes the earlier validator context. The new work concerns port-side instrumentation and buffer lifetimes.
 
-All three remain offline. The runtime upgrade retains exclusive game access.
+All three assignments completed offline.
 
 F03 merged in #16. The [selection replay](../research/selection/README.md) found ten eligible trace landings across two sessions. At a one-second cutoff, recent sightings identified four species correctly versus six for the most common species in the training data. All eight traced weights first appeared at landing. Keep landing-only rewards. Future trials need synchronized phase, species and weight observations across independent sessions.
 
 F05b merged in #18. The [native cue](../capabilities/tension-native/README.md) matched the Python model on ten archived fights at all five ranks. Re-enabling requires a supported non-hooked sample. Nothing is installed. Live placement, readability, repaint cost and large-lure benefits remain unverified.
 
 S06 merged in #17. Both pinned Larp builds reproduced the [delivery diagnostic](../research/identity/delivery/README.md). Overlapping header writes invalidate bindings. A simulated title recycling identical bytes at the same address still produced a false confirmation on both builds. A pointer and digest cannot establish ownership. Require independent title-side request identity and activation evidence before enabling persistence or payments. No live port changes.
+
+## VODKA verification · 15 December 2026
+
+The default test runtime is 0.7.5 (926b76cb0a93-20261215054955) with ViceHook 0.9.0. The live slot is free. On disposable copies the controller, one landing, Club phone and Catch Log worked. A warm relaunch reached free roam in 31 seconds. Both gameplay and relaunch shut down cleanly. The original saves, Proton prefix and mods matched the pre-upgrade manifests. Primary saves were not loaded. The previous runtime and cache remain available for local rollback.
+
+Allow for an A press on the title screen. Seven handled first-chance exceptions at ViceHook.dll+0x719b6 occurred around the landing. The same signature was seen on 0.7.0. It did not recur on the warm relaunch. Check it on future landings. Earlier research still describes its original builds. The standalone tension display was not installed or tested here.
