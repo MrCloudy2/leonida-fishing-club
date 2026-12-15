@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · [E01a](tasks/E01a.md) is merged as an offline component. [F02](tasks/F02.md) is complete. The live slot is free. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · [E01a](tasks/E01a.md) is merged as an offline component. [F02](tasks/F02.md) is complete. F04c owns the live slot for read-only reel input trials. S05 is offline only. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -12,6 +12,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [S02 — Read-only identity probe](tasks/S02.md) | [Merged #4](https://github.com/MrCloudy2/leonida-fishing-club/pull/4) · incomplete identity evidence | Before production ledger changes |
 | [S03 — Load evidence replay](tasks/S03.md) | [Merged #5](https://github.com/MrCloudy2/leonida-fishing-club/pull/5) · offline replay | Load completion validation |
 | [S04 — Confirm a selected load](tasks/S04.md) | [Merged #8](https://github.com/MrCloudy2/leonida-fishing-club/pull/8) · completion unproven | Save ownership |
+| S05 — Trace load completion | Assigned · offline only | Save ownership |
 | [E01 — Real keep and release](tasks/E01.md) | Prototype only · final integration requires S01 implementation | 0.5 legal retention |
 | [E01a — Keep acknowledgement](tasks/E01a.md) | [Merged #9](https://github.com/MrCloudy2/leonida-fishing-club/pull/9) · offline only | Before native Keep activation |
 | [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | 0.5 dock loop |
@@ -21,6 +22,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [F03 — Species selection and weight](tasks/F03.md) | After F01 | 0.4 selection evidence |
 | [F04a — Offline skill prototype](tasks/F04a.md) | [Merged #3](https://github.com/MrCloudy2/leonida-fishing-club/pull/3) · simulation | F04 rank and adapter tests |
 | [F04b — Reel input observation](tasks/F04b.md) | [Merged #6](https://github.com/MrCloudy2/leonida-fishing-club/pull/6) · six baseline fights | Before native scaling |
+| F04c — Match physical input to reel response | Assigned · exclusive read-only live slot | F04 scaling decision |
 | [F04 — Earned reel speed](tasks/F04.md) | After F04a · persistence requires verified ownership and mission checks | 0.4 skill trials |
 | [C01 — Field guide and additional species](tasks/C01.md) | Ready · independent | 0.6 species validation |
 | [P01 — Magazine introduction and phone SDK](tasks/P01.md) | Ready · independent | 0.5 invitation and 0.6 app API |

@@ -34,4 +34,9 @@ F04a merged in #3 at 2023841 with 18 passing simulator tests. F04b merged in #6 
 
 E01a merged in #9 at c311a58 after five review fixes. The offline C++ controller and Lua authority pass fault and replay tests. Before native integration verify stow evidence, ownership, mission exclusion, durable replay protection and the 500 ms exit window. Test phone actions racing a delayed release. No live activation.
 
-[F02](../research/fight-trials.md) merged in #10. Seven button-mode fights across two sessions reproduced a tension signal and a 0.9 pull ratio across 12 burst transitions. No confirmed breaks. Stick trials and independent loss annotations remain open. The live slot is free. Automate routine work and reserve owner prompts for gameplay.
+[F02](../research/fight-trials.md) merged in #10. Seven button-mode fights across two sessions reproduced a tension signal and a 0.9 pull ratio across 12 burst transitions. No confirmed breaks. Stick trials and independent loss annotations remain open. F04c now holds the live slot. Automate routine work and reserve owner prompts for gameplay.
+
+### Dispatch · 15 December 2026
+
+- F04c uses a fresh chat with the F02 checkout. The short handoff and captures cover the setup, and the long prior chat predates the merged analysis corrections. Compare physical input and processed reel response across release, calm, struggle and stick use. No scaling.
+- S05 uses a fresh chat with the S04 checkout. The latest chat focused on Keep and the S04 report isolates the missing evidence. Trace request identity through delivery and world activation offline, test ambiguity and define the smallest diagnostic needed. No port edits or game access.
