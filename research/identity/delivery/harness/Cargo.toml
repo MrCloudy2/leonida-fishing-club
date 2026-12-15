@@ -1,0 +1,19 @@
+# S06 delivery harness. Original code, MIT like the repository core.
+# delivery.py copies this crate to a disposable directory and adds the two
+# port modules (xasync.rs, xgamesave.rs) read from a pinned Larp revision.
+# Those generated files and the build output never enter this repository.
+[package]
+name = "lfc-s06-harness"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+larp-tracy = { path = "shims/larp-tracy" }
+tracing = { path = "shims/tracing" }
+
+[workspace]
+
+[features]
+free-option = []
