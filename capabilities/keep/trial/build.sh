@@ -31,12 +31,12 @@ cd "$top/out"
 ln -sfn src/vicehook ../vicehook
 ln -sfn src/minhook ../minhook
 python3 "$here/capabilities/keep/trial/prepare.py"
-flags=(--target=x86_64-pc-windows-msvc /nologo /c /O2 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I../minhook/include /I../minhook/src
+flags=(--target=x86_64-pc-windows-msvc /nologo /Brepro /c /O2 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I../minhook/include /I../minhook/src
        /I../vicehook/src /I"$here/capabilities/keep/trial" /I"$here" $INC -Wno-nonportable-include-path -Wno-ignored-attributes)
 clang-cl "${flags[@]}" ../minhook/src/{buffer,hook,hde/hde64}.c trampoline.c
 clang-cl "${flags[@]}" /std:c++17 /EHa ../vicehook/src/{core,console,input,spawn,flow,patterns,vehparts}.cpp
 clang-cl "${flags[@]}" /std:c++17 /EHa overlay.cpp trace.cpp
-lld-link /dll /out:ViceHook.dll /libpath:"$MSVC/lib/x64" /libpath:"$SDKL/ucrt/x64" /libpath:"$SDKL/um/x64" *.obj \
+lld-link /dll /Brepro /out:ViceHook.dll /libpath:"$MSVC/lib/x64" /libpath:"$SDKL/ucrt/x64" /libpath:"$SDKL/um/x64" *.obj \
   psapi.lib user32.lib gdi32.lib ole32.lib advapi32.lib shell32.lib uuid.lib
 cd "$here"
 pkg=$top/package
