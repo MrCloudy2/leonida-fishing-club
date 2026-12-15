@@ -108,3 +108,5 @@ P02 merged in #20. Phone host tests exercise the Club Lua app with synthetic inp
 - Both start on new branches after #20. The common interface is the merged E02a state and receipt. Each tests independently with injected dependencies. E01b retains exclusive live access.
 
 E02b merged in #21. The offline ledger tests cover migration, pending claims, mismatched revisions, write failures and readback. The production Club writer still drops shop metadata. Route all saves through one writer before enabling transactions. E01b released the live slot after two verified releases. No genuine stow was observed.
+
+E01b merged in #23. Two disposable VODKA releases showed flag 32 within 41 ms of B. Its first clear at 3989 and 3996 ms is a proxy for control return. Mission status remains unknown. The replay now rejects ambiguous prompt order, repeated openings, duplicate landings and late callbacks. Its only positive stow example is synthetic. Keep inventory writes disabled until there is independent evidence. The revised observer has only been checked offline. Adjust the informational overlay position before the next trial.
