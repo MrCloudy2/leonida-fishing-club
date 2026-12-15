@@ -92,3 +92,7 @@ The first playtest now covers legal retention, the shop, passes, cooler and wall
 - E02a replaces A01. Reuse the newly started worker on a separate branch because only a short survey preceded the change and a clean base is available. The shop brief supersedes the earlier model assignment.
 - Continue P02 with the existing worker to keep host integration context and test the actual Club actions.
 - Next integrate the shared shop and app rules with one ledger. Validate the first-pass earning path, catch eligibility, stow and save isolation before the owner playtest. Keep uncertain wallet claims locked.
+
+## E01b dispatch · 15 December 2026
+
+E01b holds the only live slot. A fresh worker can read the merged controller and the private prototype notes directly. The previous live worker's context is largely about the paused tension display. Verify release and cleanup first, and keep real inventory disabled until stow, ownership and mission evidence are available.
