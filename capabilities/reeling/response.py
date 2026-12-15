@@ -141,7 +141,7 @@ def processed(r):
 
 def joined(a, b):
     """True if two rows are consecutive observations of the same task without a gap."""
-    return (a is not None and b is not None and a.epoch == b.epoch and a.mode == b.mode and a.epoch > 0
+    return (a is not None and b is not None and a.source == b.source and a.epoch == b.epoch and a.mode == b.mode and a.epoch > 0
             and 0 < b.ms - a.ms <= GAP_MS and 0 < b.timer - a.timer <= GAP_MS)
 
 
@@ -251,6 +251,8 @@ def _onset(run, i, stop):
     if processed(run[i - 1]) in ("inward", "outward"):
         return dict(at=edge.timer, kind="already-active", struggle=struggle(edge))
     for j in range(i, stop):
+        if physical(run[j]) is None or processed(run[j]) is None:
+            return dict(at=edge.timer, kind="unknown", struggle=struggle(edge))
         if processed(run[j]) in ("inward", "outward"):
             lo, hi = _bounds(run, i, j)
             return dict(at=edge.timer, kind=processed(run[j]), lag=(lo, hi), ticks=j - i,
@@ -425,7 +427,9 @@ def summarize(fights, table):
             verdict = "insufficient-magnitude-only"
         elif contradicted:
             verdict = "contradicted"
-        elif not checks["pad_complete"] or len(fs) < 3 or len(timed) < 3 or neutral_steady == 0:
+        elif (not checks["pad_complete"] or len(fs) < 3 or len(zero) < 3 or neutral_steady == 0
+              or not coupled or any(t["getter"] is None for t in rows)
+              or any("hook_context" in f or f["exit"] == "cut" for f in fs)):
             verdict = "insufficient"
         else:
             verdict = "supported-observational"
@@ -484,17 +488,18 @@ def lure_rotation(rows):
 def run_logs(paths):
     all_fights, all_rows, report = [], [], dict(exclusions={}, fights=[])
     lure = Counter()
-    for path in paths:
+    for index, path in enumerate(paths, 1):
+        label = f"{index}:{Path(path).name}"
         with open(path, errors="replace") as handle:
             rows = list(parse(handle))
-        fights, table, excl = analyze(rows, Path(path).name)
+        fights, table, excl = analyze(rows, label)
         lure.update(lure_rotation(rows))
         offset = len(all_fights)
         for t in table:
             t["fight"] += offset
         all_fights += fights
         all_rows += table
-        report["exclusions"][Path(path).name] = dict(excl)
+        report["exclusions"][label] = dict(excl)
     for f in all_fights:
         report["fights"].append({k: f[k] for k in ("log", "source", "epoch", "mode", "hooked_rows", "duration_ms",
                                                    "exit", "pad_known")} | dict(

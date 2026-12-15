@@ -6,8 +6,8 @@ This offline replay joins the controller with the game's processed reel input an
 
 | Input path | Fights | Verdict |
 |---|---:|---|
-| Button (raw setting 1) | 8 | **Supported, observational only.** Each processed onset followed a physical X edge within one tick. There were no false positives in matched neutral windows. Each release left a latched tail of 1.2–1.7 s. |
-| Stick, full vector (raw 0, F02 probe) | 2 | **Insufficient.** Clean so far: rotation drives the input, deflection without rotation does not, and release takes ≤ 59 ms. Only two hooked fights. |
+| Button (raw setting 1) | 8 | **Supported, observational only.** Each processed onset followed a physical X edge within one tick. There were no false positives in matched neutral windows. The 38 fully observed releases left a latched tail of 1.2–1.7 s. |
+| Stick, full vector (raw 0, F02 probe) | 2 | **Insufficient.** Clockwise rotation usually coincided with inward input. Holding the stick still gave mixed results. Three observed releases took ≤ 59 ms. Only two hooked fights. |
 | Stick, magnitude only (raw 0, F04b) | 3 | **Insufficient by construction.** Magnitude alone cannot show rotation. On 162 of 901 deflected ticks the processed input was zero. |
 | Raw setting 2, any non-player task | 0 | Untested |
 
@@ -33,7 +33,7 @@ Each row is one script tick from the F02 probe ([trial.cpp](trial.cpp)) or the F
 - **Processed input.** The signed getter output is classed as inward (direction bit 1, positive), outward (bit 2, negative) or zero. **Line response** is the per-tick change of the candidate line value. Calm and struggle come from rod flag bit 3.
 - **Timing uncertainty.** An edge first seen at row i happened in (t[i−1], t[i]]. A lag is therefore reported as a lower and upper bound, never a point. A wall or game gap above 150 ms, a probe restart, an unknown pad, or a change of epoch, mode or phase ends the measurement. Nothing is interpolated.
 - **Windows.** For each hands-off tick the replay bounds the time since the last physical input. Under 2 s is a *tail*. At least 2 s is a *steady* neutral window. A run with no input yet is *never*. A held or unknown stick makes the window unknown. *Matched neutral* compares tail and steady rows only within the same fight and the same calm or struggle state.
-- **Player-only path test.** The test contradicts the path if any of these occur: a processed onset while the player is known hands-off at both ticks, any nonzero processed input in a steady neutral window, a processed rise more than 250 ms after the last input, an onset later than 250 ms, a release tail of 2 s or more, or more than 5% of active ticks without a response after 250 ms. It needs at least three fights, three timed releases, a complete pad and steady windows for support. *Supported* only means the observed processed input is explained by the observed player's physical input.
+- **Player-only path test.** The test contradicts the path if any of these occur: a processed onset while the player is known hands-off at both ticks, any nonzero processed input in a steady neutral window, a processed rise more than 250 ms after the last input, an onset later than 250 ms, a release tail of 2 s or more, or more than 5% of active ticks without a response after 250 ms. Support requires at least three fights with observed boundaries, three releases measured through zero, a coupled onset, complete pad and getter samples and steady windows. Logs are numbered in argument order to distinguish identical filenames. *Supported* only means the observed processed input is explained by the observed player's physical input.
 
 ## Evidence used and excluded
 
@@ -95,7 +95,7 @@ python3 capabilities/reeling/response.py captures/F02/session1.log captures/F02/
 | Line rate, rotating (calm / struggle) | −1.91 / −1.85 units/s |
 | Lure phase, not hooked, diagnostic | Counter-clockwise outward on 81 of 83 ticks, clockwise inward on 689 of 710. Held stick: inward 336, zero 274, outward 10. |
 
-The held-stick rule therefore holds in the hooked phase only. During lure retrieval a held stick often kept reeling. It may smooth input or treat slow turns differently. The 5° threshold is an analysis choice, not a measured game rule.
+A held stick usually produced zero input while hooked, with eight exceptions in 50 ticks. During lure retrieval a held stick often kept reeling. It may smooth input or treat slow turns differently. The 5° threshold is an analysis choice, not a measured game rule.
 
 ### Stick mode with magnitude only (3 F04b fights)
 
@@ -111,7 +111,7 @@ Zero processed input at both ends of a hooked tick:
 | Stick, vector | 59, 0, 0 | 100, 61, +4.5 |
 | Stick, magnitude | 225, 121, +0.5 | 262, 88, +8.9 |
 
-The candidate line value lengthens only during struggle bits, by up to about 3 units in one run. It never fully escaped. It could be line length or rod-to-fish distance. In either case it moves without the player. No escape, snap or broken flag occurred in any of the 16 hooked fights.
+The button and vector captures showed increases only during struggles. The older magnitude-only captures also had 121 small increases during calm periods, totaling 0.508 units. These totals sum positive changes and do not measure net payout. It could be line length or rod-to-fish distance. In either case it moves without the player. No escape, snap or broken flag occurred in any of the 16 hooked fights.
 
 ## Owner design intent · 15 December 2026
 
@@ -129,7 +129,7 @@ This describes evidence, not an implementation:
 
 ## Limitations
 
-- One owner, one spot, one controller, small lure. Only two hooked stick fights, and no steady calm window in stick mode. One long button fight provides most calm steady rows.
+- One owner, one spot and one controller. The new trial used a small lure. The pooled F02 data also include medium and unconfirmed bait. Only two hooked stick fights, and no steady calm window in stick mode. One long button fight provides most calm steady rows.
 - Lags are bounded by the script tick (≤ 67 ms here). The game's own input frame is not observed, so a one-tick offset between pad snapshot and processing cannot be resolved.
 - The definitions of rotation, deflection and windows are analysis choices. A different threshold would move a few ticks between held and active.
 - Only the player's task was observed. No NPC or second fishing task existed, so a non-player writer to the same field cannot be excluded. Raw setting 2 is untested. The owner reported a third Hold option, presumably that one.

@@ -131,6 +131,21 @@ class Button(unittest.TestCase):
         # Line shortens while the processed tail is positive, after the physical release.
         self.assertLess(s["line_rate"]["struggle/tail/inward"]["mean"], 0)
 
+    def test_cut_fights_cannot_supply_support(self):
+        logs = self.three(presses=((500, 150),))
+        _, summary = report(*(log[:-1] for log in logs))
+        self.assertEqual(summary["button"]["player_only_path"], "insufficient")
+
+    def test_onset_stops_at_missing_pad(self):
+        rows = list(R.parse([f02(0), f02(50, buttons=R.BUTTON_X), f02(100, buttons=-1),
+                             f02(150, active=1, flags=1, value=0.1)]))
+        self.assertEqual(R._onset(rows, 1, len(rows))["kind"], "unknown")
+
+    def test_censored_releases_cannot_supply_support(self):
+        logs = self.three(presses=((500, 150), (850, 150)), length=1200)
+        _, summary = report(*logs)
+        self.assertEqual(summary["button"]["player_only_path"], "insufficient")
+
     def test_processed_input_without_press_contradicts(self):
         _, summary = report(*self.three(presses=((500, 150),), ghost=4000))
         checks = summary["button"]["checks"]
