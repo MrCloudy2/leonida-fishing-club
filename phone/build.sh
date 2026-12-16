@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 source "${CLUB_ENV:-../../larp-build/env.sh}"
-base="${CLUB_PHONE_SRC:-../../mod-dev/research/larp-phone}"
-dest="${CLUB_BUILD:-../../mod-dev/build-club}/phone"
+base="${CLUB_PHONE_SRC:-../.build/release/larp-phone}"
+dest="${CLUB_BUILD:-../.build/release}/phone"
 test "$(git -C "$base" rev-parse HEAD)" = 4406d43eea249800cb8f4a37fd61f701cab47ef3
 mkdir -p "$dest"
 cp -r "$base"/{src,Cargo.toml,LICENSE} "$dest/"

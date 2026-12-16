@@ -19,9 +19,19 @@ get_source() {
         exit 1
     fi
 }
-get_source vicehook 0x000NULL/vicehook c4f35328796b0b5119c0e2b1412a7839b10870fe
+get_source vicehook 0x000NULL/vicehook 01ab1838b89446963f27db5faad2a047b6cb1138
 get_source minhook TsudaKageyu/minhook 9fbd087432700d73fc571118d6a9697a36443d88
 get_source larp-phone aaddrruuss/larp-phone-mod 4406d43eea249800cb8f4a37fd61f701cab47ef3
+# Only ViceMenu comes from the official archive. Never run its installer.
+asset=ViceHook-0.10.1-windows-x64.zip
+zip=${VICEHOOK_ZIP:-$CLUB_BUILD/$asset}
+if [[ ! -e "$zip" && -z ${VICEHOOK_ZIP:-} ]]; then
+    curl -fsSL "https://github.com/0x000NULL/vicehook/releases/download/v0.10.1/$asset" -o "$zip.tmp"
+    mv "$zip.tmp" "$zip"
+fi
+echo "06f5d2b45794b29a897557b386f3b77536f2192fe7f48bf83df447814d984616  $zip" | sha256sum -c -
+unzip -p "$zip" bin/ViceMenu.asi > "$CLUB_BUILD/ViceMenu.asi"
+echo "659bb6c4c77180221fc17cf387d4f323c910ef39299521c6c76aab950f0f8ee7  $CLUB_BUILD/ViceMenu.asi" | sha256sum -c -
 ./build.sh
 ./phone/build.sh
 ./package.sh
