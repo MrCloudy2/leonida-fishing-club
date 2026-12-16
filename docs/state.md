@@ -126,3 +126,7 @@ E02e merged in #25. The packaged Club script routes linked profiles through the 
 ### E02d supplier counter · 2026-12-15
 
 The owner verified placement, Use, a single synthetic $10 sale, cancellation and walk-away closure in ViceMenu on VODKA 0.7.5. Both isolated attempts restored the original trees. The live slot is free. The first launch stalled before Lua ran, with cause unknown. The second used the Club-built ViceHook with its trial features inactive. The keyboard trial had no persistent balance or Club integration. Next connect the counter to the single Club writer and verify a fixed location and controller interaction before production.
+
+### V01 dispatch · 2026-12-16
+
+Use a fresh migration worker. The E02d worker knows the launcher but the recorded handoff covers both launches, and the new work requires an independent comparison of upstream with the Club patches. V01 alone holds the live slot. Further assignments await verification and explicit owner direction.
