@@ -31,7 +31,8 @@ void land(uint64_t entity) {
 
 int main() {
     namespace fs = std::filesystem;
-    auto dir = fs::temp_directory_path() / ("club-test-" + std::to_string(GetCurrentProcessId()));
+    auto dir = fs::temp_directory_path() / ("club-test-" + std::to_string(GetCurrentProcessId()) + "-" +
+                                           std::to_string(GetTickCount64()));
     assert(fs::create_directory(dir));
     auto clubDir = dir / "scripts" / "Club";
     fs::create_directories(clubDir);
