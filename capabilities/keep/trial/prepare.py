@@ -1,6 +1,6 @@
 """E01b trial build preparation. Run from the build's out/ directory, like the root prepare.py.
 
-Applies the root prepare.py unchanged, then writes trial copies of observer.inc and bridge.inc into
+Applies the frozen 0.9.0 patch, then writes trial copies of observer.inc and bridge.inc into
 out/ (quoted includes resolve beside trace.cpp first) that add the passive keep trial. The shared
 files in the repository root are not modified.
 """
@@ -10,7 +10,7 @@ from pathlib import Path
 
 here = Path(__file__).resolve().parent
 root = here.parent.parent.parent
-runpy.run_path(str(root / 'prepare.py'), run_name='__main__')
+runpy.run_path(str(here / 'prepare_090.py'), run_name='__main__')
 
 
 def edit(text, old, new):

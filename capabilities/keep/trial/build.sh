@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# E01b opt-in trial build. Offline: writes only under .build/keep-trial/. Installs and launches nothing.
-# Same toolchain and pinned sources as scripts/build-release.sh and build.sh (clang-cl, lld-link, CLUB_ENV).
+# E01b offline trial. Same cross toolchain as build.sh, with the historical 0.9.0 source and patch.
 # The result is the Club's ViceHook with the passive keep trial observer, plus the Club Lua files and an
 # opt-in keep-trial.on whose first line selects a synthetic informational lock (lock=no-pass by default).
 set -euo pipefail
@@ -27,7 +26,7 @@ get_source minhook TsudaKageyu/minhook 9fbd087432700d73fc571118d6a9697a36443d88
 rm -rf "$top/out" "$top/package"
 mkdir -p "$top/out"
 cd "$top/out"
-# Root prepare.py reads ../vicehook and ../minhook relative to out/.
+# prepare_090.py reads ../vicehook and ../minhook relative to out/.
 ln -sfn src/vicehook ../vicehook
 ln -sfn src/minhook ../minhook
 python3 "$here/capabilities/keep/trial/prepare.py"

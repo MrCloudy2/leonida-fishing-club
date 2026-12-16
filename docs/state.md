@@ -130,3 +130,7 @@ The owner verified placement, Use, a single synthetic $10 sale, cancellation and
 ### V01 dispatch · 2026-12-16
 
 Use a fresh migration worker. The E02d worker knows the launcher but the recorded handoff covers both launches, and the new work requires an independent comparison of upstream with the Club patches. V01 alone holds the live slot. Further assignments await verification and explicit owner direction.
+
+### V01 migration verified · 2026-12-16
+
+The isolated VODKA 0.7.5 default now uses the Club build of ViceHook 0.10.1 and matching official ViceMenu. Controller, menu, both phone apps, one landing and warm restart passed. Only one hook may be present under Wine. See [verification and limitations](../research/vicehook.md). The live slot is free. Further assignments await explicit owner direction.

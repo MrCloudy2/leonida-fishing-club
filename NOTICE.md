@@ -10,7 +10,9 @@ The [MIT licence](LICENSE) covers original Leonida Fishing Club work outside pho
 
 ## Build dependencies
 
-[scripts/build-release.sh](https://github.com/MrCloudy2/leonida-fishing-club/blob/main/scripts/build-release.sh) pins the inputs. The build modifies [ViceHook](https://github.com/0x000NULL/vicehook/tree/c4f35328796b0b5119c0e2b1412a7839b10870fe) by Ethan Aldrich (MIT) and uses [MinHook](https://github.com/TsudaKageyu/minhook/tree/9fbd087432700d73fc571118d6a9697a36443d88) by Tsuda Kageyu (BSD-2-Clause and bundled notices). Preserve both licences and ViceHook's NOTICE, including attribution for [ScriptHook VI NativeDB](https://github.com/modpapi/scripthook-vi) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The phone build carries the DejaVu font licence. Check the locked Rust dependencies and corresponding source before any public binary release.
+[scripts/build-release.sh](https://github.com/MrCloudy2/leonida-fishing-club/blob/main/scripts/build-release.sh) pins the inputs. The build modifies [ViceHook](https://github.com/0x000NULL/vicehook/tree/01ab1838b89446963f27db5faad2a047b6cb1138) by Ethan Aldrich (MIT) and uses [MinHook](https://github.com/TsudaKageyu/minhook/tree/9fbd087432700d73fc571118d6a9697a36443d88) by Tsuda Kageyu (BSD-2-Clause and bundled notices). Preserve both licences and ViceHook's NOTICE, including attribution for [ScriptHook VI NativeDB](https://github.com/modpapi/scripthook-vi) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The phone build carries the DejaVu font licence. Check the locked Rust dependencies and corresponding source before any public binary release.
+
+The 0.10.1 Club development build patches src/trace.cpp and src/overlay.cpp for the landing and prompt observers, journal, wallet bridge and catch notification duration. The package includes upstream’s [ViceMenu.asi](https://github.com/0x000NULL/vicehook/releases/tag/v0.10.1) unchanged, including Lua 5.4.7 (MIT, Lua.org and PUC-Rio). Keep the upstream LICENSE, NOTICE.md (including Lua and MinHook), LICENSE-nativedb and MinHook.txt in notices/. Historical trials retain their own 0.9.0 inputs.
 
 ## Research references
 

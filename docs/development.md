@@ -17,7 +17,7 @@ The standard suite exercises the landing detector, Lua state and research analys
 
 ## Build the Windows test package from Linux
 
-Install Git, clang-cl, lld-link, the x64 MSVC libraries and headers, and Windows SDK headers and libraries. Use paths without spaces for the SDK. Copy scripts/env.example.sh outside the checkout and edit its three paths. Use the same toolchain for rustup and Cargo. Set CLUB_FONT_LICENSE to the DejaVu licence file if your distribution does not provide /usr/share/licenses/ttf-dejavu/LICENSE.
+Install Git, curl, unzip, sha256sum, clang-cl, lld-link, the x64 MSVC libraries and headers, and Windows SDK headers and libraries. Use paths without spaces for the SDK. Copy scripts/env.example.sh outside the checkout and edit its three paths. Use the same toolchain for rustup and Cargo. Set CLUB_FONT_LICENSE to the DejaVu licence file if your distribution does not provide /usr/share/licenses/ttf-dejavu/LICENSE.
 
 ```bash
 rustup target add x86_64-pc-windows-msvc
@@ -26,7 +26,9 @@ export CLUB_ENV="$HOME/.config/fishing-club/env.sh"
 unzip -t .build/release/FishingClub-0.3.1-test.zip
 ```
 
-CLUB_ENV is a trusted Bash script. The default local fallback is ../larp-build/env.sh. The release script fetches pinned ViceHook, MinHook and larp-phone-mod revisions into .build/release, checks for local edits, builds both DLLs and checks the package hashes. Start with a fresh .build/release when changing revisions. The script does not install or launch anything. Follow the [test profile instructions](../README.md#install-on-a-test-profile) for installation and rollback.
+CLUB_ENV is a trusted Bash script. The default local fallback is ../larp-build/env.sh. The release script fetches pinned ViceHook, MinHook and larp-phone-mod revisions into .build/release, checks for local edits, builds both DLLs and checks the package hashes. It extracts only ViceMenu.asi from the SHA-256 checked official 0.10.1 Windows archive. Set VICEHOOK_ZIP to the archive path to use a local copy. Start with a fresh .build/release when changing revisions. The script does not install or launch anything. Follow the [test profile instructions](../README.md#install-on-a-test-profile) for installation and rollback.
+
+For the Windows observer regression test, run `.build/release/out/observer-test.exe` on Windows or with Wine in a disposable prefix. It uses synthetic handlers and a temporary Club directory. It checks the landing journal through shared nativeWatch, plugin watcher removal and both trace stop paths. The executable stays outside the package. See [V01](../research/vicehook.md) for fingerprints, SDK limitations and live evidence.
 
 ## Code map
 

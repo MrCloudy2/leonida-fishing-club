@@ -1,0 +1,65 @@
+# V01 · Club on ViceHook 0.10.1
+
+Offline story mode, Xbox Series 1.0.2.1 (PE 1794606036). The [release](https://github.com/0x000NULL/vicehook/releases/tag/v0.10.1) targets that same build. See [notices](../NOTICE.md). No installer, optional packs or other mods are needed.
+
+## Provenance and reuse · 16 December 2026
+
+Compared the Git tags with the GitHub releases, downloaded the three intervening and target Windows x64 archives and verified the published asset digests, checksum files and both extracted binaries. Tags below resolve to commits. SHA-256 values in each row are for the archive, stock ViceHook.dll and ViceMenu.asi respectively.
+
+| Release and source | SHA-256 |
+| --- | --- |
+| [0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) · [55c9e14022916b235c82b52831ae89489f746758](https://github.com/0x000NULL/vicehook/tree/55c9e14022916b235c82b52831ae89489f746758) | `0b6c9c6c129ca954ed0a4e02f0c4e2cb16fc832214a157d0a21dc8a090c149a6`<br>`c9ae4e5ced8bfedee8fc0d67368f4afb9c897617d7a53eb7aa0c94e45fbcf7ea`<br>`426dd66b044658fd442bd3ede30814c69459650349499201bbd20327bbdf79de` |
+| [0.10.0](https://github.com/0x000NULL/vicehook/releases/tag/v0.10.0) · [a1577ed85025cd7f40e9109dd2668d3e6b122528](https://github.com/0x000NULL/vicehook/tree/a1577ed85025cd7f40e9109dd2668d3e6b122528) | `47d0497a4c0b91bc5a308233564d52d322ee87d133654d9b31c215002b097b1e`<br>`cff9d6d2a8a3e9999db6e93fe8c7d5f8e27f4dbb9f1ccacd666eaac42fa960bf`<br>`a3ba4a9fc2ba8653cb9dd162f6d7d61c78aabeb86baa28b32fe8c7b4d1ff9552` |
+| [0.10.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.10.1) · [01ab1838b89446963f27db5faad2a047b6cb1138](https://github.com/0x000NULL/vicehook/tree/01ab1838b89446963f27db5faad2a047b6cb1138) | `06f5d2b45794b29a897557b386f3b77536f2192fe7f48bf83df447814d984616`<br>`12ac223233cce38eee97a0dc7c6c48bf5e71544c02b370b1b7abf786e55c2e32`<br>`659bb6c4c77180221fc17cf387d4f323c910ef39299521c6c76aab950f0f8ee7` |
+
+0.10.1 annotated tag `eba0c506a6429242405f570a1e42194c413d147e`, tree `50f1af1f8c701b341ea2a5323456b800424594ae`. Use the source pin and the matching menu. The installer can overwrite a custom hook. Keep upstream MIT, MinHook BSD and HDE notices, NativeDB CC BY 4.0 attribution and the Lua MIT notice with the package. The GPL phone stays separate. A GitHub search for ViceHook fishing returned [EasyFishing](https://github.com/Koma431/GTA6-EasyFishing/tree/5356af64d990539f43f6754773cb7d843b0d31d6) (MIT). Its fight modifiers do not replace the landing journal. No code imported. See [prior art](prior-art.md).
+
+## Port decisions
+
+* [0.9.0 baseline](https://github.com/0x000NULL/vicehook/tree/c4f35328796b0b5119c0e2b1412a7839b10870fe) stays available to E01b through its frozen preparation script. E02d keeps its original archive check. Historical marker, reeling and tension builds still select their original SDK by default. The Club Lua minimum remains 0.9.0 for those tests.
+* 0.9.1 introduced duplicate detection, key settings, deferred notifications and the model-change save guard. Keep those checks. 0.10.0 added watchers and changed overlay ownership, scaling and repainting. 0.10.1 restores game-window ownership on Wine X11 to keep the overlay visible over borderless fullscreen. The Club sets the catch toast to 15 seconds at first visibility. Other toasts retain upstream timing.
+* [trace.cpp](https://github.com/0x000NULL/vicehook/blob/01ab1838b89446963f27db5faad2a047b6cb1138/src/trace.cpp) now has its own atomic trace flag. The observer sits inside the watcher dispatcher, after the save hold, and only on an active Club slot outside explicit tracing. Tracing a landing native can still miss a catch. Avoid manual traces during play. The game handler runs once. Stopping either trace mode and dropping plugin watchers preserve active Club slots. The bridge runs after held saves are serviced. No changes to the three landing IDs, two-cell identity, 250 ms correlation, ten-second suppression, 32-row journal, prompt switch, wallet signatures or Lua authority.
+* The Club hook reports a development build. The 63 exported names matched stock. The phone DLL and Lua scripts come from this branch. The old experimental native Keep handler is outside the release build. Its flags do not enable it. No transaction, inventory or mission writer was added.
+
+## API limits
+
+[0.10.1 C++ SDK](https://github.com/0x000NULL/vicehook/blob/01ab1838b89446963f27db5faad2a047b6cb1138/sdk/inc/main.h). Resolve optional exports individually on earlier builds. None of these APIs is newly wired into gameplay.
+
+| API | Use and remaining check |
+| --- | --- |
+| mapMarkerAdd, mapMarkerAddForEntity, mapMarkerMove, mapMarkerName, mapMarkerRemove | Script fiber only. Moving stops following. Names use game labels. Reload clears markers. Verify M02 on both maps with another owner and an existing route, including invalidation after load or ID reuse. [Issue 58](https://github.com/0x000NULL/vicehook/issues/58) reports misleading off-thread success. |
+| nativeWatch | Up to four post-call watchers per native. Game calls only. Concurrent callbacks must return immediately without native calls, writes or I/O. Reload forgets them. The callback lacks the original result count. Before replacing the built-in observer compare original arguments, results, dropped callbacks, duplicate suppression and reload gaps across matched sessions. |
+| phoneAppAdd, phoneAppRemove, phoneAppShown | Up to six extra tiles within 16 total, applied on reopening. Shown counts insertions. Focus, naming, selection, rendering and input still need a host. Test collisions and close/reopen focus ([issue 59](https://github.com/0x000NULL/vicehook/issues/59)) before replacing either local tile. |
+| getFlowState, getFlowActiveNodes | Sample sparingly on a script fiber. A failed read is unknown. A stopped runner can also be non-ticking. Compare independently labelled missions, transitions, reloads and free roam before gating credit. No setFlowRunning, jumps or other flow writes. |
+| unloadHandlerRegister | Short ordered callbacks before plugin reload, with no waiting. They do not run on process exit. Verify cleanup on faults, reload during active callbacks and repeated registration before relying on them for ownership. |
+
+## Local evidence
+
+* `./test.sh` before the port and `./test.sh --phone` after it passed, including 53 Python and 34 SDK tests, the Lua host and six-screen render inspection. Standalone keep/trial, reeling, tension and tension-native tests passed. The E01b and E02d 0.9.0 packages built. The markers, reeling observer, fight trial and tension sink compiled against both SDKs. The Windows tension preview matched its golden frames.
+* `./scripts/build-release.sh`, `unzip -t`, extracted SHA256SUMS, exact mod file list, upstream notices and phone source passed. Supplying the 0.9.0 zip to the production build failed the digest check as intended. The local PE and cached image matched the 16 checks in check-build.py. The upstream offline scan found 6,820 handlers.
+* [Windows regression](../tests/vicehook.cpp) under Wine passed twice in succession after fixing temporary-directory reuse. The test delivered four journal rows from five synthetic sequences, with all 15 original calls and two watcher callbacks. The upstream dirty-region test passed 180,000 changes. Its overlay test passed with the patched overlay, including delayed visibility.
+* Wine limitations in the upstream [selftest](https://github.com/0x000NULL/vicehook/blob/01ab1838b89446963f27db5faad2a047b6cb1138/tests/selftest.cpp) and [reloadtest](https://github.com/0x000NULL/vicehook/blob/01ab1838b89446963f27db5faad2a047b6cb1138/tests/reloadtest.cpp) matter for installation. With the menu and SpawnLab fixtures present, the self-test passed 124 checks but failed three duplicate-copy assertions with **both** the official and Club DLLs. A second same-named DLL in another directory can start under Wine. Check loaded paths. The reload test passed 30 checks including unload ordering. Two missing-import diagnostics failed with both patched and unmodified sources when Wine returned 317 instead of Windows error 127. Do not rely on the warning to detect incompatible plugins.
+
+## VODKA 0.7.5 trial
+
+Tested Club commit `3e5a417` on build `926b76cb0a93-20261215054955`, Series S mode, Proton Experimental, Wine X11, watched phone launcher, CLUB_PHONE=1 and LARP_TRAINER=1. The subsequent test-only temp directory fix rebuilt an identical hook. These are local fingerprints, not universal build outputs.
+
+| Loaded file | SHA-256 |
+| --- | --- |
+| Club ViceHook.dll | `3f203942c196f65012a1913bc7b6eb3b5594a0301e9e4b2f963881d15238d044` |
+| club_phone.dll | `206da4f3378ea37fb316fd07b9bd48620184cb98e7c35bdcf95c2bca636ccbbb` |
+| ViceMenu.asi | `659bb6c4c77180221fc17cf387d4f323c910ef39299521c6c76aab950f0f8ee7` |
+
+Before staging, verified the VODKA executable against its archive, the old launcher package against its manifest and the installed modules against local logs. The 0.9.0 default was an experimental Keep build. The launcher had a different 0.9.0 Club package. Backed up both. Verified independent copies of runtime, data, prefix and warmed cache before testing. Preserved the INI, bindings and probe switches. Parked a previous ViceConsole.run that would replay prompt edits against old handles. No primary profile was loaded.
+
+1. **Gameplay.** The title accepted Enter. End opened and closed the rendered ViceMenu overlay. All existing INI settings parsed. The disposable INI gained only walkOnWater=0. One Lua mod ran. Ten optional prompt observers, wallet support and automatic landing readiness were logged. One hook, one phone module and the menu shadow copy were mapped. The owner confirmed controller play and both phone views after one landing. A Stoplight Parrotfish at 1 lb 5 oz appeared once in the journal and Lua, first in both Overview and Catch Log. The count rose by one and XP by ten. Pending credit stayed constant. No purchase, claim, mission or native Keep test.
+2. **Warm relaunch.** Used the same disposable trees. The title again needed Enter. The Club was ready in 21 seconds from that input and free roam was visible within 28 seconds. A new session regenerated the phone view with the same catch. The ledger and logbook matched the first exit byte for byte. No replay. The prior 0.7.5 checkpoint measured 31 seconds to free roam. Title wait and input timing differ, so this is not a speed comparison.
+3. **Exit and logs.** Both window closes ended with service result success and idle collectors. Each VODKA log reported that suspension exceeded its one-second wait, as did both prior 0.7.5 runs. This verifies normal process teardown, not completed suspension or save durability. Zero ERROR lines and zero first-chance exceptions in either trial. The old experimental hook logged seven first-chance exceptions around its landing and none on relaunch. Different hooks and one catch cannot establish a fix. Neither trial reproduced the first E02d black screen.
+
+## Restore and downgrade
+
+On the isolated machine use the private V01 checkpoint. Stop the game and confirm the services, collectors and prefix users are idle. Return the original runtime, data, prefix, cache, launch package, play log and latest-session link after the trial. Compare relative file sets, SHA-256 and symlink targets. Rehearse promotion and rollback on copies. Promote from the verified package only, never copy a played profile back.
+
+For a downgrade restore both the archived runtime and the matching launcher package. Restoring only the DLL lets the next phone launch overwrite it. The immediate rollback checks both trees for changes before swapping. If either has changed, preserve current progress, receipts, settings and logs separately and reconcile against the backup first. Never put a managed ledger under an older writer or replay an uncertain payment. Leave the game data, cache and prefix in place. Keep console experiments inactive during ordinary play.
+
+**V01 outcome.** All four original trees and the original launcher package matched their manifests after the trial. The game folder listing, launcher scripts, play log and latest-session link matched the baseline. A separate copy completed the 0.9.0 → 0.10.1 → 0.9.0 rehearsal. With the slot idle, the verified Club 0.10.1 package became the isolated VODKA 0.7.5 default and the phone launcher source. Both matched the tested mod manifest. The old prompt-command file remains archived with a disabled suffix. The original Club ledger and INI were unchanged. The primary profile was never launched. LarpCity, other mods, native Keep and the newly available SDK features remain unverified in live play.
