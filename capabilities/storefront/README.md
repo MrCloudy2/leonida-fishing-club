@@ -1,5 +1,38 @@
 # Tackle & Supply storefront · N04
 
+## N04b · live controller trial
+
+One owner-played pad session on VODKA 0.7.5 with ViceHook 0.13.0 (V02), from a guarded
+disposable sibling. There were four launches, and the originals were verified unchanged
+afterwards. Every requested check passed on the pad: all three tabs, held Right and Down,
+B to cancel a quote, walking away mid-quote, a licence, the cooler upgrade, Mark all and sell,
+receipts against the phone, and restart persistence. The fixes made from what was seen live:
+
+* **Starts and comes back by itself.** The supplier no longer waits for Page Down. It comes up,
+  and back after a pause (focus loss, the pause menu, the phone or a frame hitch over 450 ms),
+  once nothing has conflicted for a second. B at the approach card leaves it alone until the
+  player walks out of range. Page Down still works, but no pad player needs it.
+* **Hovering point and map icon.** Away from the counter, a coral fish pin with the shop's name
+  and distance hovers over it, through `GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD`. It hides at
+  the counter itself and turns itself off if the native fails. The map marker uses the game's
+  `blip_style_activity_fishing` style (the pink objective dot is the fallback). The pin is
+  drawn 1.1 m above the measured spot until the counter gets a real building or dock.
+* **Fonts.** Under Wine, ViceHook draws text with GDI, and the prefix has no Segoe UI or
+  Bahnschrift. Font 0 fell back to a face drawn wider than GDI measures it, so line ends were
+  cut off. Fonts 2 to 4 fell back to a wider sans, so tab badges and TOTAL overlapped their
+  labels. The supplier detects that path: GDI widths are whole pixels of the window. When it
+  finds it, it passes `wide` to the layout. Body text then uses font 3, which drew cleanly,
+  and fonts 2 to 4 get 1.15 times the width of font 0. Tight labels shrink before they are
+  trimmed. Windows layout is unchanged.
+* **Frame cost.** ViceHook warned that the mod took 5.6 ms a frame with the list open. Text
+  widths are now cached until the window size changes. Afterwards the drawn page averaged
+  0.1 to 0.7 ms a frame over 600-frame windows, and the warning never came back. Those figures
+  come from the fixture-only `Supplier draw ms` log, which has 1 ms clock resolution.
+* **Prompts.** Quest hints such as `A next · B skip` and `A or B close` now give two prompts.
+
+`preview.lua bench` times layout and paint for every scene. `preview.lua` also renders the pin
+and a `-wide` variant of each scene.
+
 The fixture now draws a full storefront with ViceHook's overlay calls (`vh.draw`, 0.12+, pinned
 0.13.0 at 253970c). [Club/shopview.lua](../../Club/shopview.lua) turns the counter's view into
 draw commands. It has no I/O, game calls or money. [Club/supplier.lua](../../Club/supplier.lua)
