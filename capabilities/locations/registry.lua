@@ -95,7 +95,7 @@ end
 -- Private measured overrides, one per line, kept outside Git by the host:
 --   locations v1
 --   site <id> <x> <y> <z> [enable|disable] [radius=<m>] [vertical=<m>] [facing=<deg>] [arc=<deg>]
---        [look=<deg>] [pin=<m>]
+--        [look=<deg>] [pin=<m>] [name=<Words_with_underscores>]
 -- Coordinates are world metres read on a verified visit. Unknown ids, malformed lines and
 -- a missing header produce errors; nothing in an erroneous line is applied.
 local OPTIONS = {radius=true, vertical=true, facing=true, arc=true, look=true, pin=true}
@@ -114,7 +114,7 @@ function R.parse_overrides(text)
             local words = {}
             for w in s:gmatch("%S+") do words[#words+1] = w end
             local o = {id=words[2], measured=true}
-            local bad = words[1] ~= "site" or #words < 5 or #words > 12
+            local bad = words[1] ~= "site" or #words < 5 or #words > 13
             if not bad then
                 o.position = point({x=tonumber(words[3]), y=tonumber(words[4]), z=tonumber(words[5])})
                 bad = not o.position
@@ -124,6 +124,8 @@ function R.parse_overrides(text)
                     if w == "enable" and o.enabled == nil then o.enabled = true
                     elseif w == "disable" and o.enabled == nil then o.enabled = false
                     elseif OPTIONS[k] and o[k] == nil and tonumber(v) then o[k] = tonumber(v)
+                    elseif k == "name" and o.name == nil and #v <= R.MAX_NAME and v:match("^[%w_'&%-]+$") then
+                        o.name = v:gsub("_", " ")
                     else bad = true end
                 end
             end
@@ -167,6 +169,7 @@ function Reg:apply(overrides)
             local def = copy(s)
             def.position, def.measured, def.synthetic = o.position, true, nil
             for k in pairs(OPTIONS) do if o[k] ~= nil then def[k] = o[k] end end
+            if o.name ~= nil then def.name = o.name end
             if o.enabled ~= nil then def.enabled = o.enabled end
             local n, why = R.site(def)
             if n then self.sites[o.id] = n; applied = applied+1
