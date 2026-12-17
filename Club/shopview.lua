@@ -577,6 +577,15 @@ local function confirmScreen(cv, o, v, y, listBottom)
         ly = ly+0.032
     end
     cv.rect(x+0.025, ly+0.006, w-0.05, 0.0015, C.faint)
+    if of.cash then
+        -- E04 story-money sale: Club credit does not move. Cash is owed until the wallet confirms.
+        cv.text("CASH TO YOU", x+0.025, ly+0.02, 0.0165, C.muted, 0, F.semi)
+        local cy = ly+0.06
+        cv.text("+$"..of.cash, x+0.025, cy-0.02, 0.032, C.mint, 0, F.bold)
+        cv.text("Club credit stays $"..of.before, x+w-0.025, cy-0.017, 0.02, C.muted, 2, F.semi)
+        return {{glyph="a", label=v.ready == false and "Confirm (release first)" or "Confirm", dim=v.ready == false},
+            {glyph="b", label="Cancel"}}
+    end
     cv.text("CLUB CREDIT", x+0.025, ly+0.02, 0.0165, C.muted, 0, F.semi)
     local cy = ly+0.06
     local bw = cv.text("$"..of.before, x+0.025, cy-0.02, 0.032, C.text, 0, F.bold)

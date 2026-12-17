@@ -9,7 +9,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | Brief | Status | Needed for |
 |---|---|---|
 | [N05 · Physical tackle shop](tasks/N05.md) | Assigned · exclusive live | Dock or building |
-| [E04 · Game money and prices](tasks/E04.md) | Assigned · offline | Payments and progression |
+| [E04 · Game money and prices](tasks/E04.md) | Simulation verified · live payments disabled | Payments and progression |
 | [N04 · Full-service tackle shops](tasks/N04.md) | [Controller trial](capabilities/storefront/README.md) · GPU error unresolved | Shop menu and navigation |
 | [N01 · Native tackle shop](tasks/N01.md) | Keyboard trial passed · pad pending | Native storefront |
 | [N02 · Contextual interaction](tasks/N02.md) | Offline tests passed · LT unverified | Browse and Talk |

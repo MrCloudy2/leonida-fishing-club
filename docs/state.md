@@ -186,3 +186,5 @@ N04b finished on disposable data and released the live slot. The controller tria
 ## E04 and N05 dispatch
 
 E04 starts fresh. The ledger worker covered older credit rules and the relevant receipt and wallet contracts are short. N05 starts fresh on normal Claude. N03 has useful registry context but predates the controller and storefront changes. Reading its contract and the N04b trial handoff avoids replaying the old marker investigation. N05 alone owns live access and shared Club edits. E04 tests payments independently against the merged baseline.
+
+E04 tested higher prices and the payment journal offline. Live story money remains disabled. The controller distinguishes cash owed from wallet confirmation. A missing or torn verification file blocks submission. A matching rollback of all local records still requires wallet-side evidence. See [payment limits](../capabilities/payments/README.md) before any integration.

@@ -115,3 +115,7 @@ No third-party code, data or assets are included, so NOTICE.md is unchanged.
 capabilities/shop/test.sh     # Lua 5.4, from any directory
 ./test.sh --phone
 ```
+
+## E04 · Story-money requests
+
+[E04](../payments/README.md) adds opt-in `pay="cash"` sale, pass and upgrade requests, `{kind="withdraw", amount, pay="cash"}` and an optional `cat.prices` table. Club-funded quotes, ids and receipts are unchanged. A cash receipt carries a ` cash <payout> <charge>` suffix. A cash pass or upgrade is granted only with a matching paid answer in `ctx.payment`. Cash requests work only on channel `shop`, and their quote ids cover the N03 site and generation from the proximity. A withdrawal needs `ctx.allowance` to cover it. `ledger.enrol` records the payments epoch once as an optional `pay <epoch>` state line, which legacy states never have.

@@ -472,16 +472,21 @@ end
 -- exact receipt, and the base it came from. The tables handed to the host are never read back.
 local offerLines
 local function rtext(r)
-    return table.concat({r.id, r.quote, r.kind, r.credit, r.debit, table.concat(r.items, ",")}, " ")
+    local t = {r.id, r.quote, r.kind, r.credit, r.debit, table.concat(r.items, ",")}
+    -- E04 story-money terms are part of the receipt when present.
+    if r.payout or r.charge then t[#t+1] = "cash "..(r.payout or 0).." "..(r.charge or 0) end
+    return table.concat(t, " ")
 end
 
 function M:remember(token, base, new, receipt, tick)
     local p = {token=token, at=tick, owner=base.owner, session=base.session, serial=base.serial,
         base=self.shop.encode(base), expect=self.shop.encode(new), rid=receipt.id, quote=receipt.quote,
         receipt=rtext(receipt), receipts={}, past={},
-        shown={kind=receipt.kind, credit=receipt.credit, debit=receipt.debit, n=#receipt.items, id=receipt.id},
+        shown={kind=receipt.kind, credit=receipt.credit, debit=receipt.debit, n=#receipt.items, id=receipt.id,
+            payout=receipt.payout, charge=receipt.charge},
         items={}}
     p.lines=offerLines(self,self.offer,true)
+    if (receipt.payout or 0) > 0 then p.lines[#p.lines+1] = "Cash owed   $"..receipt.payout.."   wallet payment not yet confirmed" end
     p.lines[#p.lines+1]="Club credit   $"..new.pending
     for i, id in ipairs(receipt.items) do p.items[i] = id end
     for i, r in ipairs(base.receipts) do p.receipts[i] = rtext(r) end
@@ -594,16 +599,23 @@ function M:unsure(p, text)
 end
 
 -- r: a receipt, or the summary the controller kept of one ({kind, credit, debit, n}).
+-- A story-money receipt (E04) only proves what is owed or charged; the wallet confirms payment.
 function M.describe(r)
+    local payout, charge = r.payout or 0, r.charge or 0
+    if r.kind == "sell" and payout > 0 then return "Sold "..(r.n or #r.items).." fish   $"..payout.." cash owed" end
     if r.kind == "sell" then return "Sold "..(r.n or #r.items).." fish   +$"..r.credit end
-    if r.kind == "pass" then return "Pass bought   -$"..r.debit end
-    return "Cooler upgraded   -$"..r.debit
+    local cost = charge > 0 and "-$"..charge.." cash" or "-$"..r.debit
+    if r.kind == "pass" then return "Pass bought   "..cost end
+    return "Cooler upgraded   "..cost
 end
 
 offerLines = function(self, q, paid)
     local lines = {}
     if q.kind == "sell" then
-        if not paid then lines[#lines+1] = "Sell "..#q.items.." fish for $"..q.credit end
+        if not paid then
+            local cash = (q.payout or 0) > 0
+            lines[#lines+1] = "Sell "..#q.items.." fish for $"..(cash and q.payout.." cash" or q.credit)
+        end
         for _, it in ipairs(q.items) do
             lines[#lines+1] = "  "..(self.cat.fish[it.key] or it.key).."   "..weight(it.oz).."   $"..it.price
         end
@@ -630,12 +642,15 @@ function M:render(env, why, rows, info, metres)
         v.hint = v.prompt and not why and "Use   Open" or nil
     elseif self.screen == "confirm" then
         v.info = offerLines(self, self.offer)
+        local cash = self.offer.payout or 0
+        if cash > 0 then v.info[#v.info+1] = "Cash to you   +$"..cash.."   paid by your wallet after saving" end
         v.info[#v.info+1] = "Club credit   $"..env.state.pending.." -> $"
             ..(env.state.pending+self.offer.credit-self.offer.debit)
         v.rows = {{id="confirm", label="Confirm", enabled=true}, {id="cancel", label="Cancel", enabled=true}}
         v.focus = "confirm"
         v.hint = "A   Confirm      B   Cancel"
         v.offer = {kind=self.offer.kind, credit=self.offer.credit, debit=self.offer.debit,
+            cash=cash > 0 and cash or nil,
             before=env.state.pending, after=env.state.pending+self.offer.credit-self.offer.debit,
             lines=offerLines(self, self.offer)}
         v.ready = math.type(env.tick) == "integer" and env.tick-self.offerAt >= M.CONFIRM_DELAY_MS
