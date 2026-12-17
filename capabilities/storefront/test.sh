@@ -8,3 +8,5 @@ base=capabilities/storefront
 "$d/host"
 SCRIPTS_ONLY=1 "$base/package.sh" "$d/shop" 1 2 3
 lua5.4 capabilities/counter/supplier/test.lua "$d/shop/mods/scripts/Club" "" native
+N01_BENCH=1 SCRIPTS_ONLY=1 "$base/package.sh" "$d/bench" 1 2 3
+lua5.4 "$base/test.lua" "$d/bench/mods/scripts/Club"
