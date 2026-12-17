@@ -23,7 +23,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [E02c — Supplier counter](tasks/E02c.md) | [Merged #22](capabilities/counter/README.md) · offline only | Local shop interaction |
 | [E02d — Live supplier counter](tasks/E02d.md) | [Merged #26](capabilities/counter/trial/README.md) · live synthetic sale | In-game shop controls |
 | [E02e — Shared Club save path](tasks/E02e.md) | [Merged #25](capabilities/shop/ledger/README.md) · offline only | Durable purchases and inventory |
-| [E02f — Counter and Club ledger](tasks/E02f.md) | Assigned · offline | Shared shop and phone balance |
+| [E02f — Counter and Club ledger](tasks/E02f.md) | [Merged #28](capabilities/counter/host/README.md) · offline verified | Shared shop and phone balance |
 | [E02g — Controller and marker trial](tasks/E02g.md) | Assigned · exclusive live trial | Walk-up supplier |
 | [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | Later dock expansion |
 | [E03 — Witnessed poaching](tasks/E03.md) | After E01 and dealer consent | 0.6 log-only witness trials |

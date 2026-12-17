@@ -217,7 +217,7 @@ end
 restore()
 for _,r in pairs(records) do r.order=r.order or r.seed or 0 end
 if last~=run then seq=0 end
-local adopt,hold,enrol,transact
+local adopt,hold,enrol,transact,display
 local function clubLines()
     local lines={string.format("v1 %s %d %d %d %d %d %s %d",run,seq,total,pending,stage,progress,first,best),
         lastCatch,claim,"serial "..serial,
@@ -323,6 +323,165 @@ transact=function(req)
     if v then return adopt(v) end
     if view.locked or tostring(why):match("^uncertain") then return hold(why) end
     vh.notify("Not saved: "..tostring(why))
+end
+-- Supplier counter (E02f). Opt-in: only a host that installs vh.club_counter in this Lua state
+-- enables it, and only on a managed ledger. Without it nothing changes. The host supplies the
+-- configured counter location, the measured player position, controller edge events and its
+-- own eligibility, and may show the view. The E02c controller proposes; this Club's view is the
+-- only writer, and it re-checks everything and re-confirms the original quote at commit.
+local binding=rawget(vh,"club_counter")
+local counterMod,desk,deskAt,deskText
+local function host(name,...)
+    local fn=type(binding)=="table" and rawget(binding,name)
+    if type(fn)~="function" then return nil end
+    local ok,a,b=pcall(fn,...)
+    if ok then return a,b end
+end
+local function finite(v) return type(v)=="number" and v>-1e7 and v<1e7 end
+-- Host values are read once with rawget into a plain table. Anything else counts as absent.
+local function point(p,verified)
+    if type(p)~="table" then return nil end
+    local x,y,z=rawget(p,"x"),rawget(p,"y"),rawget(p,"z")
+    if finite(x) and finite(y) and finite(z) and (not verified or rawget(p,"verified")==true) then
+        return {x=x+0.0,y=y+0.0,z=z+0.0,verified=verified or nil}
+    end
+end
+-- The player's position, measured now. Only an explicitly verified reading counts.
+local function measured() return point(host("position"),true) end
+local KEYS={up=true,down=true,accept=true,back=true,use=true,pick=true}
+local function inputs()
+    local raw,out=host("inputs"),{}
+    if type(raw)~="table" then return out end
+    pcall(function()
+        for i=1,math.min(rawlen(raw),8) do
+            local e=rawget(raw,i)
+            if type(e)=="table" then
+                local key,down,id=rawget(e,"key"),rawget(e,"down"),rawget(e,"id")
+                if KEYS[key] and (down==nil or type(down)=="boolean")
+                    and (id==nil or type(id)=="string" and #id<=80) then
+                    out[#out+1]={key=key,down=down,id=id}
+                end
+            end
+        end
+    end)
+    return out
+end
+local function eligibility()
+    local ok,why=host("eligible")
+    return ok==true,type(why)=="string" and why or nil
+end
+local function counterTick()
+    local t=vh.ticks()
+    return type(t)=="number" and math.tointeger(t) or nil
+end
+-- The game clock read again at commit. Only a reading that continues the Club's last good one
+-- counts: a failing, unknown, non-integer, backwards or jumping clock gives nil.
+local CLOCK_JUMP=60   -- game minutes; the Club's own reading is at most 250 ms old
+local function commitMinute()
+    local ok,now=pcall(clock)
+    if not ok or math.type(now)~="integer" or math.type(minute)~="integer" then return nil end
+    if now<minute or now-minute>CLOCK_JUMP then return nil end
+    return now
+end
+-- The receipt this commit should leave, as stored text.
+local function receiptText(r)
+    if type(r)~="table" or type(r.items)~="table" then return nil end
+    return table.concat({tostring(r.id),tostring(r.quote),tostring(r.kind),tostring(r.credit),
+        tostring(r.debit),table.concat(r.items,",")}," ")
+end
+local function holds(state,r)
+    local want=receiptText(r)
+    for _,x in ipairs(state and state.receipts or {}) do
+        if receiptText(x)==want then return true end
+    end
+    return false
+end
+-- One commit effect from the controller. Returns the stored ledger for an exact durable result,
+-- "refused" when nothing was written, or nil while the outcome is unknown (never retried).
+local function counterCommit(e)
+    if review or not view or view.locked or view.readonly or type(e)~="table" or e.kind~="commit" then
+        return "refused"
+    end
+    local id=identity()
+    if not id or id.owner~=view.owner then halt("Club save owner changed") return "refused" end
+    -- The controller's proposal is never stored. Only its exact base and original quote count.
+    if shop.encode(view.state)~=e.base or claim~="idle" or view.state.claim~="idle" then return "refused" end
+    if proof("mission")~=false then return "refused" end
+    local ok=eligibility()
+    if not ok then return "refused" end
+    local tick,at=counterTick(),measured()
+    if not tick or not at then return "refused" end
+    -- A pass term starts at the game minute measured now, never at a cached one.
+    local now=commitMinute()
+    if not now and type(e.quote)=="table" and e.quote.kind=="pass" then return "refused" end
+    local dx,dy,dz=at.x-deskAt.x,at.y-deskAt.y,at.z-deskAt.z
+    local ctx={owner=view.owner,session=run,tick=tick,minute=now,channel="shop",
+        proximity={supplier=shop.supplier.id,session=run,tick=tick,
+            metres=math.sqrt(dx*dx+dy*dy+dz*dz),verified=true}}
+    local v,why=ledger.confirm(store,cat,view,e.quote,ctx)
+    if v then
+        adopt(v)
+        vh.log("Counter",tostring(e.receipt and e.receipt.id),"revision",v.revision)
+        if holds(v.state,e.receipt) and shop.encode(v.state)==shop.encode(e.state) then return v.state end
+        return nil   -- durable, but not the exact proposal: the controller judges the ledger
+    end
+    if not (view.locked or tostring(why):match("^uncertain") or why=="stale snapshot") then
+        vh.log("Counter refused",tostring(why))
+        return "refused"
+    end
+    -- The write may have landed. Read back once: continue only on the exact receipt.
+    local n=id.owner==view.owner and open(id)
+    if n and holds(n.state,e.receipt) and desk.pending and desk:judge(n.state,desk.pending)=="committed" then
+        adopt(n)
+        return shop.encode(n.state)==shop.encode(e.state) and n.state or nil
+    end
+    hold(why)
+    -- Nothing of ours was written before a stale check. Anything else stays unknown.
+    if why=="stale snapshot" then return "refused" end
+end
+-- Every frame while bound. Closed and inert without a managed, idle, unreviewed ledger.
+local function counterFrame()
+    if not desk then
+        if not binding or not view or review or not modules() then return end
+        deskAt=point(host("location"))
+        if not deskAt then return end
+        if not counterMod then
+            local text=vh.read_file("counter.lua")
+            local fn=text and load(text,"=counter.lua","t")
+            local ok,m=false,nil
+            if fn then ok,m=pcall(fn) end
+            if not ok or type(m)~="table" then binding=nil return vh.log("Counter unavailable") end
+            counterMod=m
+        end
+        desk=counterMod.new{shop=shop,catalogue=cat,counter=deskAt}
+    end
+    -- The owner is checked on every frame the counter runs, not only on the Club's 250 ms poll.
+    -- Any unknown or foreign reading holds the session, exactly as the poll would.
+    local id=identity()
+    if view and not review and (not id or id.owner~=view.owner) then
+        halt("Club save owner changed")
+        display()
+    end
+    -- Without a usable ledger the counter stays closed, but still sees the last adopted state so
+    -- an unsettled commit is judged against the ledger instead of being forgotten.
+    local usable=view and not review and not view.locked and not view.readonly
+    local ok,why=eligibility()
+    local env={tick=counterTick(),minute=minute,owner=id and id.owner,session=run,
+        state=view and view.state,position=measured(),mission=proof("mission"),
+        eligible=usable and ok,why=usable and why or "Club needs review"}
+    local shown,effects=desk:step(env,inputs())   -- closed unless usable; keys still tracked
+    for _,e in ipairs(effects) do
+        local stored=counterCommit(e)
+        if stored=="refused" then desk:acknowledge(e.token,nil)
+        elseif stored then desk:acknowledge(e.token,stored) end
+        display()
+        if desk.screen=="pending" or desk.screen=="result" then shown=desk:render(env,nil) end
+    end
+    local text=counterMod.text(shown)
+    if text~=deskText then
+        deskText=text
+        host("show",shown,text)
+    end
 end
 local keys={}
 for key in pairs(fish) do keys[#keys+1]=key end
@@ -449,7 +608,6 @@ local function publish()
     vh.write_file("logbook.txt",#history>0 and table.concat(history,"\n") or "No club catches yet")
 end
 local page=vh.page("Leonida Fishing Club")
-local display
 local function request()
     if review or claim~="idle" or pending<1 then return end
     if view and (identity() or {}).owner~=view.owner then
@@ -563,6 +721,15 @@ local function landed(id,key,lb)
 end
 local nextRead=0
 vh.on_frame(function()
+    if binding then
+        local ok,err=pcall(counterFrame)
+        if not ok then
+            -- A broken host binding switches the counter off. The ledger itself decides what a
+            -- half-finished step left behind: any mismatch stops the next save for review.
+            binding=nil
+            vh.log("Counter stopped",tostring(err))
+        end
+    end
     local now=vh.ticks()
     if now<nextRead then return end
     nextRead=now+250

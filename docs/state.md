@@ -138,3 +138,7 @@ The isolated VODKA 0.7.5 default now uses the Club build of ViceHook 0.10.1 and 
 ### Dock integration dispatch · 2026-12-17
 
 E02f starts fresh. The E02c worker knows the controller, but its earlier phone work predates the merged E02e owner checks. The current binding contract and packaged tests are shorter to read than restoring both histories. E02g starts fresh because E02d used a different runtime and keyboard input. V01 and M02 now document the relevant APIs. E02g alone may run the game. E02f owns the shared Lua path.
+
+### E02f · 2026-12-17
+
+The packaged counter and phone passed shared-ledger tests with injected evidence. Commit-time game clock loss refuses a pass. A brief owner mismatch holds the session. The live host, location, owner, mission and stow evidence remain open. No runtime changes.
