@@ -97,7 +97,9 @@ resume()
 tick("a");see("Confirm");tick("a",400);tick("a",400);tick()
 see("Confirm");tap("b");see("Cancelled")
 local before=files["club.txt"]
-for _,reason in ipairs({"phone","focus","menu","distance","disconnect","gap"}) do
+-- N05: window focus does not count on a pad (the game reads the pad unfocused under Wine).
+tap("a");see("Confirm");blur=true;tick(nil,300);see("Confirm");blur=false;tap("b");see("Cancelled")
+for _,reason in ipairs({"phone","menu","distance","disconnect","gap"}) do
     tap("a");see("Confirm")
     phone,blur,far=reason=="phone",reason=="focus",reason=="distance"
     if reason=="menu" then callbacks.menu_opened() end
@@ -132,15 +134,13 @@ assert(files["phone.txt"]:find("0 OF 9") and files["phone.txt"]:find("$245",1,tr
 tick(nil,100,"PAGEUP");tick();assert(removed==1)
 -- N05: markers.lua keeps a refused removal pending and retries it after its 1 s backoff.
 for _=1,4 do tick(nil,300) end;assert(removed==2)
-tap("b");tap("b");hidden()
--- N04b: B at the approach card leaves the counter alone while the player stays; walking out
--- and back brings it again without any key.
-for _=1,12 do tick(nil,200) end;hidden()
+tap("b");tap("b");see("D-pad Right")
+-- N05: B at the approach card leaves it up; walking out and back brings it without any key.
+for _=1,12 do tick(nil,200) end;see("D-pad Right")
 far=true;tick(nil,200);far=false
 for _=1,3 do tick(nil,200) end;see("D-pad Right")
--- A focus loss pauses it; a second of quiet brings it back by itself.
-blur=true;tick(nil,200);hidden();blur=false
-for _=1,4 do tick(nil,200) end;hidden();for _=1,3 do tick(nil,200) end;see("D-pad Right")
+-- A focus loss keeps it on a pad.
+blur=true;tick(nil,200);see("D-pad Right");blur=false
 local done=files["club.txt"]
 launch(133998877665544332);resume();see("$245");assert(files["club.txt"]==done)
 if native then

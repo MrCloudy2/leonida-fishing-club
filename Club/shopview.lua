@@ -683,7 +683,6 @@ local function closedCard(cv, o, v)
     local items = {}
     if v.hint then items[#items+1] = {glyph="right", label="Browse Tackle & Supply"} end
     if v.talk then items[#items+1] = {glyph="left", label=v.talk} end
-    items[#items+1] = {glyph="b", label="Pause for phone"}
     local n = #items
     local h = 0.07+n*0.044+(v.notice and 0.04 or 0)+(not v.hint and v.prompt and 0.04 or 0)+0.012
     local top = 0.64-h

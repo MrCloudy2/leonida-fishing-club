@@ -49,7 +49,7 @@ local function draw(v,trial,marker,keys)
         if keys then line(("%s   Browse    %s   Talk    %s/%s   Move    %s   Select    %s   Back"):format(
             keys.right,keys.left,keys.up,keys.down,keys.a,keys.b),gold) end
         if v.screen=="closed" then
-            line(v.hint and key("right","D-pad Right").."    Open supplier       "..key("b","B").."    Pause for phone" or v.prompt,mint)
+            line(v.hint and key("right","D-pad Right").."    Open supplier" or v.prompt,mint)
             if v.talk then line(key("left","D-pad Left").."    "..v.talk,gold) end
             if v.notice then line(v.notice,grey) end
             line(marker and "PgUp    Hide map dot" or "Map dot off",grey)
@@ -143,7 +143,7 @@ return function(place,trial)
     local active,captured,drain,held,menu=false,false,false,false,false
     -- N04b: the supplier starts and comes back by itself once nothing has conflicted for a second.
     -- B at the approach card leaves it alone until the player walks out of range.
-    local quiet,dismissed,where
+    local quiet,where
     local RESUME_MS=1000
     local events={}
     local page,retryAt
@@ -276,7 +276,9 @@ return function(place,trial)
     vh.on("menu_opened",function() menu=true; pause("menu") end)
     vh.on("menu_closed",function() menu=false end)
     local function conflict(pad)
-        return menu or not pad or not vh.mouse() or pad.rb or pad.start or pad.back
+        -- N05: the game takes the pad without window focus (Wine), so focus only counts for the
+        -- keyboard bench. On a pad the card stays whenever the player stands at the counter.
+        return menu or not pad or (keyboard and not vh.mouse()) or pad.rb or pad.start or pad.back
             or vh.key_down("END") or vh.key_down("ESCAPE") or vh.key_down("UP") or vh.key_down("F10")
     end
     local function frame(usable)
@@ -309,7 +311,6 @@ return function(place,trial)
         end
         if ped0 and p0 then survey(ped0,p0,h0,blocked0,now) end
         local resume=vh.key_pressed("PAGEDOWN")
-        if resume then dismissed=false end
         if retryAt and now<retryAt then return end
         if page and page.status()=="lost" then
             pause("native page unavailable")
@@ -337,11 +338,9 @@ return function(place,trial)
         -- (and its focus) needs the player within the radius, capped at the ledger's limit.
         if not act or not act.services.shop or not act.metres or act.metres>math.min(act.radius,place.cap or 4) then
             release()
-            dismissed=false
             if key=="up" then pause("phone shortcut") end
             return
         end
-        if dismissed then return end
         if not captured then
             if key=="up" then pause("phone shortcut"); return end
             if key then neutral=nil; return end
@@ -356,11 +355,8 @@ return function(place,trial)
         end
         if key and not held then
             held=true
-            if key=="back" and screen=="closed" then
-                vh.log("Supplier dismissed")
-                release(); dismissed=true
-                return
-            end
+            -- N05: B at the approach card does nothing; the card always shows at the counter.
+            if key=="back" and screen=="closed" then return end
             if key~="chord" and key~="unused" then
                 events={{key=key,down=true},{key=key,down=false}}
             end
