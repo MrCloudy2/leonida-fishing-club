@@ -160,3 +160,7 @@ E02h starts fresh with V02 deployment evidence and the merged E02f/g contracts. 
 ### Key Lento supplier · 2026-12-17
 
 The disposable supplier verified cancellation, a Shore pass, nine slots, a two-fish sale and phone synchronization. The replay retained three receipts, $245 and an empty cooler. The fixture stays separate from the release. Licensed Keep integration and Dot’s first delivery quest pass offline. Next verify actual ownership, mission exclusion and stow before enabling live retention, then connect the quest to the dock and phone.
+
+### 2026-12-17 · First delivery and Keep evidence
+
+Reuse the QUEST01 worker for the live supplier integration because it retains the dialogue, adapter and receipt edge cases. Reuse E01c offline because its native test harness and evidence boundary carry directly into E01d. Fresh workers would both need to reconstruct those contracts. Only QUEST02 owns shared Lua and the live slot.
