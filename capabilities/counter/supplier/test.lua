@@ -7,6 +7,7 @@ for _,name in ipairs({"main.lua","supplier.lua","shop.lua","ledger.lua","counter
     f:close()
 end
 local seed=files["club.txt"]
+local note
 local now,pad,pressed,frame,display,callbacks,phone,blur,far,fail,removed,focused,writes
 local function launch(session)
     now,pad,pressed,callbacks,removed,writes=0,{},nil,{},0,0
@@ -18,7 +19,7 @@ local function launch(session)
     vh={
         ui=ui,session=function() return session end,ticks=function() return now end,
         log=function(...) assert(...~="Counter stopped",table.concat({...}," ")) end,
-        notify=function() end,on_frame=function(fn) frame=fn end,
+        notify=function(s) note=s end,on_frame=function(fn) frame=fn end,
         on=function(name,fn) callbacks[name]=fn end,
         page=function() return {clear=function() end,info=function() end,
             action=function(_,s) assert(not s:match("Claim")) end} end,
@@ -86,7 +87,8 @@ end
 local function commit(text)
     local n=writes
     tap("a");see("Confirm");tick("a",200);tick("a",400)
-    see("Receipt");see(text);assert(writes==n+1)
+    see("Receipt");see(text);see("Club credit");assert(writes==n+1)
+    if text=="Sold 2 fish" then see("9 oz");see("10 oz");see("$245") end
     tick();tap("a")
 end
 commit("Pass bought")
@@ -98,7 +100,7 @@ commit("Sold 2 fish")
 see("Cooler empty");see("$245")
 assert(files["phone.txt"]:find("0 OF 9") and files["phone.txt"]:find("$245",1,true))
 tick(nil,100,"PAGEUP");tick();tick();assert(removed==2)
-tap("b");tap("b");hidden()
+tap("b");tap("b");hidden();assert(note:find("Page Down to resume"))
 local done=files["club.txt"]
 launch(133998877665544332);resume();see("$245");assert(files["club.txt"]==done)
 launch(133998877665544333);resume();see("$245");see("0 of 9");see("Shore")

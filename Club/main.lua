@@ -459,7 +459,7 @@ local function counterFrame()
             local fn=text and load(text,"=counter.lua","t")
             local ok,m=false,nil
             if fn then ok,m=pcall(fn) end
-            if not ok or type(m)~="table" then binding=nil return vh.log("Counter unavailable") end
+            if not ok or type(m)~="table" then error("Counter unavailable") end
             counterMod=m
         end
         desk=counterMod.new{shop=shop,catalogue=cat,counter=deskAt}

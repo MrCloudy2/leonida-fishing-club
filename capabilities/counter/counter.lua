@@ -360,7 +360,8 @@ function M:remember(token, base, new, receipt, tick)
         receipt=rtext(receipt), receipts={}, past={},
         shown={kind=receipt.kind, credit=receipt.credit, debit=receipt.debit, n=#receipt.items, id=receipt.id},
         items={}}
-    p.lines=offerLines(self,self.offer)
+    p.lines=offerLines(self,self.offer,true)
+    p.lines[#p.lines+1]="Club credit   $"..new.pending
     for i, id in ipairs(receipt.items) do p.items[i] = id end
     for i, r in ipairs(base.receipts) do p.receipts[i] = rtext(r) end
     for i, s in ipairs(base.past) do p.past[i] = s end
@@ -478,17 +479,18 @@ function M.describe(r)
     return "Cooler upgraded   -$"..r.debit
 end
 
-offerLines = function(self, q)
+offerLines = function(self, q, paid)
     local lines = {}
     if q.kind == "sell" then
-        lines[#lines+1] = "Sell "..#q.items.." fish for $"..q.credit
+        if not paid then lines[#lines+1] = "Sell "..#q.items.." fish for $"..q.credit end
         for _, it in ipairs(q.items) do
             lines[#lines+1] = "  "..(self.cat.fish[it.key] or it.key).."   "..weight(it.oz).."   $"..it.price
         end
     elseif q.kind == "pass" then
-        lines[#lines+1] = "Buy "..self.shop.licences[q.tier].name.." pass for $"..q.debit.."   7 game days"
+        local name=self.shop.licences[q.tier].name
+        lines[#lines+1] = paid and name.." pass   7 game days" or "Buy "..name.." pass for $"..q.debit.."   7 game days"
     else
-        lines[#lines+1] = "Upgrade cooler to "..q.slots.." slots for $"..q.debit
+        lines[#lines+1] = paid and "Cooler   "..q.slots.." slots" or "Upgrade cooler to "..q.slots.." slots for $"..q.debit
     end
     return lines
 end

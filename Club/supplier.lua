@@ -70,10 +70,15 @@ return function(at,radius,trial)
         captured,neutral,events=false,nil,{}
     end
     local function pause(reason)
+        local wasActive=active
         if active then vh.log("Supplier paused",reason) end
         release()
         active=false
+        if wasActive and reason~="ledger" and reason~="disabled" then
+            vh.notify("Supplier paused. Close other menus and press Page Down to resume.")
+        end
     end
+    if trial then vh.notify("Key Lento fixture: Page Down on foot to show the supplier") end
     vh.on("menu_opened",function() menu=true; pause("menu") end)
     vh.on("menu_closed",function() menu=false end)
     local function conflict(pad)
