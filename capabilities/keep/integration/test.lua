@@ -166,6 +166,17 @@ case("mission fish and unknown mission stay vanilla; the phone refuses both", fu
     assert(v.screen == "closed")
 end)
 
+case("mission evidence is per landing on the native path", function()
+    local w, a = world()
+    buyPass(w, a)
+    local base = w.evidence.mission
+    w.evidence.mission = function(seq) if seq == 1 then return true end return base(seq) end
+    a:landed(1, W.BLUEGILL, 12)
+    assert(status(nat(a, "OPEN", 1, 1)) == "vanilla mission")
+    a:landed(2, W.BLUEGILL, 14)
+    assert(status(nat(a, "OPEN", 2, 2)) == "ready -")
+end)
+
 case("competing phone actions: one keep per landing whichever side acts", function()
     local w, a = world()
     buyPass(w, a)

@@ -146,7 +146,9 @@ end
 -- Authority ------------------------------------------------------------------------------
 function A:makeAuthority(gen, baseline)
     local K, me = self.K, self
-    local auth = K.new({session=self.session, generation=gen, baseline=baseline,
+    -- Declared first so the mission callback sees the authority's latest landing (not a global).
+    local auth
+    auth = K.new({session=self.session, generation=gen, baseline=baseline,
         now=self.c.now,
         tierOf=function(key) local g = me.cat.fish[key] and me.cat.guide[key] return g and g.tier end,
         licenceTier=function()
