@@ -5,7 +5,7 @@
 local dir=...
 local files={}
 for _,name in ipairs({"main.lua","supplier.lua","shopview.lua","dot.lua","quest.lua","shop.lua","ledger.lua",
-    "counter.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
+    "counter.lua","registry.lua","sites.lua","desk.lua","markers.lua","sitehooks.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
     local f=assert(io.open(dir.."/"..name))
     files[name]=f:read("a")
     f:close()

@@ -14,7 +14,9 @@
 --  * Mod reload or disable removes the mod's listed markers. Upstream never tested save loads.
 local M = {}
 
-M.STYLES = {objective=true, friendly=true, safehouse=true}   -- never "waypoint"
+M.STYLES = {objective=true, friendly=true, safehouse=true, fishing=true}   -- never "waypoint"
+-- N05 · "fishing" asks for the game's fishing activity icon and falls back to the objective dot.
+M.FISHING = "blip_style_activity_fishing"
 M.WAYPOINT = 0x85C4987B
 M.RETRIES = 3            -- removal attempts per id, then the id is stranded and left alone
 M.ADD_RETRIES = 3        -- creation attempts per site and world, then no dot for that site
@@ -214,7 +216,7 @@ function M.wanted(reg)
     local out = {}
     for _, id in ipairs(reg:eligible()) do
         local s = reg.sites[id]
-        out[#out+1] = {id=id, position={x=s.position.x, y=s.position.y, z=s.position.z}}
+        out[#out+1] = {id=id, name=s.name, pin=s.pin, position={x=s.position.x, y=s.position.y, z=s.position.z}}
     end
     return out
 end
@@ -229,7 +231,15 @@ function M.vh(vh)
     local a = {
         add=function(p, style)
             assert(M.STYLES[style])
-            local id = vh.marker_add({x=p.x, y=p.y, z=p.z}, style)
+            local at = {x=p.x, y=p.y, z=p.z}
+            if style == "fishing" then
+                local hash = type(vh.joaat) == "function" and vh.joaat(M.FISHING)
+                local ok, id = false, nil
+                if math.type(hash) == "integer" then ok, id = pcall(vh.marker_add, at, hash) end
+                if ok and math.type(id) == "integer" and id ~= 0 then return id end
+                style = "objective"
+            end
+            local id = vh.marker_add(at, style)
             if math.type(id) == "integer" and id ~= 0 then return id end
         end,
         remove=function(id) return vh.marker_remove(id) == true end,

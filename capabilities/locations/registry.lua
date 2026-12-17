@@ -10,6 +10,14 @@ R.MAX_NAME = 40
 R.SERVICES = {shop=true, sell=true, pass=true, upgrade=true, talk=true}
 R.RADIUS = {default=4.0, min=1.0, max=12.0}       -- horizontal metres
 R.VERTICAL = {default=2.5, min=0.5, max=10.0}     -- |dz| metres: a deck above or a road below
+-- N05 · natural approach. facing: compass heading (game convention, 0 north, 90 west) from the
+-- counter toward its customers. arc: how far either side of it a customer may stand. look: how
+-- far the player's own heading may turn away from the counter on entry. pin: hovering point and
+-- marker height above the counter. A site without facing accepts every side.
+R.ARC = {default=180.0, min=10.0, max=180.0}
+R.LOOK = {default=180.0, min=15.0, max=180.0}
+R.PIN = {default=1.1, min=0.0, max=4.0}
+R.EXIT_ARC = 20.0     -- an active site stays until arc + EXIT_ARC
 R.EXIT = 1.5          -- hysteresis: an active site stays until radius + EXIT ...
 R.EXIT_VERTICAL = 0.5 -- ... or vertical + EXIT_VERTICAL
 R.TIE = 1e-6          -- equal distances within this pick the smaller id
@@ -19,6 +27,12 @@ R.SPEED = 90.0        -- metres per second above which a move is travel (fast tr
 R.MAX_COUNT = 2^53
 
 local function finite(v) return type(v) == "number" and v == v and v > -1e7 and v < 1e7 end
+-- Smallest angle between two headings, 0..180.
+local function turn(a, b) local d = (a-b) % 360; return d > 180 and 360-d or d end
+R.turn = turn
+-- Heading (game convention) of the direction dx, dy: 0 is +y, 90 is -x.
+local function heading(dx, dy) return math.deg(math.atan(-dx, dy)) % 360 end
+R.heading = heading
 
 local function point(p)
     if type(p) ~= "table" then return nil end
@@ -64,16 +78,27 @@ function R.site(def)
         if not position then return nil, id..": bad position" end
     end
     if def.synthetic and def.measured then return nil, id..": synthetic and measured" end
+    local facing
+    if def.facing ~= nil then
+        if not finite(def.facing) or def.facing < 0 or def.facing >= 360 then return nil, id..": facing out of range" end
+        facing = def.facing+0.0
+    end
+    local arc, look, pin = bounded(def.arc, R.ARC), bounded(def.look, R.LOOK), bounded(def.pin, R.PIN)
+    if not arc or not look or not pin then return nil, id..": arc, look or pin out of range" end
+    if facing == nil and (arc < 180 or look < 180) then return nil, id..": arc and look need facing" end
     return {id=id, name=name, services=services, radius=radius, vertical=vertical, position=position,
+        facing=facing, arc=arc, look=look, pin=pin,
         synthetic=def.synthetic == true or nil, measured=def.measured == true or nil,
         enabled=def.enabled == true, source=type(def.source) == "string" and def.source or nil}
 end
 
 -- Private measured overrides, one per line, kept outside Git by the host:
 --   locations v1
---   site <id> <x> <y> <z> [enable|disable] [radius=<m>] [vertical=<m>]
+--   site <id> <x> <y> <z> [enable|disable] [radius=<m>] [vertical=<m>] [facing=<deg>] [arc=<deg>]
+--        [look=<deg>] [pin=<m>]
 -- Coordinates are world metres read on a verified visit. Unknown ids, malformed lines and
 -- a missing header produce errors; nothing in an erroneous line is applied.
+local OPTIONS = {radius=true, vertical=true, facing=true, arc=true, look=true, pin=true}
 function R.parse_overrides(text)
     local out, errors = {}, {}
     if type(text) ~= "string" then return out, {"no overrides"} end
@@ -89,7 +114,7 @@ function R.parse_overrides(text)
             local words = {}
             for w in s:gmatch("%S+") do words[#words+1] = w end
             local o = {id=words[2], measured=true}
-            local bad = words[1] ~= "site" or #words < 5 or #words > 8
+            local bad = words[1] ~= "site" or #words < 5 or #words > 12
             if not bad then
                 o.position = point({x=tonumber(words[3]), y=tonumber(words[4]), z=tonumber(words[5])})
                 bad = not o.position
@@ -98,7 +123,7 @@ function R.parse_overrides(text)
                     local k, v = w:match("^(%a+)=(%S+)$")
                     if w == "enable" and o.enabled == nil then o.enabled = true
                     elseif w == "disable" and o.enabled == nil then o.enabled = false
-                    elseif (k == "radius" or k == "vertical") and o[k] == nil and tonumber(v) then o[k] = tonumber(v)
+                    elseif OPTIONS[k] and o[k] == nil and tonumber(v) then o[k] = tonumber(v)
                     else bad = true end
                 end
             end
@@ -141,8 +166,7 @@ function Reg:apply(overrides)
         else
             local def = copy(s)
             def.position, def.measured, def.synthetic = o.position, true, nil
-            if o.radius ~= nil then def.radius = o.radius end
-            if o.vertical ~= nil then def.vertical = o.vertical end
+            for k in pairs(OPTIONS) do if o[k] ~= nil then def[k] = o[k] end end
             if o.enabled ~= nil then def.enabled = o.enabled end
             local n, why = R.site(def)
             if n then self.sites[o.id] = n; applied = applied+1
@@ -192,6 +216,27 @@ end
 local function separation(s, p)
     local dx, dy = p.x-s.position.x, p.y-s.position.y
     return math.sqrt(dx*dx+dy*dy), math.abs(p.z-s.position.z)
+end
+
+-- How far (degrees) the player stands outside the counter's front sector, 0 when inside.
+-- A player within 0.3 m of the counter point counts as in front.
+local function aside(s, p)
+    if not s.facing then return 0 end
+    local dx, dy = p.x-s.position.x, p.y-s.position.y
+    if dx*dx+dy*dy < 0.09 then return 0 end
+    return math.max(0, turn(heading(dx, dy), s.facing)-s.arc)
+end
+R.aside = aside
+
+-- Whether a player at p with heading h may enter s: inside the sector and, when the site asks
+-- for it, turned toward the counter. An unknown heading fails a site that asks for one.
+local function approaches(s, p, h)
+    if aside(s, p) > 0 then return false end
+    if s.look >= 180 then return true end
+    if not finite(h) then return false end
+    local dx, dy = s.position.x-p.x, s.position.y-p.y
+    if dx*dx+dy*dy < 0.09 then return true end
+    return turn(h % 360, heading(dx, dy)) <= s.look
 end
 
 -- Drops the active site and bumps the generation. Anything stamped earlier becomes stale.
@@ -244,21 +289,25 @@ function Reg:update(sample)
     end
     self.last = {at=at, tick=tick, session=sample.session}
     if self.rebase then self.rebase = false; return self:describe(at), gen ~= self.generation end
-    -- Keep the active site while it is eligible and within its exit bounds.
+    -- Keep the active site while it is eligible and within its exit bounds. Water or a vehicle
+    -- (sample.blocked) drops it.
+    local blocked = type(sample.blocked) == "string" and sample.blocked or nil
     if self.active then
         local s = self.sites[self.active]
         local h, v = separation(s, at)
-        if self:blocked(s.id) or h > s.radius+R.EXIT or v > s.vertical+R.EXIT_VERTICAL then
-            change(self, nil, self:blocked(s.id) or "left")
+        if self:blocked(s.id) or blocked or h > s.radius+R.EXIT or v > s.vertical+R.EXIT_VERTICAL
+            or aside(s, at) > R.EXIT_ARC then
+            change(self, nil, self:blocked(s.id) or blocked or "left")
         end
     end
-    if not self.active then
+    if not self.active and not blocked then
         local best, bd
         for _, id in ipairs(self.order) do   -- sorted: ties go to the smaller id
             if not self:blocked(id) then
                 local s = self.sites[id]
                 local h, v = separation(s, at)
-                if h <= s.radius and v <= s.vertical and (not bd or h < bd-R.TIE) then best, bd = id, h end
+                if h <= s.radius and v <= s.vertical and approaches(s, at, sample.heading)
+                    and (not bd or h < bd-R.TIE) then best, bd = id, h end
             end
         end
         if best then change(self, best, "entered") end
@@ -270,7 +319,7 @@ function Reg:describe(at)
     if not self.active then return nil end
     local s = self.sites[self.active]
     local d = {id=s.id, name=s.name, generation=self.generation, services=copy(s.services),
-        radius=s.radius, position=copy(s.position)}
+        radius=s.radius, position=copy(s.position), facing=s.facing, pin=s.pin}
     if at then
         local dx, dy, dz = at.x-s.position.x, at.y-s.position.y, at.z-s.position.z
         d.metres = math.sqrt(dx*dx+dy*dy+dz*dz)
@@ -313,6 +362,7 @@ function Reg:proximity(stamp, position, supplier, session, tick)
     local s = self.sites[stamp.site]
     local h, v = separation(s, at)
     if h > s.radius or v > s.vertical then return nil, "too far from "..s.name end
+    if aside(s, at) > R.EXIT_ARC then return nil, "behind "..s.name end
     local dx, dy, dz = at.x-s.position.x, at.y-s.position.y, at.z-s.position.z
     return {supplier=supplier, session=session, tick=tick, verified=true,
         metres=math.sqrt(dx*dx+dy*dy+dz*dz), site=s.id, generation=stamp.generation}

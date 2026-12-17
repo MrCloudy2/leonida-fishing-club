@@ -2,7 +2,7 @@
 -- measured separately from placement, and an outstanding quote must disappear.
 local folder=...
 local files={}
-for _,name in ipairs({"main.lua","supplier.lua","dot.lua","quest.lua","shop.lua","ledger.lua","counter.lua",
+for _,name in ipairs({"main.lua","supplier.lua","dot.lua","quest.lua","shop.lua","ledger.lua","counter.lua","registry.lua","sites.lua","desk.lua","markers.lua","sitehooks.lua",
     "storefront.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
     local f=assert(io.open(folder.."/"..name))
     files[name]=f:read("a")
