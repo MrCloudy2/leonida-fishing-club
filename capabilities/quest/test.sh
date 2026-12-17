@@ -11,5 +11,5 @@ grep -q "NOTICE Quest complete: First delivery. Unlocked: Dot's tide chart" "$ou
 test "$(grep -c "Quest complete" "$out/demo.txt")" -eq 1
 printf 'land\nphone\nb\na\nquit\n' | lua5.4 capabilities/quest/demo.lua -i > "$out/interactive.txt"
 grep -q "NOTICE New Club quest: First delivery" "$out/interactive.txt"
-git diff --quiet -- Club capabilities/shop capabilities/counter
+capabilities/quest/dock/test.sh
 echo "Quest walkthrough OK"

@@ -16,6 +16,8 @@ local function draw(v,trial,marker)
         local function line(s,c) vh.ui.label(s.."    ",c or white) end
         if v.screen=="closed" then
             line(v.hint and "D-pad Right    Open supplier       B    Pause for phone" or v.prompt,mint)
+            if v.talk then line("D-pad Left    "..v.talk,gold) end
+            if v.notice then line(v.notice,grey) end
             line(marker and "PgUp    Hide map dot" or "Map dot off",grey)
             return
         end
@@ -31,6 +33,10 @@ local function draw(v,trial,marker)
             end
             local reason=v.notice or v.rows[at].reason
             if reason then line(reason,gold) end
+        elseif v.screen=="talk" then
+            for _,r in ipairs(v.rows) do
+                line((r.id==v.focus and ">   " or "     ")..r.label,r.id==v.focus and gold or r.enabled and white or grey)
+            end
         elseif v.screen=="result" and v.receiptLines then
             for _,s in ipairs(v.receiptLines) do line(s) end
         end
@@ -38,7 +44,7 @@ local function draw(v,trial,marker)
     end)
 end
 
-local keys={up="up",down="down",right="use",a="accept",b="back",left="unused"}
+local keys={up="up",down="down",right="use",a="accept",b="back",left="talk"}
 local function navigation(pad)
     local key
     for button,name in pairs(keys) do
