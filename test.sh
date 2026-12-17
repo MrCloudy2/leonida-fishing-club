@@ -10,6 +10,7 @@ capabilities/keep/test.sh
 capabilities/keep/integration/test.sh
 capabilities/shop/test.sh
 capabilities/shop/ledger/test.sh
+capabilities/payments/test.sh
 capabilities/counter/test.sh
 capabilities/counter/trial/test.sh
 capabilities/counter/host/test.sh

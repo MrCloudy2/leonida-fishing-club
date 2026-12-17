@@ -42,6 +42,37 @@ local function list(t, max)
     return n == #t and n <= max
 end
 
+-- E04 · optional prices on the catalogue. Absent, the Club defaults above apply unchanged.
+-- cat.prices = {licences={shore, coastal, offshore}, upgrades={[6]=to9, [9]=to12}, sale=percent}
+-- sale is a whole percentage of the guide price, rounded down per fish.
+function M.check_prices(p)
+    if p == nil then return true end
+    if type(p) ~= "table" or type(p.licences) ~= "table" or type(p.upgrades) ~= "table"
+        or #p.licences ~= #M.licences or not int(p.sale, 1, 10000) then
+        return nil, "price table unknown"
+    end
+    for i = 1, #M.licences do
+        if not int(p.licences[i], 1, M.MAX_CREDIT) then return nil, "price table unknown" end
+    end
+    for from in pairs(M.upgrades) do
+        if not int(p.upgrades[from], 1, M.MAX_CREDIT) then return nil, "price table unknown" end
+    end
+    return true
+end
+local function prices(cat) return type(cat) == "table" and cat.prices or nil end
+function M.licence_price(cat, tier)
+    local p = prices(cat)
+    return p and p.licences[tier] or M.licences[tier].price
+end
+function M.upgrade_cost(cat, from)
+    local p = prices(cat)
+    return p and p.upgrades[from] or M.upgrades[from].cost
+end
+function M.sale_price(cat, key)
+    local g, p = cat.guide[key], prices(cat)
+    return p and g.price*p.sale//100 or g.price
+end
+
 -- Catalogue ---------------------------------------------------------------------------
 function M.parse_catalogue(speciesText, guideText)
     if type(speciesText) ~= "string" or type(guideText) ~= "string" then
@@ -78,7 +109,8 @@ local function copy(s)
     for i, r in ipairs(s.receipts) do
         local items = {}
         for j, id in ipairs(r.items) do items[j] = id end
-        n.receipts[i] = {id=r.id, quote=r.quote, kind=r.kind, credit=r.credit, debit=r.debit, items=items}
+        n.receipts[i] = {id=r.id, quote=r.quote, kind=r.kind, credit=r.credit, debit=r.debit, items=items,
+            payout=r.payout, charge=r.charge}
     end
     for i, p in ipairs(s.past) do n.past[i] = p end
     return n
@@ -86,7 +118,7 @@ end
 
 local FIELDS = {v=1, owner=1, session=1, total=1, pending=1, claim=1, level=1, expiry=1,
     capacity=1, serial=1, guard=1, past=1, cooler=1, receipts=1}
-local KINDS = {sell=true, pass=true, upgrade=true}
+local KINDS = {sell=true, pass=true, upgrade=true, withdraw=true}
 
 local function claimText(c)
     return type(c) == "string" and #c <= 128 and c:match("^%w[%w %.:%-]*$") ~= nil and c:sub(-1) ~= " "
@@ -127,7 +159,18 @@ function M.validate(s, cat)
     for _, r in ipairs(s.receipts) do
         if type(r) ~= "table" or not token(r.id) or not token(r.quote) or quotes[r.quote] or rids[r.id]
             or not KINDS[r.kind] or not int(r.credit, 0, M.MAX_CREDIT) or not int(r.debit, 0, M.MAX_CREDIT)
-            or not list(r.items, 12) or (r.kind == "sell") ~= (#r.items > 0) then
+            or not list(r.items, 12) or (r.kind == "sell") ~= (#r.items > 0)
+            or not (r.payout == nil or int(r.payout, 0, M.MAX_CREDIT))
+            or not (r.charge == nil or int(r.charge, 0, M.MAX_CREDIT)) then
+            return nil, "malformed state"
+        end
+        -- E04 story money: a withdrawal moves Club credit out as an equal payout. A cash sale
+        -- or purchase leaves Club credit alone.
+        local payout, charge = r.payout or 0, r.charge or 0
+        if r.kind == "withdraw" then
+            if r.credit ~= 0 or r.debit < 1 or payout ~= r.debit or charge ~= 0 then return nil, "malformed state" end
+        elseif payout > 0 and (r.kind ~= "sell" or r.credit ~= 0 or charge ~= 0)
+            or charge > 0 and (r.kind == "sell" or r.debit ~= 0) then
             return nil, "malformed state"
         end
         for _, id in ipairs(r.items) do
@@ -219,13 +262,14 @@ function M.keep(s, cat, catch, ctx)
 end
 
 -- What the player still needs for a pass tier. Used for "cost and remaining requirements".
-function M.pass_status(s, tier, minute)
+function M.pass_status(s, tier, minute, cat)
     local t = M.licences[tier]
-    if not t or not M.validate(s) then return nil, "unknown" end
+    if not t or not M.validate(s) or not M.check_prices(prices(cat)) then return nil, "unknown" end
     local xp = s.total*M.XP_PER_FISH
     local held = legalTier(s, minute)
-    return {name=t.name, price=t.price, xp=t.xp, xpShort=math.max(0, t.xp-xp),
-        creditShort=math.max(0, t.price-s.pending), held=held ~= nil and held >= tier}
+    local price = M.licence_price(cat, tier)
+    return {name=t.name, price=price, xp=t.xp, xpShort=math.max(0, t.xp-xp),
+        creditShort=math.max(0, price-s.pending), held=held ~= nil and held >= tier}
 end
 
 -- Quotes ------------------------------------------------------------------------------
@@ -249,22 +293,33 @@ local function context(s, ctx)
 end
 
 -- A request in the only shapes the model accepts; anything else is unknown.
+-- pay: absent or "club" spends and earns Club credit as before. "cash" (E04) pays a sale out
+-- to the player and charges a purchase to story money, both settled outside the shop.
 local function request(r)
     if type(r) ~= "table" then return nil end
+    if not (r.pay == nil or r.pay == "club" or r.pay == "cash") then return nil end
+    local pay = r.pay == "cash" and "cash" or nil
     if r.kind == "sell" then
         if not list(r.ids, 12) or #r.ids == 0 then return nil end
         for _, id in ipairs(r.ids) do if not token(id) then return nil end end
-        return {kind="sell", ids={table.unpack(r.ids)}}
+        return {kind="sell", ids={table.unpack(r.ids)}, pay=pay}
     elseif r.kind == "pass" then
         if not int(r.tier, 1, #M.licences) then return nil end
-        return {kind="pass", tier=r.tier}
+        return {kind="pass", tier=r.tier, pay=pay}
     elseif r.kind == "upgrade" then
-        return {kind="upgrade"}
+        return {kind="upgrade", pay=pay}
+    elseif r.kind == "withdraw" then
+        if not int(r.amount, 1, M.MAX_CREDIT) or r.pay ~= "cash" then return nil end
+        return {kind="withdraw", amount=r.amount, pay="cash"}
     end
 end
 
 local function priced(s, cat, req)
-    if req.kind == "sell" then
+    if not M.check_prices(prices(cat)) then return nil, "price table unknown" end
+    local cash = req.pay == "cash"
+    if req.kind == "withdraw" then
+        return {kind="withdraw", amount=req.amount, credit=0, debit=req.amount, payout=req.amount, charge=0}
+    elseif req.kind == "sell" then
         local byId, items, credit, seen = {}, {}, 0, {}
         for _, e in ipairs(s.cooler) do byId[e.id] = e end
         for _, id in ipairs(req.ids) do
@@ -275,17 +330,22 @@ local function priced(s, cat, req)
             if e.legal ~= true then return nil, "not a legal entry" end
             local g = cat.fish[e.key] and cat.guide[e.key]
             if not g then return nil, "unknown species" end
-            items[#items+1] = {id=e.id, key=e.key, oz=e.oz, price=g.price}
-            credit = credit+g.price
+            local price = M.sale_price(cat, e.key)
+            items[#items+1] = {id=e.id, key=e.key, oz=e.oz, price=price}
+            credit = credit+price
         end
+        if cash then return {kind="sell", items=items, credit=0, debit=0, payout=credit, charge=0} end
         if s.pending+credit > M.MAX_CREDIT then return nil, "credit limit" end
-        return {kind="sell", items=items, credit=credit, debit=0}
+        return {kind="sell", items=items, credit=credit, debit=0, payout=0, charge=0}
     elseif req.kind == "pass" then
-        return {kind="pass", tier=req.tier, credit=0, debit=M.licences[req.tier].price}
+        local price = M.licence_price(cat, req.tier)
+        return {kind="pass", tier=req.tier, credit=0, debit=cash and 0 or price, payout=0, charge=cash and price or 0}
     end
     local u = M.upgrades[s.capacity]
     if not u then return nil, "cooler at maximum" end
-    return {kind="upgrade", from=s.capacity, slots=u.slots, credit=0, debit=u.cost}
+    local cost = M.upgrade_cost(cat, s.capacity)
+    return {kind="upgrade", from=s.capacity, slots=u.slots, credit=0, debit=cash and 0 or cost, payout=0,
+        charge=cash and cost or 0}
 end
 
 -- Checks that apply both when quoting and when confirming.
@@ -293,6 +353,8 @@ local function allowed(s, offer, ctx)
     if s.claim ~= "idle" then return nil, "wallet claim pending" end
     if offer.kind == "sell" then
         if ctx.channel ~= "shop" then return nil, "sell at the supplier" end
+    elseif offer.kind == "withdraw" then
+        if ctx.channel ~= "shop" then return nil, "withdraw at the supplier" end
     elseif offer.kind == "pass" then
         if not int(ctx.minute, 0, M.MAX_COUNT-M.TERM) then return nil, "game clock unknown" end
         local t = M.licences[offer.tier]
@@ -318,8 +380,10 @@ end
 -- The quote id covers every field that decides what the quote does and who may use it.
 local function canonical(q)
     local ids = q.request.kind == "sell" and table.concat(q.request.ids, ",") or "-"
-    return table.concat({q.owner, q.session, q.channel, q.tick, q.request.kind,
-        q.request.tier or "-", ids, q.basis}, "\n")
+    local t = {q.owner, q.session, q.channel, q.tick, q.request.kind, q.request.tier or "-", ids, q.basis}
+    -- Club-funded quotes keep their original ids. Cash quotes and withdrawals add their terms.
+    if q.request.pay == "cash" then t[#t+1] = "cash "..(q.request.amount or "-") end
+    return table.concat(t, "\n")
 end
 
 -- Shape check of a quote handed back by the caller. Returns the parsed request.
@@ -330,7 +394,10 @@ local function wellformed(q)
         return nil
     end
     local req = request(q.request)
-    if not req or req.kind ~= q.kind or req.tier ~= q.request.tier then return nil end
+    if not req or req.kind ~= q.kind or req.tier ~= q.request.tier or req.pay ~= q.request.pay
+        or req.amount ~= q.request.amount then
+        return nil
+    end
     if q.kind == "sell" then
         if not list(q.items, 12) then return nil end
     elseif q.items ~= nil then return nil end
@@ -343,7 +410,8 @@ end
 
 local function same(a, b)
     if a.kind ~= b.kind or a.credit ~= b.credit or a.debit ~= b.debit or a.tier ~= b.tier
-        or a.from ~= b.from or a.slots ~= b.slots then
+        or a.from ~= b.from or a.slots ~= b.slots or (a.payout or 0) ~= (b.payout or 0)
+        or (a.charge or 0) ~= (b.charge or 0) or a.amount ~= b.amount then
         return false
     end
     if a.kind ~= "sell" then return true end
@@ -355,7 +423,8 @@ local function same(a, b)
     return true
 end
 
--- request: {kind="sell", ids={...}} | {kind="pass", tier=n} | {kind="upgrade"}
+-- request: {kind="sell", ids={...}} | {kind="pass", tier=n} | {kind="upgrade"}, each with optional
+-- pay="cash", or {kind="withdraw", amount=n, pay="cash"}
 function M.quote(s, cat, ctx, req)
     local ok, why = M.validate(s, cat)
     if not ok then return nil, why end
@@ -381,14 +450,21 @@ end
 
 -- Applies a quote. Returns newState, receipt. On replay of the identical quote by the same
 -- owner, session and channel returns nil, "already applied", original receipt.
+-- A cash purchase (offer.charge > 0) is granted only with ctx.payment = {quote=q.id, amount=,
+-- status="paid", id=} from the payment adapter. Once paid, the grant no longer expires and no
+-- longer needs proximity: identity, the price and the shop rules are still checked.
 function M.confirm(s, cat, q, ctx)
     local ok, why = M.validate(s, cat)
     if not ok then return nil, why end
     local req = wellformed(q)
     if not req then return nil, "unknown quote" end
     -- Identity first: a receipt is only disclosed to the same owner, session and channel.
+    -- A paid cash purchase may be granted in a later session of the same ledger (restart).
+    local paid = req.pay == "cash" and (req.kind == "pass" or req.kind == "upgrade")
+    local closed = false
+    for _, p in ipairs(s.past) do closed = closed or p == q.session end
     if type(ctx) ~= "table" or ctx.owner ~= s.owner or ctx.session ~= s.session
-        or q.owner ~= s.owner or q.session ~= s.session or q.channel ~= ctx.channel then
+        or q.owner ~= s.owner or not (q.session == s.session or paid and closed) or q.channel ~= ctx.channel then
         return nil, "unknown context"
     end
     for _, r in ipairs(s.receipts) do
@@ -399,11 +475,19 @@ function M.confirm(s, cat, q, ctx)
             return nil, "already applied", r
         end
     end
-    ok, why = context(s, ctx)
-    if not ok then return nil, why end
-    if ctx.tick < q.tick then return nil, "quote stale" end
-    if ctx.tick-q.tick > M.QUOTE_MS then return nil, "quote expired" end
-    if q.basis ~= M.fingerprint(s) then return nil, "quote stale" end
+    local pay = ctx.payment
+    if paid then
+        if type(pay) ~= "table" or pay.quote ~= q.id or pay.status ~= "paid" or pay.amount ~= q.charge
+            or not token(pay.id) or not int(ctx.tick, 0) then
+            return nil, "payment unconfirmed"
+        end
+    else
+        ok, why = context(s, ctx)
+        if not ok then return nil, why end
+        if ctx.tick < q.tick then return nil, "quote stale" end
+        if ctx.tick-q.tick > M.QUOTE_MS then return nil, "quote expired" end
+        if q.basis ~= M.fingerprint(s) then return nil, "quote stale" end
+    end
     -- Recompute from the current state and catalogue; any difference refuses.
     local offer
     offer, why = priced(s, cat, req)
@@ -416,6 +500,7 @@ function M.confirm(s, cat, q, ctx)
     n.serial = s.serial+1
     local receipt = {id="r:"..s.session..":"..n.serial, quote=q.id, kind=q.kind,
         credit=offer.credit, debit=offer.debit, items={}}
+    if offer.payout > 0 or offer.charge > 0 then receipt.payout, receipt.charge = offer.payout, offer.charge end
     if q.kind == "sell" then
         local sold = {}
         for _, it in ipairs(offer.items) do
@@ -427,7 +512,7 @@ function M.confirm(s, cat, q, ctx)
         n.cooler = kept
     elseif q.kind == "pass" then
         n.level, n.expiry = offer.tier, ctx.minute+M.TERM
-    else
+    elseif q.kind == "upgrade" then
         n.capacity = offer.slots
     end
     n.pending = s.pending+offer.credit-offer.debit
@@ -451,6 +536,8 @@ function M.encode(s)
     for _, r in ipairs(s.receipts) do
         out[#out+1] = ("receipt %s %s %s %d %d %s"):format(r.id, r.quote, r.kind, r.credit, r.debit,
             #r.items > 0 and table.concat(r.items, ",") or "-")
+        -- E04: story-money terms only on receipts that have them, so older receipts stay byte-identical.
+        if r.payout or r.charge then out[#out] = out[#out]..(" cash %d %d"):format(r.payout or 0, r.charge or 0) end
     end
     return table.concat(out, "\n").."\n"
 end
@@ -485,6 +572,12 @@ function M.decode(text, cat)
         local p = line:match("^past (%S+)$")
         local id, key, oz, legal = line:match("^kept (%S+) (%x+) (%d+) ([01])$")
         local rid, quote, kind, credit, debit, items = line:match("^receipt (%S+) (%S+) (%a+) (%d+) (%d+) (%S+)$")
+        local payout, charge
+        if not rid then
+            rid, quote, kind, credit, debit, items, payout, charge =
+                line:match("^receipt (%S+) (%S+) (%a+) (%d+) (%d+) (%S+) cash (%d+) (%d+)$")
+            if rid and not (number(payout) and number(charge)) then return nil, "malformed state" end
+        end
         if p and stage == 1 then
             s.past[#s.past+1] = p
         elseif id and stage <= 2 then
@@ -498,7 +591,7 @@ function M.decode(text, cat)
                 for item in items:gmatch("[^,]+") do ids[#ids+1] = item end
             end
             s.receipts[#s.receipts+1] = {id=rid, quote=quote, kind=kind, credit=number(credit),
-                debit=number(debit), items=ids}
+                debit=number(debit), items=ids, payout=payout and number(payout), charge=charge and number(charge)}
         else
             return nil, "malformed state"
         end

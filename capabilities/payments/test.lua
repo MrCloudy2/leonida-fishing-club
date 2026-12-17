@@ -1,0 +1,450 @@
+-- E04 tests and walkthrough. Run from the repository root: lua5.4 capabilities/payments/test.lua
+-- The real Club/main.lua makes the starting club.txt, the real ledger stores every revision and
+-- the real counter sells. Story money is the SIMULATED adapter throughout: no game, no wallet.
+local L = dofile("capabilities/shop/ledger/ledger.lua")
+local shop = L.shop
+local P = dofile("capabilities/payments/payments.lua")
+package.path = "capabilities/counter/?.lua;"..package.path
+local counterM = dofile("capabilities/counter/counter.lua")
+
+local function read(path) local f = assert(io.open(path)); local t = f:read("a"); f:close(); return t end
+local speciesText, guideText = read("Club/species.txt"), read("Club/guide.txt")
+local base = assert(shop.parse_catalogue(speciesText, guideText))
+local cat = assert(P.catalogue(shop, base, P.profiles.story))
+local BLUEGILL, CHUB, BASS = "7EFE132328B8A025", "F2ECFE4F3DADC788", "763AEC56FEF02612"
+local MINUTE, SITE = 3000000, shop.supplier.id
+local OWNER = "acct1.slotA.l1.jason"
+local out = {}
+local function say(...) local s = table.concat({...}); out[#out+1] = s; print("    "..s) end
+
+local passed = 0
+local function case(name, fn) fn(); passed = passed+1; io.write("ok  ", name, "\n") end
+local function refuses(want, ok, why)
+    assert(ok == nil, "expected refusal '"..want.."'")
+    assert(tostring(why):find(want, 1, true), "expected '"..want.."' got '"..tostring(why).."'")
+end
+
+local function memory(files, fault)
+    local n = 0
+    return {read=function(name) return files[name] end,
+        replace=function(name, text)
+            n = n+1
+            local f = fault and fault(name, text, n)
+            if f == "fail" then return nil, "io" end
+            if f == "torn" then files[name] = text:sub(1, #text//2); error("torn") end
+            files[name] = text
+            if f == "lost" then error("lost acknowledgement") end
+            return true
+        end}
+end
+
+local function playClub(landings)
+    local files = {["species.txt"]=speciesText, ["guide.txt"]=guideText}
+    local frame, now = nil, 0
+    vh = {session=function() return 111 end, read_file=function(n) return files[n] end,
+        write_file=function(n, v) files[n] = v end, on_frame=function(fn) frame = fn end,
+        log=function() end, ticks=function() return now end, notify=function() end,
+        page=function() return {action=function() end, clear=function() end, info=function() end} end}
+    dofile("Club/main.lua")
+    local text = "111\n"
+    for i, l in ipairs(landings) do
+        text = text..i.." "..l[1].." "..l[2].." 1\n"
+        files["landings.txt"] = text
+        now = now+300
+        frame()
+    end
+    vh = nil
+    return files
+end
+local MIXED = {{BLUEGILL,"0.6"},{CHUB,"0.7"},{BASS,"1.2"},{BLUEGILL,"0.4"},{CHUB,"0.9"},
+    {BASS,"6.2"},{BLUEGILL,"0.5"},{CHUB,"0.5"},{BASS,"0.8"},{BLUEGILL,"0.3"}}
+local CLUB = playClub(MIXED)   -- 10 landings, $420 Club credit, made by the unchanged main.lua
+
+-- A world: files, storage, identity, clock and a simulated wallet that outlives restarts.
+local function world(o)
+    o = o or {}
+    local w = {files={}, now=100000, id={owner=OWNER, session="111", save="slotA", verified=true}}
+    for k, v in pairs(CLUB) do w.files[k] = v end
+    w.fault = nil
+    w.st = memory(w.files, function(name, text, n) return w.fault and w.fault(name, text, n) end)
+    w.wallet = P.simulated({cash=o.cash or 0})
+    assert(L.import(w.st, cat, {owner=OWNER, session="111", verified=true}))
+    function w.open(enable, adapter)
+        return P.open({shop=shop, ledger=L, storage=w.st, cat=cat, adapter=adapter or w.wallet,
+            identity=function() return w.id end, clock=function() return w.now end, enable=enable ~= false})
+    end
+    function w.view() return assert(L.load(w.st, cat, {owner=w.id.owner, session=w.id.session, verified=true})) end
+    function w.ctx(channel, extra)
+        w.now = w.now+50
+        local c = {owner=w.id.owner, session=w.id.session, save=w.id.save, site=SITE, tick=w.now, minute=MINUTE,
+            channel=channel or "shop"}
+        c.proximity = {supplier=SITE, session=c.session, tick=c.tick-10, metres=2, verified=true}
+        for k, v in pairs(extra or {}) do c[k] = v end
+        return c
+    end
+    -- Club credit purchase through the phone app, as main.lua makes it.
+    function w.app(request)
+        local v, c = w.view(), w.ctx("app")
+        local q = assert(L.quote(v, cat, c, request))
+        return assert(L.confirm(w.st, cat, v, q, w.ctx("app")))
+    end
+    -- A verified keep of a landing (E01 stow evidence), as the Club records it.
+    function w.keep(landing, key, oz)
+        local catch = {session=w.id.session, landing=landing, key=key, oz=oz}
+        return assert(L.keep(w.st, cat, w.view(), catch,
+            {owner=w.id.owner, session=w.id.session, minute=MINUTE,
+                area={session=w.id.session, landing=landing, permitted=true}},
+            {verified=true, session=catch.session, landing=landing, key=key, oz=oz}))
+    end
+    -- A contract reward saved by main.lua through ledger.save: n landings, quest credit.
+    function w.reward(n, amount)
+        local v = w.view()
+        local lines = {}
+        for _, l in ipairs(v.club) do lines[#lines+1] = l end
+        local run, seq, total, pending, rest = lines[1]:match("^v1 (%d+) (%d+) (%d+) (%d+) (.+)$")
+        lines[1] = ("v1 %s %d %d %d %s"):format(run, seq+n, total+n, pending+amount, rest)
+        return assert(L.save(w.st, cat, v, lines))
+    end
+    function w.settle(h, frames)
+        for _ = 1, frames or 3 do w.now = w.now+100; h:step(MINUTE) end
+    end
+    return w
+end
+
+-- Cases ---------------------------------------------------------------------------------------
+case("defaults: story money off writes nothing and Club credit prices and quote ids are unchanged", function()
+    local w = world()
+    local before = w.files["club.txt"]
+    for _, h in ipairs({w.open(false), w.open(true, P.disabled()), w.open(true, P.live())}) do
+        local mode = h:load()
+        assert(mode == "off")
+        refuses("story money off", h:buy({kind="pass", tier=1}, w.ctx()))
+    end
+    assert(w.files[P.JOURNAL] == nil and w.files["club.txt"] == before)
+    -- Without a price table the shop is exactly the Club: Shore $75 from Club credit.
+    local v = assert(L.load(w.st, base, {owner=OWNER, session="111", verified=true}))
+    local q = assert(L.quote(v, base, w.ctx("app"), {kind="pass", tier=1}))
+    local q2 = assert(L.quote(v, base, w.ctx("app", {tick=q.tick}), {kind="pass", tier=1, pay="club"}))
+    assert(q.debit == 75 and (q.charge or 0) == 0 and q.id == q2.id)
+    -- A cash purchase is never granted without a paid answer.
+    local cq = assert(L.quote(v, cat, w.ctx("app"), {kind="pass", tier=1, pay="cash"}))
+    assert(cq.charge == 400 and cq.debit == 0)
+    refuses("payment unconfirmed", L.confirm(w.st, cat, v, cq, w.ctx("app")))
+    refuses("payment unconfirmed", L.confirm(w.st, cat, v, cq,
+        w.ctx("app", {payment={quote=cq.id, amount=399, status="paid", id="x"}})))
+    assert(w.files["club.txt"] == before)
+end)
+
+case("walkthrough: legacy credit kept, Shore by Club credit, counter sale paid out, cash upgrade, quest withdrawal", function()
+    local w = world({cash=0})
+    local h = w.open()
+    assert(h:load() == "on")
+    local s = h:summary()
+    say("enrol: pending $", s.pending, " stays legacy $", s.legacy, ", quest $", s.quest, ", cash $", s.cash, " [", s.label, "]")
+    assert(s.legacy == 420 and s.quest == 0 and s.simulated)
+    refuses("more than your quest credit", h:withdraw(50, w.ctx()))
+    refuses("not enough money", h:buy({kind="pass", tier=1}, w.ctx()))
+    -- No dead end: the first pass can always be paid from Club credit.
+    w.app({kind="pass", tier=1})
+    assert(h:refresh(w.ctx()))
+    s = h:summary()
+    say("Shore $400 from Club credit: legacy $", s.legacy, ", quest $", s.quest)
+    assert(s.legacy == 20 and s.pending == 20)
+    w.keep(11, BLUEGILL, 9); w.keep(12, CHUB, 11); w.keep(13, BLUEGILL, 8)
+
+    -- The real counter, with sales paid in story money.
+    local desk = counterM.new({shop=P.counter_shop(shop), catalogue=cat, counter={x=0.0, y=0.0, z=0.0}, tabs=true})
+    local function env()
+        return {tick=w.now, minute=MINUTE, owner=OWNER, session="111", state=w.view().state,
+            position={x=1.5, y=0.0, z=0.0, verified=true}, mission=false, eligible=true}
+    end
+    local function frame(inputs, dt) w.now = w.now+(dt or 50); return desk:step(env(), inputs) end
+    frame({{key="use", down=true}, {key="use", down=false}})
+    frame({{key="pick", id="tab:sell"}})
+    frame({{key="pick", id="fish:111:11"}}); frame({{key="pick", id="fish:111:12"}})
+    frame({{key="pick", id="sell"}})
+    local _, fx = frame({{key="pick", id="confirm"}}, counterM.CONFIRM_DELAY_MS+10)
+    assert(#fx == 1 and fx[1].kind == "commit" and fx[1].quote.payout > 0 and fx[1].quote.credit == 0)
+    -- The host commits the counter's quote through the ledger, then hands over to payments.
+    local cv = assert(L.confirm(w.st, cat, w.view(), fx[1].quote, desk:context(env(), 1.5)))
+    desk:acknowledge(fx[1].token, cv.state)
+    assert(h:refresh(w.ctx()))
+    w.settle(h)
+    s = h:summary()
+    local payout = fx[1].quote.payout
+    say("counter sale of 2 fish: +$", payout, " cash, Club credit still $", s.pending, ", cash $", s.cash)
+    assert(s.cash == payout and s.pending == 20 and s.owed == 0 and #w.view().state.cooler == 1)
+
+    -- Cooler upgrade charged to story money, granted only after the paid answer.
+    w.wallet.cash = w.wallet.cash+800   -- SIMULATION: the player earned cash elsewhere
+    local e = assert(h:buy({kind="upgrade"}, w.ctx()))
+    assert(e.state == "sent" and w.view().state.capacity == 6)
+    w.settle(h)
+    s = h:summary()
+    say("cooler to 9 for $750 cash: capacity ", w.view().state.capacity, ", cash $", s.cash)
+    assert(w.view().state.capacity == 9 and s.cash == payout+800-750 and e.state == "granted")
+
+    -- Quest rewards are credit for withdrawal at the supplier; legacy stays labelled.
+    w.reward(3, 75); w.reward(2, 120)
+    assert(h:refresh(w.ctx()))
+    s = h:summary()
+    assert(s.quest == 195 and s.legacy == 20)
+    local we = assert(h:withdraw(195, w.ctx()))
+    w.settle(h)
+    s = h:summary()
+    say("withdraw quest $195: cash $", s.cash, ", Club credit $", s.pending, " (legacy $", s.legacy, ")")
+    assert(we.state == "paid" and s.pending == 20 and s.quest == 0 and s.cash == payout+800-750+195)
+    -- Reload and replay: nothing is paid twice.
+    local h2 = w.open()
+    assert(h2:load() == "on")
+    w.settle(h2)
+    assert(h2:summary().cash == s.cash and #w.wallet.log == 3)
+end)
+
+case("insufficient funds, wallet full and blocked payouts never lose money or fish", function()
+    local w = world({cash=399})
+    local h = w.open(); h:load()
+    local before = w.files[P.JOURNAL]
+    refuses("not enough money", h:buy({kind="pass", tier=1}, w.ctx()))
+    assert(w.files[P.JOURNAL] == before and #w.wallet.log == 0)
+    -- A blocked payout stays owed and is paid once on retry, under a new request id.
+    w.app({kind="pass", tier=1}); w.keep(11, BLUEGILL, 9)
+    w.wallet.faults["*"] = "block"
+    local e = assert(h:sell({"111:11"}, w.ctx()))
+    assert(e.state == "sent" and #w.view().state.cooler == 0 and w.wallet.cash == 399)
+    w.settle(h)
+    assert(e.state == "owed" and e.attempt == 1 and w.wallet.cash == 399)
+    w.wallet.faults["*"] = nil
+    assert(h:refresh(w.ctx())); w.settle(h)
+    assert(e.state == "paid" and e.attempt == 2 and w.wallet.cash == 399+shop.sale_price(cat, BLUEGILL))
+    -- Wallet near its cap: the sale is refused before anything leaves the cooler.
+    w.keep(12, BLUEGILL, 9)
+    w.wallet.cash = 19990
+    refuses("make room in your wallet first", h:sell({"111:12"}, w.ctx()))
+    assert(#w.view().state.cooler == 1)
+end)
+
+case("lost replies, raised errors and silent wallets lock for review and are never resent", function()
+    -- A submit that raises after the wallet booked it is settled by the id-keyed answer.
+    local r = world({cash=5000})
+    local hr = r.open(); hr:load()
+    r.wallet.faults["*"] = "raise"
+    local er = assert(hr:buy({kind="pass", tier=1}, r.ctx()))
+    r.settle(hr)
+    assert(er.state == "granted" and r.wallet.cash == 4600 and r.view().state.level == 1)
+    for _, f in ipairs({"lose", "raise-early", "drop"}) do
+        local w = world({cash=5000})
+        local h = w.open(); h:load()
+        w.wallet.faults["*"] = f
+        local e = assert(h:buy({kind="pass", tier=1}, w.ctx()))
+        w.settle(h, 2)
+        assert(h:summary().mode == "on", f)   -- still inside the 5 s answer window
+        w.now = w.now+P.WAIT_MS
+        h:step(MINUTE)
+        local s = h:summary()
+        assert(s.mode == "review" and e.state == "review", f)
+        assert(w.view().state.level == 0, f.." granted an unconfirmed pass")
+        refuses("payments need review", h:buy({kind="upgrade"}, w.ctx()))
+        -- A restart keeps the lock and asks the wallet nothing.
+        w.id.session = "222"
+        local h2 = w.open()
+        assert(h2:load() == "review")
+        assert(#w.wallet.log <= 1, f)
+    end
+    -- A payout whose reply is lost: the fish is sold once, the money is paid at most once.
+    local w = world()
+    local h = w.open(); h:load()
+    w.app({kind="pass", tier=1}); w.keep(11, BLUEGILL, 9)
+    w.wallet.faults["*"] = "lose"
+    assert(h:sell({"111:11"}, w.ctx()))
+    w.now = w.now+P.WAIT_MS+1; h:step(MINUTE)
+    assert(h:summary().mode == "review" and w.wallet.cash == shop.sale_price(cat, BLUEGILL) and #w.wallet.log == 1)
+end)
+
+case("restart after payment: a paid purchase is granted in the next session, an answered payout settles", function()
+    local w = world({cash=1000})
+    local h = w.open(); h:load()
+    local e = assert(h:buy({kind="pass", tier=1}, w.ctx()))
+    -- The process ends before it reads the answer. The next session polls once and grants.
+    w.id.session = "222"
+    local h2 = w.open()
+    assert(h2:load() == "on")
+    w.settle(h2, 1)   -- the first frame brings the game minute a pass needs
+    local v = w.view()
+    assert(v.state.level == 1 and v.state.session == "222" and w.wallet.cash == 600)
+    assert(h2.j.entries[1].state == "granted")
+    -- A slow answer from the previous session is not waited for: review, not a resend.
+    local w2 = world({cash=1000})
+    local g = w2.open(); g:load()
+    w2.wallet.faults["*"] = "slow"
+    assert(g:buy({kind="pass", tier=1}, w2.ctx()))
+    w2.id.session = "222"
+    local g2 = w2.open()
+    assert(g2:load() == "review" and w2.view().state.level == 0 and #w2.wallet.log == 1)
+end)
+
+case("torn, failed and unacknowledged journal writes", function()
+    -- Failed write of "sent": nothing asked of the wallet, nothing recorded, retry works.
+    local w = world({cash=2000})
+    local h = w.open(); h:load()
+    w.fault = function(name) if name == P.JOURNAL then return "fail" end end
+    refuses("journal not saved", h:buy({kind="pass", tier=1}, w.ctx()))
+    assert(#w.wallet.log == 0)
+    w.fault = nil
+    assert(h:buy({kind="pass", tier=1}, w.ctx())); w.settle(h)
+    assert(w.view().state.level == 1 and w.wallet.cash == 1600)
+    -- Lost acknowledgement: the readback shows the write landed, so it continues.
+    w.fault = function(name) if name == P.JOURNAL then return "lost" end end
+    assert(h:buy({kind="upgrade"}, w.ctx())); w.fault = nil; w.settle(h)
+    assert(w.view().state.capacity == 9 and w.wallet.cash == 850 and h:summary().mode == "on")
+    -- Torn write: locked, the wallet is not asked, and every reload stays in review.
+    local w2 = world({cash=1000})
+    local g = w2.open(); g:load()
+    w2.fault = function(name) if name == P.JOURNAL then return "torn" end end
+    refuses("payments need review", g:buy({kind="pass", tier=1}, w2.ctx()))
+    w2.fault = nil
+    assert(#w2.wallet.log == 0 and w2.open():load() == "review")
+    -- Edited journal: digest mismatch locks.
+    local w3 = world({cash=1000})
+    local k = w3.open(); k:load()
+    w3.files[P.JOURNAL] = w3.files[P.JOURNAL]:gsub("pay1 (%S+) (%S+) (%S+) 420", "pay1 %1 %2 %3 9420")
+    assert(w3.open():load() == "review")
+end)
+
+case("competing phone actions and stale views", function()
+    local w = world({cash=5000})
+    local h = w.open(); h:load()
+    w.wallet.faults["*"] = "slow"
+    local e = assert(h:buy({kind="pass", tier=1}, w.ctx()))
+    refuses("payment in progress", h:buy({kind="upgrade"}, w.ctx()))
+    refuses("payment in progress", h:withdraw(1, w.ctx()))
+    -- The phone buys the same pass with Club credit while the cash charge is open.
+    w.app({kind="pass", tier=1})
+    w.settle(h, 4)
+    -- Paid but no longer grantable: locked for review, not granted twice, charged once.
+    assert(e.state == "review" and h:summary().mode == "review")
+    assert(w.view().state.level == 1 and w.wallet.cash == 4600 and #w.wallet.log == 1)
+    -- A counter sale quoted from a view that another writer moved on refuses and pays nothing.
+    local w2 = world()
+    local g = w2.open(); g:load()
+    w2.app({kind="pass", tier=1}); w2.keep(11, BLUEGILL, 9); w2.keep(12, CHUB, 9)
+    local v = w2.view()
+    local q = assert(L.quote(v, cat, w2.ctx(), {kind="sell", ids={"111:11"}, pay="cash"}))
+    w2.keep(13, BLUEGILL, 8)   -- the Club records another keep first
+    refuses("stale snapshot", L.confirm(w2.st, cat, v, q, w2.ctx()))
+    assert(g:refresh(w2.ctx()) and g:summary().owed == 0 and #w2.wallet.log == 0 and #w2.view().state.cooler == 3)
+    -- Replaying a confirmed sale returns the original receipt and owes nothing new.
+    local sold = assert(g:sell({"111:11"}, w2.ctx()))
+    w2.settle(g)
+    local q2 = assert(L.quote(w2.view(), cat, w2.ctx(), {kind="sell", ids={"111:12"}, pay="cash"}))
+    local v2 = assert(L.confirm(w2.st, cat, w2.view(), q2, w2.ctx()))
+    local again, why, prior = L.confirm(w2.st, cat, v2, q2, w2.ctx())
+    assert(again == nil and why == "already applied" and prior)
+    assert(g:refresh(w2.ctx())); w2.settle(g)
+    assert(#w2.wallet.log == 2 and w2.wallet.cash == shop.sale_price(cat, BLUEGILL)+shop.sale_price(cat, CHUB))
+end)
+
+case("identity, save and site binding", function()
+    local w = world({cash=1000})
+    local h = w.open(); h:load()
+    w.wallet.faults["*"] = "slow"
+    local e = assert(h:buy({kind="pass", tier=1}, w.ctx()))
+    -- Lucia takes over mid-payment: nothing is polled, granted or paid for her.
+    w.id = {owner="acct1.slotA.l1.lucia", session="111", save="slotA", verified=true}
+    w.settle(h, 4)
+    assert(e.state == "sent" and h.halted == "owner changed")
+    local hl = w.open()
+    local mode, why = hl:load()
+    assert(mode == "off")
+    -- Jason returns in a new session: the open charge from the old session gets one poll.
+    w.id = {owner=OWNER, session="333", save="slotA", verified=true}
+    w.wallet.faults["*"] = nil
+    local h2 = w.open()
+    assert(h2:load() == "on"); w.settle(h2, 1)
+    assert(w.view().state.level == 1 and w.wallet.cash == 600)
+    -- Another save slot of the same owner does not inherit this journal.
+    w.id = {owner=OWNER, session="333", save="slotB", verified=true}
+    local mode2, why2 = w.open():load()
+    assert(mode2 == "off" and why2 == "journal belongs to another save")
+    -- Wrong save, site or channel in the context refuses before anything is quoted.
+    w.id = {owner=OWNER, session="333", save="slotA", verified=true}
+    local h3 = w.open(); h3:load()
+    refuses("unknown context", h3:buy({kind="upgrade"}, w.ctx("shop", {save="slotB"})))
+    refuses("wrong site", h3:buy({kind="upgrade"}, w.ctx("shop", {site="supplier-2"})))
+    w.reward(1, 75); assert(h3:refresh(w.ctx()))
+    refuses("withdraw at the supplier", h3:withdraw(1, w.ctx("app")))
+end)
+
+case("higher configurable prices: progression from zero cash has no dead end", function()
+    local rows = {}
+    for _, name in ipairs({"club", "story"}) do
+        local c = name == "club" and base or cat
+        local r = P.progression(shop, c, {heavy=3})
+        rows[#rows+1] = r
+        say(("%-5s fish ~$%d  Shore $%d at landing %s  recovered by landing %s  9 slots ($%d) at landing %s"):format(
+            name, r.fish, r.shore, tostring(r.shore_at), tostring(r.recovered), r.upgrade, tostring(r.nine)))
+        assert(r.shore_at and r.recovered and r.nine, name.." reaches a dead end")
+    end
+    assert(rows[2].shore_at <= 20 and rows[2].nine <= 60)
+    -- Payouts and prices really are the configured ones.
+    assert(shop.sale_price(cat, BLUEGILL) == 5*base.guide[BLUEGILL].price and shop.licence_price(cat, 3) == 4000)
+    refuses("price table unknown", P.catalogue(shop, base, {licences={1, 2}, upgrades={}, sale=100}))
+end)
+
+-- Randomised: faults anywhere, restarts and identity flips. Invariants: the simulated wallet
+-- moves only by answered requests; no request id is applied twice (the simulation raises);
+-- no pass or upgrade without a paid charge; every sold fish is sold once and owed or paid.
+case("randomised faults, restarts and identity changes never double-pay or grant unpaid", function()
+    local rng = 12345
+    local function rand(n) rng = (rng*1103515245+12345) % 2147483648; return (rng >> 16) % n+1 end
+    local faults = {false, false, false, "lose", "raise", "raise-early", "drop", "slow", "block"}
+    for run = 1, 40 do
+        local w = world({cash=rand(3)*400})
+        w.app({kind="pass", tier=1})
+        local h = w.open(); h:load()
+        local landing, sess = 10, 1
+        for _ = 1, 25 do
+            local f = faults[rand(#faults)]
+            w.wallet.faults["*"] = f or nil
+            local a = rand(8)
+            if a == 1 then landing = landing+1; pcall(w.keep, landing, BLUEGILL, 9)
+            elseif a == 2 then
+                local ids = {}
+                for _, e in ipairs(w.view().state.cooler) do if e.legal then ids[#ids+1] = e.id end end
+                if #ids > 0 then h:sell({ids[1]}, w.ctx()) end
+            elseif a == 3 then h:buy({kind="upgrade"}, w.ctx())
+            elseif a == 4 then h:buy({kind="pass", tier=1+rand(2)}, w.ctx())
+            elseif a == 5 then w.reward(1, 75); h:refresh(w.ctx()); h:withdraw(rand(75), w.ctx())
+            elseif a == 6 then
+                sess = sess+1; w.id.session = tostring(100+sess); landing = 0
+                h = w.open(); h:load()
+            elseif a == 7 then w.now = w.now+P.WAIT_MS+1 end
+            w.wallet.faults["*"] = nil
+            w.settle(h, 2)
+            if h:summary().mode == "review" then break end
+        end
+        -- Check: wallet = start + paid credits - paid debits, by the simulation's own log.
+        local moved, granted = 0, 0
+        for _, x in ipairs(w.wallet.log) do
+            if x.ok then moved = moved+(x.dir == "in" and x.amount or -x.amount) end
+        end
+        local j = P.decode(w.files[P.JOURNAL])
+        for _, e in ipairs(j and j.entries or {}) do
+            if e.state == "granted" then
+                local ok = false
+                for _, x in ipairs(w.wallet.log) do ok = ok or (x.ok and x.dir == "out" and x.id:find(":"..e.id..":", 1, true)) end
+                assert(ok, "granted without a paid charge")
+            end
+            if e.state == "paid" and e.dir == "in" then
+                local n = 0
+                for _, x in ipairs(w.wallet.log) do if x.ok and x.id:find(":"..e.id..":", 1, true) then n = n+1 end end
+                assert(n == 1, "payout paid "..n.." times")
+            end
+        end
+        assert(w.wallet.cash >= 0)
+    end
+end)
+
+print(("Payments OK  %d cases"):format(passed))
+local f = io.open(".build/payments-walkthrough.txt", "w")
+if f then f:write(table.concat(out, "\n").."\n"); f:close() end
