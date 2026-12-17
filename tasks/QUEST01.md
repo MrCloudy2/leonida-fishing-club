@@ -1,0 +1,5 @@
+# QUEST01 · First delivery at Key Lento
+
+Build the first playable quest offline under capabilities/quest/ only. Write an original Club contact, a short skippable dock introduction and phone invitation using P01 findings. Let a beginner accept, decline, return, earn the first pass, retain a legal fish and deliver it through the real supplier sale. Explain goals and shortfalls. Existing players can use their progress. Include controller-friendly dialogue, objectives, interruption, resume, completion and a meaningful one-time unlock. No extra money writer.
+
+Deliver a reusable Lua module, V02-compatible presentation adapter with fake UI for offline play, an interactive demo and deterministic playthrough tests using actual shop and ledger receipts. Verify wrong owner, replays, expiry, full cooler, cancelled sale, reload, crash boundaries and mission interruptions. No progression on fabricated or ambiguous events. Keep test data isolated. No production activation until dock integration passes. No changes outside the quest directory.
