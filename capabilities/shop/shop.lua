@@ -331,6 +331,7 @@ local function priced(s, cat, req)
             local g = cat.fish[e.key] and cat.guide[e.key]
             if not g then return nil, "unknown species" end
             local price = M.sale_price(cat, e.key)
+            if price < 1 then return nil, "no sale price" end
             items[#items+1] = {id=e.id, key=e.key, oz=e.oz, price=price}
             credit = credit+price
         end
@@ -355,11 +356,18 @@ local function allowed(s, offer, ctx)
         if ctx.channel ~= "shop" then return nil, "sell at the supplier" end
     elseif offer.kind == "withdraw" then
         if ctx.channel ~= "shop" then return nil, "withdraw at the supplier" end
+        -- Only quest credit may leave: the payments journal knows the split and passes it.
+        if not int(ctx.allowance, 0, M.MAX_CREDIT) or ctx.allowance < offer.debit then
+            return nil, "more than your quest credit"
+        end
     elseif offer.kind == "pass" then
         if not int(ctx.minute, 0, M.MAX_COUNT-M.TERM) then return nil, "game clock unknown" end
         local t = M.licences[offer.tier]
         if s.total*M.XP_PER_FISH < t.xp then return nil, "needs "..t.xp.." XP" end
         if legalTier(s, ctx.minute) >= offer.tier then return nil, "pass already held" end
+    end
+    if ((offer.payout or 0) > 0 or (offer.charge or 0) > 0) and ctx.channel ~= "shop" then
+        return nil, "pay at the supplier"
     end
     if s.pending < offer.debit then return nil, "not enough Club credit" end
     if s.serial >= M.MAX_COUNT then return nil, "serial exhausted" end
@@ -382,7 +390,9 @@ local function canonical(q)
     local ids = q.request.kind == "sell" and table.concat(q.request.ids, ",") or "-"
     local t = {q.owner, q.session, q.channel, q.tick, q.request.kind, q.request.tier or "-", ids, q.basis}
     -- Club-funded quotes keep their original ids. Cash quotes and withdrawals add their terms.
-    if q.request.pay == "cash" then t[#t+1] = "cash "..(q.request.amount or "-") end
+    if q.request.pay == "cash" then
+        t[#t+1] = "cash "..(q.request.amount or "-").." "..(q.site or "-").." "..(q.generation or "-")
+    end
     return table.concat(t, "\n")
 end
 
@@ -402,8 +412,9 @@ local function wellformed(q)
         if not list(q.items, 12) then return nil end
     elseif q.items ~= nil then return nil end
     for _, it in ipairs(q.items or {}) do if type(it) ~= "table" then return nil end end
+    if not (q.site == nil or token(q.site)) or not (q.generation == nil or int(q.generation, 0)) then return nil end
     local fixed = {owner=q.owner, session=q.session, channel=q.channel, tick=q.tick,
-        basis=q.basis, request=req}
+        basis=q.basis, request=req, site=q.site, generation=q.generation}
     if q.id ~= "q:"..digest(canonical(fixed)) then return nil end
     return req
 end
@@ -444,6 +455,12 @@ function M.quote(s, cat, ctx, req)
     if not ok then return nil, why end
     offer.owner, offer.session, offer.channel = s.owner, s.session, ctx.channel
     offer.tick, offer.basis, offer.request = ctx.tick, M.fingerprint(s), r
+    -- E04: a story-money quote names the N03 site and generation it was offered at.
+    if r.pay == "cash" then
+        local p = ctx.proximity
+        if not token(p.site) or not int(p.generation, 0) then return nil, "site unknown" end
+        offer.site, offer.generation = p.site, p.generation
+    end
     offer.id = "q:"..digest(canonical(offer))
     return offer
 end
@@ -487,6 +504,9 @@ function M.confirm(s, cat, q, ctx)
         if ctx.tick < q.tick then return nil, "quote stale" end
         if ctx.tick-q.tick > M.QUOTE_MS then return nil, "quote expired" end
         if q.basis ~= M.fingerprint(s) then return nil, "quote stale" end
+        if req.pay == "cash" and (ctx.proximity.site ~= q.site or ctx.proximity.generation ~= q.generation) then
+            return nil, "wrong site"
+        end
     end
     -- Recompute from the current state and catalogue; any difference refuses.
     local offer

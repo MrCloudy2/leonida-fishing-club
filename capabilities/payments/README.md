@@ -5,7 +5,7 @@
 | File | Role |
 |---|---|
 | [payments.lua](payments.lua) | Journal, adapters (`disabled`, `live`, `simulated`), handle (`buy`, `sell`, `withdraw`, `step`, `refresh`), `counter_shop`, price profiles and a progression model |
-| [test.lua](test.lua) | 10 cases: defaults, a walkthrough, faults, restarts, identity, prices and a randomised run. Writes `.build/payments-walkthrough.txt` |
+| [test.lua](test.lua) | 14 cases: defaults, a walkthrough, faults, restarts, identity, prices, a randomised run and four PR #41 review regressions. Writes `.build/payments-walkthrough.txt`. `CASES=R1` filters by name |
 | [../shop/shop.lua](../shop/shop.lua) | `pay="cash"` requests, `withdraw`, optional `cat.prices`, paid-grant rule, optional `cash <payout> <charge>` receipt suffix |
 
 ## Which operations have evidence
@@ -19,12 +19,22 @@
 
 ## Rules
 
-- **Opt-in.** `P.open{enable=true, adapter=...}` writes `payments.txt` only when the adapter can credit or debit. The `disabled` and `live` adapters cannot. Without a journal, Club credit works as before. Club-funded quote ids and receipts stay byte-identical.
+- **Opt-in.** `P.open{enable=true, adapter=...}` writes `payments.txt` only when the adapter can credit or debit. With `enable=false`, or with the `disabled` or `live` adapter, `load()` is `off`: no writes and no wallet calls, even over an existing journal. Club-funded quote ids and receipts stay byte-identical.
+- **Journal integrity.** `payments-anchor.txt` names the last journal revision, the same scheme as the shop ledger. These cases lock:
+  - a missing, older, forked or edited journal
+  - a missing anchor
+  - cash receipts in the ledger but no journal
+  - a ledger older than the journal mark
+  - receipt serials missing after the mark
+  
+  Writes are compare-and-swap on both files, so a stale or concurrent handle stops without writing.
+- **Request ids.** Each id is `<journal epoch>:<entry>:<attempt>` and never recurs. An answer counts only if the wallet echoes the exact terms: id, direction, amount, owner, save and quote or receipt.
 - **Sales and withdrawals.** The ledger commits first, removing the fish or debiting quest credit. The receipt then becomes one *owed* payout. The journal records *sent* and reads it back before the wallet is asked. *Paid* closes it. A definite *blocked* returns it to *owed* for a later retry under a new request id. Anything else locks.
 - **Purchases.** The journal records *sent* before the charge. A pass or upgrade is granted only with `ctx.payment={quote, amount, status="paid"}` matching the quote. A paid grant no longer expires or needs proximity. It may land in a later session after a restart. If the shop rules refuse it, for example because the phone bought the same pass meanwhile, the entry goes to review.
 - **Review lock.** No answer within 5 s, an unknown answer after a restart, a torn or edited journal, a changed adapter with an open payment or an ungrantable paid charge locks every action. Nothing is ever resent.
 - **Credit labels.** At enrolment all Club credit is labelled *legacy*. Club-funded debits draw on legacy first, then club-held sales. Quest credit is `pending - legacy - sales` and can be withdrawn only at a supplier. A ViceMenu claim reduces the labels, starting with legacy.
-- **Binding.** The journal binds owner and save. Each entry records session and site. Each action checks the current identity. A changed owner halts the handle, and a different save or owner gets `off` with nothing written. The site must match the measured supplier.
+- **Binding.** The journal binds owner and save. Identity, including the session, is copied at load and compared on every action. Every story-money action is on channel `shop`. The context's `site` and `generation` must equal the N03 `reg:proximity` site and generation, not the shared `supplier-1`. The optional `live_site(site, generation)` check also applies. Each entry records site, generation and session. A cash quote's id covers site and generation, so a stale site, stale generation or changed price refuses.
+- **Withdrawals.** These are private to the handle: `shop` refuses a withdrawal unless `ctx.allowance` covers it, and the counter proxy refuses withdrawals and cash purchases. A price that rounds a fish to $0 refuses the sale. An unreadable balance refuses payouts.
 
 ## Prices (test profile `story`)
 
@@ -46,10 +56,11 @@ pay:load()                       -- "off" until a verified adapter exists
 pay:step(minute)                 -- every frame
 pay:buy({kind="pass", tier=1}, ctx)   -- ctx = shop context + save + site
 pay:withdraw(amount, ctx); pay:refresh(ctx)  -- after a counter sale commit
-desk = counter.new{shop=P.counter_shop(shop), ...}
+local cshop, display = P.counter_shop(shop, pricedCat, function() return deskBinding.bound end)
+desk = counter.new{shop=cshop, catalogue=display, ...}   -- rows show the effective prices
 ```
 
-The counter's labels still say *Club credit after* and show `shop.licences` prices. N05 owns that text, the buy and withdraw rows and the payment notice states. One Lua state must stay the only writer of club.txt and payments.txt.
+With `counter_shop`, the counter's fish, pass and upgrade rows show the effective prices. The test checks $400 Shore and 5× fish. The sell row still says *Club credit after*. N05 owns that text, the buy and withdraw rows and the payment notice states. One Lua state must stay the only writer of club.txt and payments.txt.
 
 ## Evidence (`capabilities/payments/test.sh`)
 
@@ -62,6 +73,12 @@ The counter's labels still say *Club credit after* and show `shop.licences` pric
 - **Competing actions.** A second payment while one is open is refused. A phone Club-credit pass during a cash charge leads to review, charged once and granted once. A stale counter quote pays nothing. A replayed sale returns the original receipt.
 - **Identity.** A mid-payment owner change halts without polling. The owner gets the grant on return in a new session. Another save gets `off`. A wrong save, wrong site or app-channel withdrawal is refused.
 - **Randomised.** 40 runs × 25 steps cover all faults, restarts and timeouts. Each granted entry has a paid debit, and each paid payout was applied exactly once. The simulation raises on any reused request id.
+
+- **Review regressions (PR #41).** Each fails on 9b50dbc.
+  - R1: after a pass, a deleted journal no longer grants a free upgrade. The handle loads in review, with capacity 6, $2,100 cash and one request. Deleting both files with cash receipts, restoring an older journal or an older ledger, a stale second handle, and a booked answer with other terms all lock.
+  - R2: `enable=false`, `disabled` and `live` stay `off` over a journal and send nothing. A failed enrolment write returns `off, "journal not saved"` instead of raising.
+  - R3: an in-place save or session change halts. A mismatched or stale site or generation, or a changed price, refuses.
+  - R4: there is no public `credit`. Withdrawals over quest credit and withdrawals without an allowance are refused, and so is the counter's withdrawal path. Neither a $0 sale nor an unreadable balance takes the fish.
 
 ## Prior art · 17 December 2026
 

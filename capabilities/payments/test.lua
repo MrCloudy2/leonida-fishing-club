@@ -12,13 +12,17 @@ local speciesText, guideText = read("Club/species.txt"), read("Club/guide.txt")
 local base = assert(shop.parse_catalogue(speciesText, guideText))
 local cat = assert(P.catalogue(shop, base, P.profiles.story))
 local BLUEGILL, CHUB, BASS = "7EFE132328B8A025", "F2ECFE4F3DADC788", "763AEC56FEF02612"
-local MINUTE, SITE = 3000000, shop.supplier.id
+local MINUTE, SITE, GEN = 3000000, "key_lento", 3   -- an N03 site id and generation
 local OWNER = "acct1.slotA.l1.jason"
 local out = {}
 local function say(...) local s = table.concat({...}); out[#out+1] = s; print("    "..s) end
 
 local passed = 0
-local function case(name, fn) fn(); passed = passed+1; io.write("ok  ", name, "\n") end
+local only = os.getenv("CASES")   -- optional name prefix filter
+local function case(name, fn)
+    if only and name:sub(1, #only) ~= only then return end
+    fn(); passed = passed+1; io.write("ok  ", name, "\n")
+end
 local function refuses(want, ok, why)
     assert(ok == nil, "expected refusal '"..want.."'")
     assert(tostring(why):find(want, 1, true), "expected '"..want.."' got '"..tostring(why).."'")
@@ -76,9 +80,10 @@ local function world(o)
     function w.view() return assert(L.load(w.st, cat, {owner=w.id.owner, session=w.id.session, verified=true})) end
     function w.ctx(channel, extra)
         w.now = w.now+50
-        local c = {owner=w.id.owner, session=w.id.session, save=w.id.save, site=SITE, tick=w.now, minute=MINUTE,
-            channel=channel or "shop"}
-        c.proximity = {supplier=SITE, session=c.session, tick=c.tick-10, metres=2, verified=true}
+        local c = {owner=w.id.owner, session=w.id.session, save=w.id.save, site=SITE, generation=GEN, tick=w.now,
+            minute=MINUTE, channel=channel or "shop"}
+        c.proximity = {supplier=shop.supplier.id, session=c.session, tick=c.tick-10, metres=2, verified=true,
+            site=SITE, generation=GEN}
         for k, v in pairs(extra or {}) do c[k] = v end
         return c
     end
@@ -127,11 +132,12 @@ case("defaults: story money off writes nothing and Club credit prices and quote 
     local q2 = assert(L.quote(v, base, w.ctx("app", {tick=q.tick}), {kind="pass", tier=1, pay="club"}))
     assert(q.debit == 75 and (q.charge or 0) == 0 and q.id == q2.id)
     -- A cash purchase is never granted without a paid answer.
-    local cq = assert(L.quote(v, cat, w.ctx("app"), {kind="pass", tier=1, pay="cash"}))
-    assert(cq.charge == 400 and cq.debit == 0)
-    refuses("payment unconfirmed", L.confirm(w.st, cat, v, cq, w.ctx("app")))
+    refuses("pay at the supplier", L.quote(v, cat, w.ctx("app"), {kind="pass", tier=1, pay="cash"}))
+    local cq = assert(L.quote(v, cat, w.ctx(), {kind="pass", tier=1, pay="cash"}))
+    assert(cq.charge == 400 and cq.debit == 0 and cq.site == SITE and cq.generation == GEN)
+    refuses("payment unconfirmed", L.confirm(w.st, cat, v, cq, w.ctx()))
     refuses("payment unconfirmed", L.confirm(w.st, cat, v, cq,
-        w.ctx("app", {payment={quote=cq.id, amount=399, status="paid", id="x"}})))
+        w.ctx("shop", {payment={quote=cq.id, amount=399, status="paid", id="x"}})))
     assert(w.files["club.txt"] == before)
 end)
 
@@ -153,20 +159,26 @@ case("walkthrough: legacy credit kept, Shore by Club credit, counter sale paid o
     w.keep(11, BLUEGILL, 9); w.keep(12, CHUB, 11); w.keep(13, BLUEGILL, 8)
 
     -- The real counter, with sales paid in story money.
-    local desk = counterM.new({shop=P.counter_shop(shop), catalogue=cat, counter={x=0.0, y=0.0, z=0.0}, tabs=true})
+    local cshop, display = P.counter_shop(shop, cat, function() return {site=SITE, generation=GEN} end)
+    local desk = counterM.new({shop=cshop, catalogue=display, counter={x=0.0, y=0.0, z=0.0}, tabs=true})
     local function env()
         return {tick=w.now, minute=MINUTE, owner=OWNER, session="111", state=w.view().state,
             position={x=1.5, y=0.0, z=0.0, verified=true}, mission=false, eligible=true}
     end
     local function frame(inputs, dt) w.now = w.now+(dt or 50); return desk:step(env(), inputs) end
     frame({{key="use", down=true}, {key="use", down=false}})
-    frame({{key="pick", id="tab:sell"}})
+    local shown = counterM.text(frame({{key="pick", id="tab:licences"}}))
+    assert(shown:find("$400", 1, true) and not shown:find("$75", 1, true), "counter shows Club default prices")
+    shown = counterM.text(frame({{key="pick", id="tab:sell"}}))
+    assert(shown:find("$"..shop.sale_price(cat, CHUB), 1, true) and not shown:find("$"..base.guide[CHUB].price.." ", 1, true))
     frame({{key="pick", id="fish:111:11"}}); frame({{key="pick", id="fish:111:12"}})
     frame({{key="pick", id="sell"}})
     local _, fx = frame({{key="pick", id="confirm"}}, counterM.CONFIRM_DELAY_MS+10)
     assert(#fx == 1 and fx[1].kind == "commit" and fx[1].quote.payout > 0 and fx[1].quote.credit == 0)
     -- The host commits the counter's quote through the ledger, then hands over to payments.
-    local cv = assert(L.confirm(w.st, cat, w.view(), fx[1].quote, desk:context(env(), 1.5)))
+    local hostCtx = desk:context(env(), 1.5)
+    hostCtx.proximity.site, hostCtx.proximity.generation = SITE, GEN   -- reg:proximity(stamp, ...)
+    local cv = assert(L.confirm(w.st, cat, w.view(), fx[1].quote, hostCtx))
     desk:acknowledge(fx[1].token, cv.state)
     assert(h:refresh(w.ctx()))
     w.settle(h)
@@ -307,7 +319,7 @@ case("torn, failed and unacknowledged journal writes", function()
     -- Edited journal: digest mismatch locks.
     local w3 = world({cash=1000})
     local k = w3.open(); k:load()
-    w3.files[P.JOURNAL] = w3.files[P.JOURNAL]:gsub("pay1 (%S+) (%S+) (%S+) 420", "pay1 %1 %2 %3 9420")
+    w3.files[P.JOURNAL] = w3.files[P.JOURNAL]:gsub(" 420 0 ", " 9420 0 ", 1)
     assert(w3.open():load() == "review")
 end)
 
@@ -372,7 +384,7 @@ case("identity, save and site binding", function()
     refuses("unknown context", h3:buy({kind="upgrade"}, w.ctx("shop", {save="slotB"})))
     refuses("wrong site", h3:buy({kind="upgrade"}, w.ctx("shop", {site="supplier-2"})))
     w.reward(1, 75); assert(h3:refresh(w.ctx()))
-    refuses("withdraw at the supplier", h3:withdraw(1, w.ctx("app")))
+    refuses("pay at the supplier", h3:withdraw(1, w.ctx("app")))
 end)
 
 case("higher configurable prices: progression from zero cash has no dead end", function()
@@ -389,6 +401,126 @@ case("higher configurable prices: progression from zero cash has no dead end", f
     -- Payouts and prices really are the configured ones.
     assert(shop.sale_price(cat, BLUEGILL) == 5*base.guide[BLUEGILL].price and shop.licence_price(cat, 3) == 4000)
     refuses("price table unknown", P.catalogue(shop, base, {licences={1, 2}, upgrades={}, sale=100}))
+end)
+
+-- PR #41 review regressions. Each failed on 9b50dbc.
+case("R1 a lost, rewound or forked journal, stale handles and recycled answers fail closed", function()
+    local w = world({cash=2500})
+    local h = w.open(); assert(h:load() == "on")
+    assert(h:buy({kind="pass", tier=1}, w.ctx())); w.settle(h)
+    w.files[P.JOURNAL] = nil
+    local b = w.open()
+    assert(b:load() == "review" and b.review == "payments journal missing")
+    refuses("payments need review", b:buy({kind="upgrade"}, w.ctx())); w.settle(b)
+    assert(w.view().state.capacity == 6 and w.wallet.cash == 2100 and #w.wallet.log == 1)
+    -- Both payment files gone, but the ledger holds cash receipts: no silent re-enrolment.
+    w.files[P.ANCHOR] = nil
+    assert(w.open():load() == "review")
+    -- A restored older journal.
+    local r = world({cash=2500})
+    local g = r.open(); assert(g:load() == "on")
+    local old = r.files[P.JOURNAL]
+    assert(g:buy({kind="pass", tier=1}, r.ctx())); r.settle(g)
+    r.files[P.JOURNAL] = old
+    assert(r.open():load() == "review")
+    -- A restored older ledger behind the journal.
+    local l = world({cash=2500})
+    local saved = {l.files["club.txt"], l.files["shop-anchor.txt"]}
+    local k = l.open(); assert(k:load() == "on")
+    l.app({kind="pass", tier=1}); assert(k:refresh(l.ctx()))
+    l.files["club.txt"], l.files["shop-anchor.txt"] = saved[1], saved[2]
+    assert(l.open():load() == "review")
+    -- Two handles on one journal: the stale one writes nothing and asks the wallet nothing.
+    local c = world({cash=2500})
+    local h1, h2 = c.open(), c.open()
+    assert(h1:load() == "on" and h2:load() == "on")
+    assert(h2:buy({kind="pass", tier=1}, c.ctx())); c.settle(h2)
+    local text = c.files[P.JOURNAL]
+    refuses("payments need review", h1:buy({kind="upgrade"}, c.ctx()))
+    assert(c.files[P.JOURNAL] == text and #c.wallet.log == 1 and h1.halted == "stale payments handle")
+    -- A wallet answer booked under the same id with other terms is not trusted.
+    local e = world({cash=2500})
+    local m = e.open(); assert(m:load() == "on")
+    local id = m.j.epoch..":p1:1"
+    e.wallet.booked[id] = {id=id, dir="out", amount=750, owner=OWNER, save="slotA", ref="q:other"}
+    e.wallet.answers[id] = "paid"
+    assert(m:buy({kind="pass", tier=1}, e.ctx())); e.settle(m)
+    assert(m:summary().mode == "review" and e.view().state.level == 0 and e.wallet.repeats == 1)
+end)
+
+case("R2 disabled never spends on an existing journal; a failed enrolment refuses cleanly", function()
+    local w = world({cash=2500})
+    local h = w.open(); assert(h:load() == "on")
+    local text = w.files[P.JOURNAL]
+    for _, b in ipairs({w.open(false), w.open(true, P.disabled()), w.open(true, P.live())}) do
+        assert(b:load() == "off")
+        refuses("story money off", b:buy({kind="upgrade"}, w.ctx()))
+        b:step(MINUTE)
+    end
+    assert(w.files[P.JOURNAL] == text and #w.wallet.log == 0 and w.wallet.cash == 2500)
+    local f = world()
+    f.fault = function() return "fail" end
+    local ok, mode, why = pcall(function() return f.open():load() end)
+    assert(ok and mode == "off" and why == "journal not saved" and f.files[P.JOURNAL] == nil)
+end)
+
+case("R3 identity is a snapshot; the actual N03 site and generation are bound; stale offers refuse", function()
+    local w = world({cash=2500})
+    local h = w.open(); assert(h:load() == "on")
+    w.id.save = "slotB"   -- the provider's own table changes in place
+    refuses("owner changed", h:buy({kind="upgrade"}, w.ctx()))
+    w.id.save = "slotA"
+    w.id.session = "999"
+    local h2 = w.open(); assert(h2:load() == "on")
+    w.id.session = "998"
+    refuses("session changed", h2:buy({kind="upgrade"}, w.ctx("shop", {session="999"})))
+    assert(#w.wallet.log == 0)
+    -- The proximity names another site or generation than the context: refused.
+    local s = world({cash=2500})
+    local k = s.open({}); k.live_site = function(site, gen) return site == SITE and gen == GEN end
+    assert(k:load() == "on")
+    local c = s.ctx(); c.proximity.site, c.proximity.generation = "other", 55
+    refuses("wrong site", k:buy({kind="upgrade"}, c))
+    refuses("wrong site", k:buy({kind="upgrade"}, s.ctx("shop", {site="other"})))
+    c = s.ctx(); c.generation, c.proximity.generation = GEN+1, GEN+1   -- the registry moved on
+    refuses("wrong site", k:buy({kind="upgrade"}, c))
+    assert(#s.wallet.log == 0)
+    -- A cash sale offer is stale after a site change or a price change.
+    s.app({kind="pass", tier=1}); s.keep(11, BLUEGILL, 9)
+    local v = s.view()
+    local q = assert(L.quote(v, cat, s.ctx(), {kind="sell", ids={"111:11"}, pay="cash"}))
+    local moved = s.ctx(); moved.proximity.generation = GEN+1
+    refuses("wrong site", L.confirm(s.st, cat, v, q, moved))
+    local dearer = assert(P.catalogue(shop, base, {licences={400, 1500, 4000}, upgrades={[6]=750, [9]=2000}, sale=600}))
+    refuses("quote stale", L.confirm(s.st, dearer, s.view(), q, s.ctx()))
+    assert(#s.view().state.cooler == 1)
+end)
+
+case("R4 withdrawals stay within quest credit on every path; no $0 sale; no payout on an unknown balance", function()
+    local w = world({cash=2500})
+    local h = w.open(); assert(h:load() == "on")
+    assert(h.credit == nil and P.credit == nil)
+    w.reward(1, 100); assert(h:refresh(w.ctx()))
+    refuses("more than your quest credit", h:withdraw(500, w.ctx()))
+    local v = w.view()
+    local wq = assert(L.quote(v, cat, w.ctx("shop", {allowance=100}), {kind="withdraw", amount=100, pay="cash"}))
+    refuses("more than your quest credit", L.confirm(w.st, cat, v, wq, w.ctx()))
+    refuses("more than your quest credit", L.quote(v, cat, w.ctx(), {kind="withdraw", amount=500, pay="cash"}))
+    local cshop = P.counter_shop(shop, cat, function() return {site=SITE, generation=GEN} end)
+    refuses("unknown request", cshop.quote(v.state, cat, w.ctx(), {kind="withdraw", amount=50, pay="cash"}))
+    refuses("unknown request", cshop.quote(v.state, cat, w.ctx(), {kind="pass", tier=1, pay="cash"}))
+    refuses("unknown quote", cshop.confirm(v.state, cat, wq, w.ctx("shop", {allowance=100})))
+    assert(h:withdraw(100, w.ctx())); w.settle(h)
+    assert(w.wallet.cash == 2600 and w.view().state.pending == 420 and h:summary().legacy == 420)
+    -- A price table that rounds a fish to $0 never takes the fish.
+    w.app({kind="pass", tier=1}); w.keep(11, BLUEGILL, 9)
+    local cheap = assert(P.catalogue(shop, base, {licences={400, 1500, 4000}, upgrades={[6]=750, [9]=2000}, sale=1}))
+    refuses("no sale price", L.quote(w.view(), cheap, w.ctx(), {kind="sell", ids={"111:11"}, pay="cash"}))
+    -- An adapter that cannot read the balance pays nothing out and keeps the fish.
+    local blind = setmetatable({balance=function() return nil end}, {__index=w.wallet})
+    local b = w.open(true, blind); assert(b:load() == "on")
+    refuses("wallet unavailable", b:sell({"111:11"}, w.ctx()))
+    assert(#w.view().state.cooler == 1)
 end)
 
 -- Randomised: faults anywhere, restarts and identity flips. Invariants: the simulated wallet
