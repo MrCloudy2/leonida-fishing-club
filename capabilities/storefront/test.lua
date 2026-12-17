@@ -45,12 +45,13 @@ end
 local function press(k) frame(k);frame();frame() end
 press("PAGEDOWN");press("PAGEDOWN")
 local before=files["club.txt"]
+press("Y");assert(body:find("[SELL FISH]",1,true))
 press("Y");assert(body:find("Buy Shore"))
 press("P");assert(body:find("P   Confirm"))
 local old=reply
 x=15;press("P")
 assert(not body and before==files["club.txt"])
-x=10;press();frame("Y")
+x=10;press();press("Y");frame("Y")
 assert(body:find("Buy Shore"))
 reply=nil;frame()
 reply=old;frame("P")

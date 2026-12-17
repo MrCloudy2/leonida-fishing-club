@@ -1,3 +1,65 @@
+# Tackle & Supply storefront · N04
+
+The fixture now draws a full storefront with ViceHook's overlay calls (`vh.draw`, 0.12+, pinned
+0.13.0 at 253970c). [Club/shopview.lua](../../Club/shopview.lua) turns the counter's view into
+draw commands. It has no I/O, game calls or money. [Club/supplier.lua](../../Club/supplier.lua)
+paints them every captured frame. If `vh.draw` lacks rect, text, line or poly, or a frame fails,
+the supplier logs it and falls back to the earlier Club window for the rest of the session.
+The N01 native alert page ships only with `N01_ALERT=1`.
+
+* **Layout.** Header with shop, site and fixture chip. Credit, pass with XP, and cooler with a slot
+  meter. Segmented **Sell Fish / Licences / Cooler** tabs with counts and a D-pad or key prompt at
+  each end. Six two-line rows with an icon, name, detail, right-aligned price or payout and an
+  action glyph by every enabled item. The focused row is lit and shows its verb. Disabled rows show
+  why (`$20 short`, `240 XP short`, `HELD`, `Not offered here`). A footer shows notices or the
+  marked count and total. A prompt bar shows the current bindings. Confirmation, saving, receipt,
+  Dot's dialogue and the approach card share the same style.
+* **Model.** `counter.new{..., tabs=true}` (opt-in, used by the walk-up supplier) groups rows
+  into tabs and drops the Leave row. It adds Mark all and structured row and status fields. Left
+  and right (`talk`/`use`, or `prev`/`next`) switch tabs only on the open list, and each tab
+  keeps its focus. The counter opens on Sell Fish when the cooler has fish, else Licences. The
+  quote, 300 ms confirm, pending, stale and receipt logic is unchanged. Dot now passes Left to
+  an open counter.
+* **Controls.** Pad: D-pad, A and B only. ViceHook blocks only these, so no LB/RB/X/Y prompt
+  is shown or used. Keyboard bench: U/O move, H/Y tabs, P select, B back. An optional
+  `keys.txt` (`keys v1`, then `up=I` and so on) rebinds them. Single letters or digits, all
+  different, never W/A/S/D. Any bad line keeps the defaults. Prompts follow the binding.
+* **Sites.** Every regular site in `capabilities/locations/sites.lua` now offers sell, pass and
+  upgrade on the one ledger. All remain disabled and unmeasured. A restricted site shows its
+  other tabs as CLOSED. Black markets and lures are left out.
+
+**Offline evidence.** `./test.sh --phone` passes. It includes 11 tab cases
+([test_tabs.lua](../counter/test_tabs.lua)) and four N04 location cases (all three services across
+three synthetic sites on one ledger, cross-site licence offer, restricted site). It also runs
+[drawn.lua](drawn.lua) on the default fixture package. That covers drawn pages, focus release,
+pad-only blocking, held Right, Mark all, total, one write per sale, the confirm delay, a
+shortfall, phone, menu, walk-away, draw-fault fallback, the keyboard bench, rebinding and a bad
+`keys.txt`. [preview.lua](preview.lua) drives the real counter over synthetic ledgers for 15
+scenes. [render.py](render.py) rasterises 60 frames for both input styles at 1280×720 and
+1920×1080. `--check` fails on integer colour errors, text past the panel, text below 12 px at 720p
+or anything off screen. With `VICEHOOK_SRC` set to the pinned checkout,
+[pinned.lua](pinned.lua) draws every scene inside ViceHook's own template-lua host, using its
+sandbox and vh.draw argument checks. At most 288 draw calls per frame.
+
+**Simulated rendering differences.** Previews use Noto Sans Medium and Fira Sans Condensed instead of
+Segoe UI SemiBold and Bahnschrift. They use a drawn dusk backdrop, not the game. Text tops,
+glyph widths and antialiasing will differ slightly. In game, font 0 is measured with
+`vh.text_width`. Other fonts scale that measurement, and a 16:9 window is assumed. On other
+aspect ratios the text still fits but round glyphs stretch. Under Wine, ViceHook may use its
+software text path. No live rendering, frame cost, controller feel or stock-shop coexistence was
+checked.
+
+**Reuse.** Uses only ViceHook's documented MIT Lua API and its template-lua fake host for tests
+(not shipped). The N01 survey below still applies. NMVI, Marina and Wardrobe Studio reserve
+rights and were not used. No new external search was made for this layout. The design is
+original: the palette comes from the Club phone icon, and the shapes are generic rects and polys.
+
+**Smallest playtest.** Build `capabilities/storefront/package.sh NEW_DIR X Y Z` with private
+coordinates and use it on a fresh guarded disposable sibling. With a pad, open with D-pad Right
+and step through all three tabs. Mark both fish, sell them and confirm, then check the receipt
+and the phone balance. Use B during a confirm, then walk away during another confirm. Repeat
+once with `N01_BENCH=1` and the keyboard. Capture 720p and 1080p screenshots.
+
 # Key Lento · N01
 
 This fixture uses the game's warning-screen manager as a single native page.
@@ -11,7 +73,7 @@ Run `./test.sh --phone`. Set CLUB_ENV to the cross-build environment,
 VICEHOOK_SRC to a clean checkout of the [V02 pin](../../research/vicehook.md)
 and CLUB_RELEASE to the verified V02 test package. Check both images with
 `python capabilities/storefront/check.py GAME_PE TRANSLATED_IMAGE`. Run
-`capabilities/storefront/package.sh NEW_DIRECTORY X Y Z` with private
+`N01_ALERT=1 capabilities/storefront/package.sh NEW_DIRECTORY X Y Z` with private
 coordinates. N01_PROBE=1 adds one automatic 12-second read-only display test.
 Use the package's mods alone with the V02 INI on a fresh, guarded disposable
 sibling. Verify SHA256SUMS before launch. Discard the sibling after shutdown.

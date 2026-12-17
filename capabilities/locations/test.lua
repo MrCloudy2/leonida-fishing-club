@@ -540,8 +540,20 @@ case("ViceHook glue: text-only load, events invalidate, markers survive a Lua re
     eq(#kept.n03_markers.pending, 0)
 end)
 
+-- A copy of the example sites with Lake Leonida restricted to sales, as a future site may be.
+local function restricted()
+    local sites = {}
+    for i, s in ipairs(EX.SITES) do
+        local c = {}
+        for k, v in pairs(s) do c[k] = v end
+        if s.id == "lake_leonida" then c.services = {shop=true, sell=true} end
+        sites[i] = c
+    end
+    return sites
+end
+
 case("sale-only suppliers refuse pass and upgrade inputs", function()
-    local w = W.new()
+    local w = W.new({sites=restricted()})
     arrive(w, "lake_leonida", -1)
     w.frame(nil, w.intent("browse"))
     for _, label in ipairs({"Buy", "Cooler to"}) do
@@ -615,6 +627,73 @@ case("review 2: commit ids are desk-wide; a stale ack never settles another site
     eq(w.desk.desk.screen, "result"); eq(w.desk.desk.result.ok, true)
     eq(w.commits, 2); eq(#w.view.state.receipts, 2)
     eq(w.desk:acknowledge(second, nil), false, "repeated ack ignored")
+end)
+
+-- N04 ------------------------------------------------------------------------------------
+case("N04: every regular supplier offers sales, passes and upgrades; only Key Lento talks", function()
+    for _, cat in ipairs({W.CATALOGUE, EX.SITES}) do
+        for _, s in ipairs(cat) do
+            local site = assert(R.site(s))
+            eq(site.services.sell and site.services.pass and site.services.upgrade, true, s.id)
+            eq(site.services.talk == true, s.id == "key_lento", s.id.." talk")
+        end
+    end
+    local r = R.new(W.CATALOGUE, {})
+    eq(#r:eligible(), 0, "still disabled and unmeasured")
+end)
+
+local function tabTo(w, id)
+    for _ = 1, 3 do
+        if w.view_ and w.view_.tab == id then return end
+        w.frame(W.NEXT)
+    end
+    eq(w.view_.tab, id, "tab")
+end
+
+case("N04: three services across three sites on one ledger, tabbed", function()
+    local w = W.new({tabs=true})
+    -- A pass at the lake, a sale at the pier, an upgrade at Key Lento: one ledger, three receipts.
+    arrive(w, "lake_leonida", -1)
+    w.frame(nil, w.intent("browse")); eq(w.view_.tab, "sell"); eq(w.view_.title, "Lake Leonida jetty")
+    tabTo(w, "licences"); eq(w.view_.focus, "pass:1"); eq(w.view_.rows[1].reason, "Held")
+    w.frame(W.DOWN); w.frame(W.A); w.frame(W.A, nil, false, 400)
+    eq(w.view_.screen, "result"); eq(w.view_.info[1], "Pass bought   -$200")
+    w.frame(W.A); w.frame(W.B)
+    arrive(w, "port_gellhorn", 1)
+    w.frame(nil, w.intent("browse")); eq(w.view_.title, "Port Gellhorn pier")
+    assert(W.focus(w, "Bluegill")); w.frame(W.A)
+    assert(W.focus(w, "Sell 1")); w.frame(W.A); w.frame(W.A, nil, false, 400)
+    eq(w.view_.info[1], "Sold 1 fish   +$10")
+    w.frame(W.A); w.frame(W.B)
+    arrive(w, "key_lento")
+    w.frame(nil, w.intent("browse"))
+    tabTo(w, "cooler"); w.frame(W.A); w.frame(W.A, nil, false, 400)
+    eq(w.view_.info[1], "Cooler upgraded   -$100")
+    eq(w.commits, 3); eq(#w.view.state.receipts, 3); eq(w.view.state.pending, 400-200+10-100); eq(w.view.state.level, 2)
+    eq(w.view.state.capacity, 9); eq(#w.view.state.cooler, 1)
+    eq(#w.refusals, 0)
+end)
+
+case("N04: a tabbed licence offer from one site never commits at another", function()
+    local w = W.new({tabs=true})
+    arrive(w, "lake_leonida", -1)
+    w.frame(nil, w.intent("browse")); tabTo(w, "licences"); w.frame(W.DOWN)
+    w.frame(W.A); eq(w.view_.screen, "confirm")
+    arrive(w, "port_gellhorn", 1)
+    w.frame(W.A, nil, false, 400)
+    eq(w.commits, 0)
+    w.frame(nil, w.intent("browse")); eq(w.view_.screen, "list"); eq(w.view_.tab, "sell", "fresh counter")
+end)
+
+case("N04: restricted sites keep closed tabs in the tabbed counter", function()
+    local w = W.new({sites=restricted(), tabs=true})
+    arrive(w, "lake_leonida", -1)
+    w.frame(nil, w.intent("browse"))
+    local offered = {}
+    for _, t in ipairs(w.view_.tabs) do offered[t.id] = t.offered end
+    eq(offered.sell, true); eq(offered.licences, false); eq(offered.cooler, false)
+    tabTo(w, "licences"); eq(w.view_.empty, "Not offered at this counter")
+    w.frame(W.A); eq(w.commits, 0)
 end)
 
 print(passed.." N03 location tests passed")

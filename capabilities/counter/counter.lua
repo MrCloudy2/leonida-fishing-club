@@ -60,8 +60,20 @@ local function days(minutes)
     return (h//24).."d "..(h%24).."h"
 end
 
--- opts: {shop=, catalogue=, counter={x=, y=, z=}}. The counter position is injected by the
--- host and may be synthetic; the controller does not know any real location.
+-- N04 storefront tabs. Each tab is one service on the same ledger. Left/right (keys "talk"/"use"
+-- or "prev"/"next") switch tabs only while the list is open; "use" still opens a closed counter.
+M.TABS = {
+    {id="sell", label="Sell Fish", service="sell"},
+    {id="licences", label="Licences", service="pass"},
+    {id="cooler", label="Cooler", service="upgrade"},
+}
+local TAB = {}
+for i, t in ipairs(M.TABS) do TAB[t.id] = i end
+M.TAB = TAB
+
+-- opts: {shop=, catalogue=, counter={x=, y=, z=}, services=, tabs=true}. The counter position is
+-- injected by the host and may be synthetic; the controller does not know any real location.
+-- tabs=true groups the list into the three storefront tabs and drops the Leave row (B closes).
 function M.new(opts)
     local shop = assert(opts.shop, "shop module")
     assert(opts.catalogue and type(opts.counter) == "table", "catalogue and counter")
@@ -69,7 +81,8 @@ function M.new(opts)
     return setmetatable({shop=shop, cat=opts.catalogue, counter=opts.counter, services=opts.services,
         radius=opts.radius or shop.supplier.radius, screen="closed", focus=nil, selected={},
         held={}, lastTick=nil, lastMinute=nil, notice=nil, noticeUntil=0, offer=nil,
-        pending=nil, result=nil, token=0, view=nil}, {__index=M})
+        pending=nil, result=nil, token=0, view=nil, tabs=opts.tabs == true, tab=nil, tabFocus={},
+        status=nil}, {__index=M})
 end
 
 -- A tick or game minute the controller can compare: an integer within the shop's bounds.
@@ -123,17 +136,44 @@ function M:context(env, metres)
             metres=metres, verified=env.position and env.position.verified == true}}
 end
 
+-- The status strip for a ledger: credit, XP, pass and cooler, with the cooler's upgrade path.
+function M:summary(s, minute)
+    local shop = self.shop
+    -- The upgrade path from the free size: {slots, cost, done} steps, for the Cooler tab.
+    local base = s.capacity
+    for slots in pairs(shop.upgrades) do if slots < base then base = slots end end
+    local path, maxSlots = {}, base
+    while shop.upgrades[maxSlots] do
+        local u = shop.upgrades[maxSlots]
+        path[#path+1] = {slots=u.slots, cost=u.cost, done=u.slots <= s.capacity}
+        maxSlots = u.slots
+    end
+    local status = {credit=s.pending, xp=s.total*shop.XP_PER_FISH, level=s.level,
+        cooler={used=#s.cooler, capacity=s.capacity, max=maxSlots, base=base, path=path,
+            full=shop.upgrades[s.capacity] == nil}, claim=s.claim ~= "idle"}
+    local held = minute and (s.expiry > minute and s.level or 0)
+    local pname = s.level > 0 and shop.licences[s.level].name or nil
+    if s.level == 0 then status.pass = {state="none"}
+    elseif not minute then status.pass = {name=pname, state="unknown"}
+    elseif held == 0 then status.pass = {name=pname, state="expired"}
+    else status.pass = {name=pname, state="held", left=days(s.expiry-minute)} end
+    return status
+end
+
 -- Rows of the counter list, rebuilt from the injected state every frame.
 function M:rows(env, metres)
     local s, shop, cat = env.state, self.shop, self.cat
     local ctx = self:context(env, metres)
     local rows, info = {}, {}
+    local status = self:summary(s, env.minute)
     info[#info+1] = "Club credit   $"..s.pending
     local held = env.minute and (s.expiry > env.minute and s.level or 0)
-    if s.level == 0 then info[#info+1] = "Pass   none"
-    elseif not env.minute then info[#info+1] = "Pass   "..shop.licences[s.level].name.."   time unknown"
-    elseif held == 0 then info[#info+1] = "Pass   "..shop.licences[s.level].name.." expired"
-    else info[#info+1] = "Pass   "..shop.licences[s.level].name.."   "..days(s.expiry-env.minute).." left" end
+    local pname = s.level > 0 and shop.licences[s.level].name or nil
+    local p = status.pass
+    if p.state == "none" then info[#info+1] = "Pass   none"
+    elseif p.state == "unknown" then info[#info+1] = "Pass   "..pname.."   time unknown"
+    elseif p.state == "expired" then info[#info+1] = "Pass   "..pname.." expired"
+    else info[#info+1] = "Pass   "..pname.."   "..p.left.." left" end
     info[#info+1] = "Cooler   "..#s.cooler.." of "..s.capacity.."   XP "..(s.total*shop.XP_PER_FISH)
     if s.claim ~= "idle" then info[#info+1] = "Wallet claim pending" end
     for tier, t in ipairs(shop.licences) do
@@ -148,8 +188,13 @@ function M:rows(env, metres)
             elseif why == "not enough Club credit" and st then reason = "$"..st.creditShort.." short"
             else reason = M.explain(why) end
         end
+        local detail = "7 game days   "..t.xp.." XP"
+        if reason == "Held" and held and held > 0 and env.minute then
+            detail = "Held   "..days(s.expiry-env.minute).." left"
+        elseif held and held > 0 and held < tier then detail = detail.."   replaces "..pname end
         rows[#rows+1] = {id="pass:"..tier, label=label, enabled=q ~= nil, reason=reason,
-            request={kind="pass", tier=tier}}
+            request={kind="pass", tier=tier}, tab="licences", name=t.name.." pass", detail=detail,
+            price="$"..t.price, verb="Buy", held=reason == "Held" or nil}
     end
     local u = shop.upgrades[s.capacity]
     if u then
@@ -157,11 +202,13 @@ function M:rows(env, metres)
         local reason = not q and (why == "not enough Club credit" and "$"..(u.cost-s.pending).." short"
             or M.explain(why)) or nil
         rows[#rows+1] = {id="upgrade", label="Cooler to "..u.slots.." slots   $"..u.cost, enabled=q ~= nil,
-            reason=reason, request={kind="upgrade"}}
+            reason=reason, request={kind="upgrade"}, tab="cooler", name="Cooler to "..u.slots.." slots",
+            detail="From "..s.capacity.." slots   permanent", price="$"..u.cost, verb="Upgrade"}
     else
         info[#info+1] = "Cooler at its largest size"
     end
-    local present, total, count = {}, 0, 0
+    local present, total, count, legal = {}, 0, 0, 0
+    local firstFish = #rows+1
     for _, e in ipairs(s.cooler) do
         present[e.id] = true
         local g = cat.guide[e.key]
@@ -169,13 +216,24 @@ function M:rows(env, metres)
         if e.legal and g then
             local on = self.selected[e.id] == true
             if on then total, count = total+g.price, count+1 end
+            legal = legal+1
             rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label=(on and "[x] " or "[ ] ")..label.."   $"..g.price,
-                enabled=true, selected=on}
+                enabled=true, selected=on, tab="sell", name=cat.fish[e.key] or e.key,
+                detail=weight(e.oz).."   "..tag(e.id, s.session), price="$"..g.price, verb=on and "Unmark" or "Mark"}
         else
             rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label="[Illicit] "..label, enabled=false,
-                reason="Not bought here"}
+                reason="Not bought here", tab="sell", name=cat.fish[e.key] or e.key,
+                detail=weight(e.oz).."   "..tag(e.id, s.session).."   illicit", illicit=true}
         end
     end
+    -- Tabs: one row marks or clears every legal fish at once.
+    if self.tabs and legal >= 2 then
+        local all = count == legal
+        table.insert(rows, firstFish, {id="all", label=all and "Clear all marks" or "Mark all "..legal.." legal fish",
+            enabled=true, tab="sell", name=all and "Clear all marks" or "Mark all legal fish",
+            detail=legal.." legal fish", verb=all and "Clear" or "Mark all", every=not all})
+    end
+    status.selected, status.total, status.legal = count, total, legal
     -- Selections follow fish ids. A fish that left the cooler leaves the selection.
     for id in pairs(self.selected) do if not present[id] then self.selected[id] = nil end end
     if #s.cooler > 0 then
@@ -187,13 +245,16 @@ function M:rows(env, metres)
             if not q then reason = M.explain(why) end
         end
         rows[#rows+1] = {id="sell", label="Sell "..count.." fish   $"..total, enabled=reason == nil,
-            reason=reason, request={kind="sell", ids=ids}}
+            reason=reason, request={kind="sell", ids=ids}, tab="sell", name="Sell "..count.." marked fish",
+            detail=count == 0 and "Mark fish above first" or "Club credit after   $"..(s.pending+total),
+            price="+$"..total, verb="Sell", action=true}
     else
         info[#info+1] = "Cooler empty"
     end
     if self.services then
         for _, row in ipairs(rows) do
             local kind = row.fish and "sell" or (row.request and row.request.kind)
+                or (row.tab and M.TABS[TAB[row.tab]].service)
             if kind and not self.services[kind] then
                 row.enabled, row.reason = false, "Not offered here"
             end
@@ -206,8 +267,37 @@ function M:rows(env, metres)
             if r.request then r.enabled, r.reason = false, M.WAITING end
         end
     end
-    rows[#rows+1] = {id="leave", label="Leave counter", enabled=true}
+    if not self.tabs then rows[#rows+1] = {id="leave", label="Leave counter", enabled=true} end
+    self.status = status
     return rows, info
+end
+
+-- Tabs ------------------------------------------------------------------------------------
+function M:offered(tab)
+    return not self.services or self.services[M.TABS[TAB[tab]].service] == true
+end
+
+-- The rows of the current tab, in list order.
+function M:visible(rows)
+    if not self.tabs then return rows end
+    local out = {}
+    for _, r in ipairs(rows) do if r.tab == self.tab then out[#out+1] = r end end
+    return out
+end
+
+-- Opening tab: Sell Fish with something in the cooler, otherwise the first other offered tab.
+function M:opening(s)
+    local order = #s.cooler > 0 and {"sell", "licences", "cooler"} or {"licences", "cooler", "sell"}
+    for _, id in ipairs(order) do if self:offered(id) then return id end end
+    return order[1]
+end
+
+-- Moves to tab id, keeping each tab's last focus.
+function M:switch(id)
+    if not TAB[id] or id == self.tab then return false end
+    if self.tab then self.tabFocus[self.tab] = self.focus end
+    self.tab, self.focus, self.notice = id, self.tabFocus[id], nil
+    return true
 end
 
 -- Selected ids in cooler order, so the same selection always gives the same request.
@@ -233,6 +323,7 @@ end
 
 function M:close(notice, tick)
     self.screen, self.offer, self.result, self.focus = "closed", nil, nil, nil
+    self.tab, self.tabFocus = nil, {}
     self.selected = {}
     self.notice, self.noticeUntil = notice, (self:count(tick) and tick or 0)+M.NOTICE_MS
 end
@@ -287,20 +378,35 @@ function M:step(env, inputs)
             if self.screen == "closed" then
                 if key == "use" and not why then
                     self.screen, self.notice, self.selected = "list", nil, {}
+                    self.tabFocus = {}
+                    if self.tabs then self.tab = self:opening(env.state) end
                     rows, info = self:rows(env, metres)
-                    self.focus = rows[1].id
+                    local list = self:visible(rows)
+                    self.focus = list[1] and list[1].id
                 end
             elseif self.screen == "list" then
-                local at = find(rows, self.focus) or 1
-                if key == "pick" then at = find(rows, input.id) or 0; key = at > 0 and "accept" or nil end
-                if key == "up" or key == "down" then
-                    at = (at-1+(key == "down" and 1 or #rows-1)) % #rows+1
-                    self.focus, self.notice = rows[at].id, nil
+                local list = self:visible(rows)
+                local at = find(list, self.focus) or 1
+                if key == "pick" then
+                    local tab = self.tabs and type(input.id) == "string" and input.id:match("^tab:(%a+)$")
+                    if tab then
+                        if self:switch(tab) then rows, info = self:rows(env, metres) end
+                        key = nil
+                    else
+                        at = find(list, input.id) or 0; key = at > 0 and "accept" or nil
+                    end
+                end
+                if self.tabs and (key == "use" or key == "next" or key == "talk" or key == "prev") then
+                    local step = (key == "use" or key == "next") and 1 or #M.TABS-1
+                    self:switch(M.TABS[(TAB[self.tab]-1+step) % #M.TABS+1].id)
+                elseif (key == "up" or key == "down") and #list > 0 then
+                    at = (at-1+(key == "down" and 1 or #list-1)) % #list+1
+                    self.focus, self.notice = list[at].id, nil
                 elseif key == "back" then
                     self:close("Counter closed", env.tick)
                     done = true
-                elseif key == "accept" then
-                    local row = rows[at]
+                elseif key == "accept" and list[at] then
+                    local row = list[at]
                     self.focus, self.notice = row.id, nil
                     if row.id == "leave" then
                         self:close("Counter closed", env.tick)
@@ -309,6 +415,11 @@ function M:step(env, inputs)
                         self.notice = row.reason
                     elseif row.fish then
                         self.selected[row.fish] = not self.selected[row.fish] or nil
+                        rows, info = self:rows(env, metres)
+                    elseif row.id == "all" then
+                        for _, r in ipairs(rows) do
+                            if r.fish and r.enabled then self.selected[r.fish] = row.every or nil end
+                        end
                         rows, info = self:rows(env, metres)
                     else
                         local q, qwhy = self.shop.quote(env.state, self.cat, self:context(env, metres), row.request)
@@ -342,6 +453,7 @@ function M:step(env, inputs)
             elseif self.screen == "result" then
                 if key == "accept" or key == "back" or key == "pick" then
                     self.screen, self.result = "list", nil
+                    if self.tabs and not self.tab then self.tab = self:opening(env.state) end
                     rows, info = self:rows(env, metres)
                 end
             end
@@ -349,7 +461,8 @@ function M:step(env, inputs)
     end
     if self.screen == "list" then
         rows, info = self:rows(env, metres)
-        if not find(rows, self.focus) then self.focus = rows[1].id end
+        local list = self:visible(rows)
+        if not find(list, self.focus) then self.focus = list[1] and list[1].id end
     end
     return self:render(env, why, rows, info, metres), effects
 end
@@ -522,12 +635,17 @@ function M:render(env, why, rows, info, metres)
         v.rows = {{id="confirm", label="Confirm", enabled=true}, {id="cancel", label="Cancel", enabled=true}}
         v.focus = "confirm"
         v.hint = "A   Confirm      B   Cancel"
+        v.offer = {kind=self.offer.kind, credit=self.offer.credit, debit=self.offer.debit,
+            before=env.state.pending, after=env.state.pending+self.offer.credit-self.offer.debit,
+            lines=offerLines(self, self.offer)}
+        v.ready = math.type(env.tick) == "integer" and env.tick-self.offerAt >= M.CONFIRM_DELAY_MS
     elseif self.screen == "pending" then
         v.info, v.rows = {"Saving..."}, {}
         v.hint = nil
     elseif self.screen == "result" then
         v.info = {self.result.text}
         v.receiptLines=self.result.lines
+        v.outcome = self.result.ok == true and "ok" or self.result.ok == false and "failed" or "unknown"
         if self.result.receipt then v.info[#v.info+1] = "Receipt "..self.result.receipt
         elseif self.result.ok == nil then v.info[#v.info+1] = "Receipt "..self.result.attempt.." not found yet" end
         v.rows = {}
@@ -536,16 +654,49 @@ function M:render(env, why, rows, info, metres)
         v.hint = "A   Select      B   Close"
     end
     v.notice = v.notice or (self.screen ~= "closed" and self.notice) or nil
+    if self.tabs and self.screen ~= "closed" then
+        v.status, v.tab = self.status, self.tab
+        -- Away from the list the strip follows the ledger now (a receipt shows the new credit).
+        if self.screen ~= "list" and env and type(env.state) == "table" and self.shop.validate(env.state, self.cat) then
+            v.status = self:summary(env.state, env.minute)
+        end
+        v.tabs = {}
+        -- Counts only beside the live list or an offer from it, never from an older ledger.
+        local counts = {}
+        for _, r in ipairs(rows or {}) do
+            if r.tab and (r.fish or r.request) and not r.action then counts[r.tab] = (counts[r.tab] or 0)+1 end
+        end
+        for _, t in ipairs(M.TABS) do
+            v.tabs[#v.tabs+1] = {id=t.id, label=t.label, count=counts[t.id] or 0, offered=self:offered(t.id)}
+        end
+        if self.screen == "list" then
+            v.rows = self:visible(rows or {})
+            if not self:offered(self.tab) then v.empty = "Not offered at this counter"
+            elseif #v.rows == 0 then
+                v.empty = self.tab == "sell" and "Your cooler is empty" or "Nothing to buy here"
+            end
+            v.hint = (#v.rows > 0 and "A   Select      " or "").."B   Close      Left/Right   Tabs"
+        end
+    end
     return v
 end
 
 -- Text for the demo and tests.
 function M.text(v)
     local out = {"== "..v.title.." · "..v.screen}
+    if v.tabs then
+        local t = {}
+        for _, tab in ipairs(v.tabs) do
+            local s = tab.label..(tab.count > 0 and " "..tab.count or "")..(tab.offered and "" or " (not offered)")
+            t[#t+1] = tab.id == v.tab and "["..s.."]" or s
+        end
+        out[#out+1] = "   "..table.concat(t, " | ")
+    end
     for _, l in ipairs(v.info) do out[#out+1] = "   "..l end
     for _, r in ipairs(v.rows) do
         out[#out+1] = (r.id == v.focus and " > " or "   ")..r.label..(r.enabled and "" or "   ("..(r.reason or "unavailable")..")")
     end
+    if v.empty then out[#out+1] = "   "..v.empty end
     if v.prompt then out[#out+1] = "   "..v.prompt end
     if v.notice then out[#out+1] = " ! "..v.notice end
     if v.hint then out[#out+1] = "   "..v.hint end

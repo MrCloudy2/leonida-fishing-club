@@ -7,10 +7,17 @@ local function body(v,title,keyboard)
         for i,r in ipairs(v.rows) do if r.id==v.focus then at=i end end
         add(v.info[1].."     "..v.info[3])
         add(v.info[2])
+        if v.tabs then
+            local t={}
+            for _,tab in ipairs(v.tabs) do t[#t+1]=tab.id==v.tab and "["..tab.label:upper().."]" or tab.label end
+            add((keyboard and "H / Y" or "Left / Right").."     "..table.concat(t,"   "))
+        end
         local row=v.rows[at]
-        add(("%s     %d of %d"):format(keyboard and "U / O" or "Up / Down",at,#v.rows))
-        add(row.label)
-        add(v.notice or row.reason)
+        if row then
+            add(("%s     %d of %d"):format(keyboard and "U / O" or "Up / Down",at,#v.rows))
+            add(row.label)
+        else add(v.empty) end
+        add(v.notice or row and row.reason)
     else
         local function details(rows)
             if not rows then return end
@@ -23,7 +30,7 @@ local function body(v,title,keyboard)
         details(v.receiptLines)
         add(v.notice)
     end
-    add(keyboard and v.hint and v.hint:gsub("^A ", "P ") or v.hint)
+    add(keyboard and v.hint and v.hint:gsub("^A ", "P "):gsub("Left/Right","H/Y") or v.hint)
     return (table.concat(lines,"|"):gsub('[^ -~]',' '):gsub('[~"\\]',' '))
 end
 

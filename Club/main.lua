@@ -462,7 +462,8 @@ local function counterFrame()
             if not ok or type(m)~="table" then error("Counter unavailable") end
             counterMod=m
         end
-        desk=counterMod.new{shop=shop,catalogue=cat,counter=deskAt}
+        -- N04: the walk-up supplier shows the tabbed storefront. A custom host keeps the flat list.
+        desk=counterMod.new{shop=shop,catalogue=cat,counter=deskAt,tabs=supplier~=nil}
         -- QUEST02: Dot's first delivery rides on the supplier only. Without quest files, none.
         if supplier and vh.read_file("dot.lua") and vh.read_file("quest.lua") then
             local init=assert(load(vh.read_file("dot.lua"),"=dot.lua","t"))()

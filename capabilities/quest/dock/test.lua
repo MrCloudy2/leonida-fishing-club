@@ -102,7 +102,7 @@ tap("a");absent("The list is on your phone")
 assert(phoneText():find("Done   Keep a legal fish",1,true) and phoneText():find("To do   Sell it over Dot's counter",1,true))
 
 -- The Shop choice: sell one fish through the real counter and ledger.
-tap("right");see("Buy Shore")
+tap("right");see("[ SELL FISH")   -- N04: the counter opens on the Sell Fish tab
 local function focus(label)
     for _=1,12 do
         if display:find(">   "..label,1,true) then return end
