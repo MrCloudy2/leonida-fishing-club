@@ -180,3 +180,5 @@ Fresh context. N02 covered input arbitration, but the new work centers on suppli
 ## N04b · Live controller trial
 
 Reuse N04 in its clean worktree on a new branch from main after #39. The same worker has the layout, fixtures and input tests in context. A fresh worker would need to reconstruct all three. Exclusive live slot for a guarded disposable controller test of the drawn storefront. Check tabs, prompts, cancellation, walk-away, receipts, phone balance, rendering and performance. Preserve the originals and return the slot after verified cleanup.
+
+N04b finished on disposable data and released the live slot. The controller trial used Club credit. The next requested design uses game cash or bank for sales and purchases, reserves Club credit for quest rewards withdrawable at shops, raises prices and moves the counter to a building or dock. Payment proof, exact prices and placement remain open. See the [trial notes](../capabilities/storefront/README.md) for the GPU failure.

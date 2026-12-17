@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). The shared ledger passed offline tests. The supplier counter passed offline tests. The Club build of ViceHook 0.13.0 passed the V02 live trial. N04b holds the exclusive live slot. N01 verified the native alert page with keyboard controls on a disposable profile. QUEST02 verified Dot’s first delivery on a disposable supplier profile. E02h verified the dock loop with disposable inventory. E02d verified a sale with synthetic credit in game. The shared Club save path passed offline tests. M02 passed offline tests. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). The shared ledger passed offline tests. The supplier counter passed offline tests. The Club build of ViceHook 0.13.0 passed the V02 live trial. The live slot is free. N01 verified the native alert page with keyboard controls on a disposable profile. QUEST02 verified Dot’s first delivery on a disposable supplier profile. E02h verified the dock loop with disposable inventory. E02d verified a sale with synthetic credit in game. The shared Club save path passed offline tests. M02 passed offline tests. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -8,7 +8,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 
 | Brief | Status | Needed for |
 |---|---|---|
-| [N04 · Full-service tackle shops](tasks/N04.md) | Offline passed · N04b controller trial active | Shop menu and navigation |
+| [N04 · Full-service tackle shops](tasks/N04.md) | [Controller trial](capabilities/storefront/README.md) · GPU error unresolved | Shop menu and navigation |
 | [N01 · Native tackle shop](tasks/N01.md) | Keyboard trial passed · pad pending | Native storefront |
 | [N02 · Contextual interaction](tasks/N02.md) | Offline tests passed · LT unverified | Browse and Talk |
 | [N03 · Multiple suppliers](tasks/N03.md) | Offline tests passed · sites disabled | Locations and markers |

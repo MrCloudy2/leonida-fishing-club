@@ -124,6 +124,10 @@ for _, sc in ipairs(SCENES) do
         out[#out+1] = json({name=sc.name, input=input, cmds=V.layout(v, o), text=counter.text(v)})
         views[#views+1] = {name=sc.name, input=input, view=v, o=o}
     end
+    -- N04b: the same scene with room for the wider fallback fonts of the software text path.
+    local o = {aspect=16/9, input="pad", tick=tick, shop="Tackle & Supply", site=sc.opts.site or SITE,
+        fixture=true, marker=true, wide=true}
+    out[#out+1] = json({name=sc.name.."-wide", input="pad", cmds=V.layout(v, o), text=counter.text(v)})
 end
 -- Approach card and Dot's dialogue, as the supplier and dot.lua hand them over.
 local closed = {screen="closed", title="Club tackle counter", info={}, rows={}, prompt="Use the Club counter", hint="Use   Open",
@@ -139,4 +143,26 @@ for _, x in ipairs({{"approach", closed}, {"talk", talk}}) do
         views[#views+1] = {name=x[1], input=input, view=x[2], o=o}
     end
 end
-if mode == "views" then print(json(views)) else print(table.concat(out, "\n")) end
+-- N04b: the hovering world point, far and at the counter, over the same backdrop.
+for _, x in ipairs({{"pin-far", 42, false}, {"pin-near", 3, true}}) do
+    local cmds = V.pin{aspect=16/9, x=0.62*16/9, y=0.46, distance=x[2], near=x[3], tick=0}
+    out[#out+1] = json({name=x[1], input="pad", cmds=cmds, text=x[1]})
+end
+if mode == "bench" then
+    -- Lua cost of one frame per scene: layout plus paint into a no-op draw table, with a
+    -- measure that counts its calls (the game's vh.text_width crosses into C each time).
+    local nop = {rect=function() end, text=function() end, line=function() end, poly=function() end}
+    local worst = 0
+    for _, x in ipairs(views) do
+        local calls = 0
+        local o = {}
+        for k, v in pairs(x.o) do o[k] = v end
+        o.measure = function(text, size) calls = calls+1; return #text*size*0.5 end
+        local n, t0 = 200, os.clock()
+        for _ = 1, n do V.paint(V.layout(x.view, o), nop, 16/9) end
+        local ms = (os.clock()-t0)*1000/n
+        worst = math.max(worst, ms)
+        print(("%-14s %-8s %.3f ms  %d measures"):format(x.name, x.input, ms, calls//n))
+    end
+    print(("worst %.3f ms"):format(worst))
+elseif mode == "views" then print(json(views)) else print(table.concat(out, "\n")) end

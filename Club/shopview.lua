@@ -7,7 +7,8 @@
 -- to o.aspect, and is divided by the aspect only when painted, so shapes stay round on 16:9.
 -- o = {aspect=16/9, input="pad"|"keyboard", keys={up=,down=,left=,right=,a=,b=} (keyboard),
 --      measure=function(text, size, font) -> width in height units or nil, tick=,
---      shop="Tackle & Supply", site="Key Lento landing", fixture=true|nil, marker=true|nil}
+--      shop="Tackle & Supply", site="Key Lento landing", fixture=true|nil, marker=true|nil,
+--      wide=true when fonts 2-4 may be drawn in a wider fallback (measure then includes it too)}
 local V = {VERSION=1}
 
 -- Palette from the Club phone icon: deep teal night, sunset coral, gold and mint.
@@ -32,7 +33,16 @@ V.MIN_TEXT = 0.0165   -- 12 px at 720p
 -- Width estimate for Segoe UI SemiBold (font 0) and Bahnschrift (2-4), in ems. Deliberately
 -- generous; the game measures font 0 itself when it can.
 local SCALE = {[0]=1.0, [1]=0.9, [2]=0.84, [3]=0.92, [4]=0.9, [5]=1.05}
-local function estimate(text, size, font)
+-- N04b, measured live under Proton: ViceHook's software text path (GDI, used under Wine) has no
+-- Bahnschrift and draws fonts 2-4 in a wider fallback, about 1.13 times font 0. With o.wide the
+-- layout never gives them less than this.
+local WIDE = 1.15
+local function factor(font, wide)
+    local f = SCALE[font or 0] or 1
+    if wide and font and font >= 2 and font <= 4 then f = math.max(f, WIDE) end
+    return f
+end
+local function estimate(text, size, font, wide)
     local w = 0
     for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
         if ch:match("^%u$") then w = w+0.66
@@ -43,10 +53,11 @@ local function estimate(text, size, font)
         elseif ch == "$" or ch == "+" then w = w+0.56
         else w = w+0.56 end
     end
-    return w*size*(SCALE[font or 0] or 1)
+    return w*size*factor(font, wide)
 end
 V.estimate = estimate
 V.SCALE = SCALE
+V.WIDE = WIDE
 
 local function circle(cx, cy, r, n)
     local pts = {}
@@ -64,15 +75,19 @@ local function canvas(o)
     local self = {out=out}
     local measure = o.measure
     function self.width(text, size, font)
+        if o.wide and (font or 0) == 0 then font = F.semi end
         local w = measure and measure(text, size, font or 0)
         if type(w) == "number" and w > 0 and w < 10 then return w end
-        return estimate(text, size, font or 0)
+        return estimate(text, size, font or 0, o.wide)
     end
     function self.rect(x, y, w, h, c) if w > 0 and h > 0 then out[#out+1] = {"rect", x, y, w, h, c} end end
     function self.line(x1, y1, x2, y2, width, c) out[#out+1] = {"line", x1, y1, x2, y2, width, c} end
     function self.poly(pts, c) out[#out+1] = {"poly", pts, c} end
     -- Text with its top at y. align 0 left, 1 centre, 2 right. Trimmed to max width if given.
     function self.text(s, x, y, size, c, align, font, max)
+        -- N04b, seen live under Proton: the software path draws font 0 in a substitute that is
+        -- wider than GDI measures it, so its last letters were cut off. It draws font 3 cleanly.
+        if o.wide and (font or 0) == 0 then font = F.semi end
         s = tostring(s or "")
         if s == "" then return 0 end
         if max and self.width(s, size, font) > max then
@@ -82,8 +97,9 @@ local function canvas(o)
             end
             s = cut:gsub("%s+$", "").."..."
         end
+        local total = self.width(s, size, font)
         out[#out+1] = {"text", s, x, y, size, c, align or 0, font or 0}
-        return self.width(s, size, font)
+        return total
     end
     -- Rounded box from a rectangle and four corner fans.
     function self.box(x, y, w, h, r, c)
@@ -106,6 +122,12 @@ local function canvas(o)
         self.rect(x, y, t, h, c); self.rect(x+w-t, y, t, h, c)
     end
     -- Vertically centred text in a band.
+    -- The largest size from size down to least at which s fits in max.
+    function self.fit(s, size, font, max, least)
+        local w = self.width(s, size, font)
+        if w <= max then return size end
+        return math.max(least or V.MIN_TEXT, size*max/w)
+    end
     function self.mid(s, x, top, h, size, c, align, font, max)
         return self.text(s, x, top+(h-size*1.24)/2, size, c, align, font, max)
     end
@@ -263,17 +285,19 @@ local function status(cv, v, y)
     label(0, "CLUB CREDIT")
     cv.text("$"..st.credit, G.x+0.016, vy, 0.031, C.gold, 0, F.bold, w-0.03)
     if st.claim then cv.text("claim pending", G.x+w-0.014, y+0.008, 0.0165, C.warn, 2, F.semi) end
-    label(1, "PASS   ·   "..st.xp.." XP")
+    label(1, "PASS  ·  "..st.xp.." XP")
     local p = st.pass or {state="none"}
     local px = G.x+(w+gap)+0.016
     local text, color = "None", C.muted
-    if p.state == "held" then text, color = p.name.."  ·  "..p.left, C.ok
+    if p.state == "held" then text, color = p.name.." · "..p.left, C.ok
     elseif p.state == "expired" then text, color = p.name.."  expired", C.warn
     elseif p.state == "unknown" then text, color = p.name.."  ·  time unknown", C.warn end
     if p.state == "held" then cv.poly(circle(px+0.008, vy+0.0175, 0.0065, 12), C.ok); px = px+0.022 end
-    cv.text(text, px, vy+0.002, 0.027, color, 0, F.bold, w-0.04-(px-G.x-(w+gap)))
+    local room = w-0.04-(px-G.x-(w+gap))
+    local size = cv.fit(text, 0.027, F.bold, room, 0.019)
+    cv.text(text, px, vy+0.002+(0.027-size)*0.6, size, color, 0, F.bold, room)
     local c = st.cooler
-    label(2, c.full and "COOLER   ·   LARGEST SIZE" or "COOLER")
+    label(2, c.full and "COOLER  ·  MAX SIZE" or "COOLER")
     local cx = G.x+2*(w+gap)+0.016
     cv.text(c.used.." / "..c.capacity, cx, vy, 0.031, c.used >= c.capacity and C.warn or C.white, 0, F.bold)
     local cell = 0.0105
@@ -298,10 +322,10 @@ local function tabs(cv, o, v, y)
         cv.rect(x, y+0.006, w, h-0.012, bg)
         if on then cv.rect(x, y+h-0.006, w, 0.006, C.cream) end
         local label = t.label:upper()
-        local size = 0.0245
         local badge = t.offered and t.count > 0 and tostring(t.count) or (not t.offered and "CLOSED") or nil
-        local lw = cv.width(label, size, F.bold)
         local bw = badge and cv.width(badge, 0.016, F.bold)+0.014 or 0
+        local size = cv.fit(label, 0.0245, F.bold, w-0.03-(badge and bw+0.01 or 0), 0.019)
+        local lw = cv.width(label, size, F.bold)
         local total = lw+(badge and bw+0.01 or 0)
         local tx = x+(w-total)/2
         cv.mid(label, tx, y+0.006, h-0.012, size, fg, 0, F.bold, w-0.02-bw)
@@ -356,7 +380,7 @@ local function rowAt(cv, o, v, r, x, y, w, h, focus)
     local cy = y+h/2
     icon(cv, r, x+0.022, cy, focus)
     local right = x+w-0.012
-    local actionW = 0.14
+    local actionW = 0.17
     local priceR = right-actionW-0.012
     local nameX = x+0.066
     local nameMax = priceR-nameX-0.085
@@ -379,7 +403,9 @@ local function rowAt(cv, o, v, r, x, y, w, h, focus)
         cv.box(ax+0.006, cy-0.013, 0.07, 0.026, 0.006, alpha(C.ok, 0x38))
         cv.mid("HELD", ax+0.041, cy-0.013, 0.026, 0.0165, C.ok, 1, F.bold)
     elseif r.reason then
-        cv.mid(r.reason, right, y, h, 0.0175, r.reason == "Not offered here" and C.dim or C.warn, 2, F.semi, actionW)
+        local room = r.price and actionW or actionW+0.09
+        cv.mid(r.reason, right, y, h, cv.fit(r.reason, 0.0175, F.semi, room), r.reason == "Not offered here" and C.dim
+            or C.warn, 2, F.semi, room)
     end
 end
 
@@ -632,7 +658,9 @@ local function talkScreen(cv, o, v, y, listBottom)
     local items = {}
     -- "A   next      B   later": alternate keys and labels split on wide gaps.
     local parts = {}
-    for p in ((v.hint or "").."   "):gmatch("(.-)%s%s+") do if p ~= "" then parts[#parts+1] = p end end
+    -- Quest hints also come as "A next · B skip" and "A or B close".
+    local hint = (v.hint or ""):gsub("%s*·%s*", "   "):gsub("A%s+or%s+B%s+(%S+)", "A   %1   B   %1")
+    for p in (hint.."   "):gmatch("(.-)%s%s+") do if p ~= "" then parts[#parts+1] = p end end
     local i = 1
     while i <= #parts do
         local k = parts[i]:match("^([AB])$")
@@ -719,6 +747,38 @@ function V.layout(v, o)
     local py = listBottom+G.pad
     cv.rect(G.x, py, G.w, G.prompts, C.panel)
     prompts(cv, o, items or {}, G.x+0.02, py, G.prompts)
+    return cv.out
+end
+
+-- N04b: a hovering point over the counter in the world, like the game's own shop icons, drawn
+-- while the player walks up. o = {aspect=, x= (height units), y=, distance= metres, near=bool,
+-- tick=, measure=}. A coral disc with a fish, a pointer, and the shop's name and distance.
+function V.pin(o)
+    local cv = canvas(o)
+    local d = math.max(0, o.distance or 0)
+    local r = 0.017+0.009*math.max(0, 1-d/90)
+    local x, y = o.x, o.y+0.004*math.sin((o.tick or 0)/320)-r*1.9
+    cv.poly(circle(x, y+0.003, r*1.12, 24), C.shade)
+    cv.poly({x-r*0.55, y+r*0.75, x+r*0.55, y+r*0.75, x, y+r*1.55}, C.coral)
+    cv.poly(circle(x, y, r*1.06, 24), C.cream)
+    cv.poly(circle(x, y, r*0.92, 24), C.coral)
+    -- The fish: an oval body, a forked tail and an eye.
+    local body = {}
+    for i = 0, 15 do
+        local a = 2*math.pi*i/16
+        body[#body+1] = x+r*0.12+r*0.46*math.cos(a); body[#body+1] = y+r*0.27*math.sin(a)
+    end
+    cv.poly(body, C.cream)
+    cv.poly({x-r*0.28, y, x-r*0.62, y-r*0.3, x-r*0.54, y, x-r*0.62, y+r*0.3}, C.cream)
+    cv.poly(circle(x+r*0.36, y-r*0.06, r*0.07, 8), C.navy)
+    local label = "TACKLE & SUPPLY"
+    local sub = o.near and "Fishing Club counter" or ("%d m"):format(math.floor(d+0.5))
+    local size, subSize = 0.0175, 0.0165
+    local w = math.max(cv.width(label, size, F.bold), cv.width(sub, subSize, F.semi))+0.024
+    local top = y+r*1.7
+    cv.box(x-w/2, top, w, 0.05, 0.008, C.panel)
+    cv.text(label, x, top+0.005, size, C.white, 1, F.bold)
+    cv.text(sub, x, top+0.026, subSize, o.near and C.mintSoft or C.muted, 1, F.semi)
     return cv.out
 end
 
