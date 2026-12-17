@@ -168,3 +168,7 @@ Reuse the QUEST01 worker for the live supplier integration because it retains th
 ### QUEST02 · 2026-12-17
 
 The Key Lento trial verified decline, interruption, acceptance, one $10 sale, the chart and reload without repeated rewards. The original installation was verified and the live slot released. Review fixed D-pad Right accepting an offer and the stale decline button after a phone reply. Both fixes passed packaged offline tests. The invitation can appear during loading and one unexpected shop pause remains unexplained. Production still needs reliable save, mission and stow evidence.
+
+### Native storefront dispatch · 2026-12-17
+
+N01 starts fresh. E02g used an older hook and a different rendering path. The current supplier and V02 handoffs cover the live setup more cheaply than restoring that history. N02 starts fresh because QUEST02 covered dialogue and the new task needs independent input arbitration. N03 starts fresh because the M02 worker predates the Lua marker API and its lifecycle. Only N01 touches the shared Club, packaging or game. All three use key_lento as the trial identifier.
