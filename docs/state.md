@@ -142,3 +142,9 @@ E02f starts fresh. The E02c worker knows the controller, but its earlier phone w
 ### E02f · 2026-12-17
 
 The packaged counter and phone passed shared-ledger tests with injected evidence. Commit-time game clock loss refuses a pass. A brief owner mismatch holds the session. The live host, location, owner, mission and stow evidence remain open. No runtime changes.
+
+### 2026-12-17 · E02g and V02
+
+Key Lento trial verified controller navigation, cancellation, one synthetic upgrade and marker removal. A focus interruption left a dot until reload. Keep this isolated until cleanup and input ownership are resolved. V02 reuses the V01 worker because it already knows the custom patches and reversible deployment. Assess new Lua APIs before choosing the integrated host.
+
+Prefer one worker per playable outcome across implementation, tests and a guarded trial. Split work where shared writers, live access or unresolved evidence require it. Keep reports brief. Next target is a walk-up shop that shares pass, cooler, sale and reload state with the phone on a disposable profile. Keep test evidence separate from production eligibility.

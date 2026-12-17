@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). The shared ledger passed offline tests. The supplier counter passed offline tests. The Club build of ViceHook 0.10.1 passed the V01 live trial. E02g holds the only live slot. E02d verified a sale with synthetic credit in game. The shared Club save path passed offline tests. M02 passed offline tests. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). The shared ledger passed offline tests. The supplier counter passed offline tests. The Club build of ViceHook 0.10.1 passed the V01 live trial. V02 holds the only live slot. E02d verified a sale with synthetic credit in game. The shared Club save path passed offline tests. M02 passed offline tests. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -9,6 +9,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | Brief | Status | Needed for |
 |---|---|---|
 | [V01 — ViceHook 0.10.1](tasks/V01.md) | [Merged #27](research/vicehook.md) · verified on VODKA 0.7.5 | Runtime migration |
+| V02 — ViceHook 0.13.0 | Assigned · exclusive live migration and API review | Integrated supplier |
 | [S01 — Save isolation and payment recovery](tasks/S01.md) | [Merged #1](https://github.com/MrCloudy2/leonida-fishing-club/pull/1) · offline only | 0.4 ledger design and migration tests |
 | [S02 — Read-only identity probe](tasks/S02.md) | [Merged #4](https://github.com/MrCloudy2/leonida-fishing-club/pull/4) · incomplete identity evidence | Before production ledger changes |
 | [S03 — Load evidence replay](tasks/S03.md) | [Merged #5](https://github.com/MrCloudy2/leonida-fishing-club/pull/5) · offline replay | Load completion validation |
@@ -24,7 +25,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | [E02d — Live supplier counter](tasks/E02d.md) | [Merged #26](capabilities/counter/trial/README.md) · live synthetic sale | In-game shop controls |
 | [E02e — Shared Club save path](tasks/E02e.md) | [Merged #25](capabilities/shop/ledger/README.md) · offline only | Durable purchases and inventory |
 | [E02f — Counter and Club ledger](tasks/E02f.md) | [Merged #28](capabilities/counter/host/README.md) · offline verified | Shared shop and phone balance |
-| [E02g — Controller and marker trial](tasks/E02g.md) | Assigned · exclusive live trial | Walk-up supplier |
+| [E02g — Controller and marker trial](tasks/E02g.md) | [Merged #29](capabilities/counter/dock-trial/README.md) · live synthetic upgrade | Walk-up supplier |
 | [E02 — Docks, tackle and deliveries](tasks/E02.md) | Blocked by E01 and S01 integration | Later dock expansion |
 | [E03 — Witnessed poaching](tasks/E03.md) | After E01 and dealer consent | 0.6 log-only witness trials |
 | [F01 — Reel, struggle and recovery](tasks/F01.md) | [Merged #7](https://github.com/MrCloudy2/leonida-fishing-club/pull/7) · offline normaliser | Deferred cast dataset |
