@@ -23,3 +23,11 @@ This independent story-mode project is unaffiliated with Rockstar Games, Take-Tw
 ## M01 standalone demo
 
 [ACDevkit and Kerosene contributors](https://github.com/ACDevkit/Kerosene/blob/fa6cc9adc9f4b1e6673873126b0fb9be2789e404/src/engine_vicehook.cpp) supply the MIT pointer-cell removal code in capabilities/markers/demo.cpp. M01 checks existence before retiring ownership. Include [Kerosene-LICENSE](Kerosene-LICENSE). The demo selects handler IDs from ScriptHook VI NativeDB through the ViceHook 0.9.0 SDK for availability checks, with attribution and licensing as above. ViceJobs informed the one-marker design. No landmark data or ViceJobs code is included.
+
+## N01 disposable native page
+
+[VISE Game UI](https://github.com/letilav0/VISE/blob/08a90874e3d01fdf6039c23b653d78ef18f5b9a5/core/src/game_ui.cpp)
+by letilav0 (MIT, [notice](capabilities/storefront/VISE-LICENSE)) supplies the
+alert signatures, guards and calling conventions used in capabilities/storefront/plugin.cpp.
+The Club implementation uses the stock heading and a single owned alert with ViceHook
+events and pad navigation. No VISE runtime, custom labels, NMVI files or game assets ship.

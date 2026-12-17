@@ -55,7 +55,7 @@ function Desk:rebind(act)
     if act and act.services.shop and not self.desk and not self.old then
         -- The one Club ledger accepts a sale within shop.supplier.radius; a wider site is capped.
         local radius = math.min(act.radius, self.shop.supplier.radius)
-        self.desk = self.counter.new{shop=self.shop, catalogue=self.cat, counter=act.position, radius=radius}
+        self.desk = self.counter.new{shop=self.shop, catalogue=self.cat, counter=act.position, radius=radius, services=act.services}
         self.bound = {site=act.id, generation=act.generation, name=act.name}
         self:note(("bind %s gen %d"):format(act.id, act.generation))
     end
@@ -105,10 +105,10 @@ function Desk:frame(env, inputs, intents)
     for _, e in ipairs(effects) do
         self.serial = self.serial+1
         self.issued[self.serial] = {counter=self.desk, token=e.token, site=self.bound.site,
-            generation=self.bound.generation, service="shop", base=e.base, quote=text(e.quote)}
+            generation=self.bound.generation, service=e.quote.kind, base=e.base, quote=text(e.quote)}
         e.token = self.serial
         -- informational copy only; authorize() never reads it
-        e.stamp = {site=self.bound.site, generation=self.bound.generation, service="shop"}
+        e.stamp = {site=self.bound.site, generation=self.bound.generation, service=e.quote.kind}
     end
     view.title = self.bound.name
     if self.notice and view.screen == "closed" then view.notice = view.notice or self.notice end

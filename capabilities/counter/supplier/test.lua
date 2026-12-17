@@ -1,9 +1,16 @@
 -- Exercise the actual fixture package, including Club, in one Lua state per launch.
-local dir,widgets=...
+local dir,widgets,native=...
+if widgets=="" then widgets=nil end
 local files={}
 for _,name in ipairs({"main.lua","supplier.lua","dot.lua","quest.lua","shop.lua","ledger.lua","counter.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
     local f=assert(io.open(dir.."/"..name))
     files[name]=f:read("a")
+    f:close()
+end
+local page,reply,muted
+if native then
+    local f=assert(io.open(dir.."/storefront.lua"))
+    files["storefront.lua"]=f:read("a")
     f:close()
 end
 local seed=files["club.txt"]
@@ -46,6 +53,18 @@ local function launch(session)
             return assert(clock[n:match("CLOCK::GET_CLOCK_(.*)")],n)
         end,
     }
+    if native then
+        page,reply=nil,nil
+        vh.emit=function(name,s)
+            assert(name=="Club.Page.v1")
+            local token,body=s:match("^(key_lento:%d+:%d+:)%d+:(.*)$")
+            assert(token)
+            if body=="" then page=nil else
+                page,reply=body,token.."ok"
+            end
+            return true
+        end
+    end
     if widgets then
         vh.draw={rect=function() end,text=function(t) display=display.."/"..t end}
         dofile(widgets)(vh)
@@ -56,7 +75,9 @@ local function tick(button,ms,key)
     pad=button~="disconnect" and {} or nil
     if button and pad then pad[button]=true end
     now,display,pressed=now+(ms or 100),"",key
+    if reply and not muted then callbacks["Club.Page.reply.v1"]("",reply); reply=nil end
     frame()
+    if page then assert(display=="" and not focused); display=page end
 end
 local function tap(k) tick(k); tick(nil,200) end
 local function see(t) assert(display:find(t,1,true),display.." missing "..t) end
@@ -84,6 +105,11 @@ for _,reason in ipairs({"phone","focus","menu","distance","disconnect","gap"}) d
     assert(files["club.txt"]==before)
     resume()
 end
+if native then
+    tap("b");tap("left");see("Dot");tap("b");tap("b")
+    callbacks.menu_opened();tick();callbacks.menu_closed()
+    resume()
+end
 local function commit(text)
     local n=writes
     tap("a");see("Confirm");tick("a",200);tick("a",400)
@@ -97,12 +123,19 @@ tap("down");tap("down");see("240 XP short");tap("down")
 commit("Cooler upgraded")
 tap("down");tap("a");tap("down");tap("a");tap("down")
 commit("Sold 2 fish")
-see("Cooler empty");see("$245")
+see(native and "0 of 9" or "Cooler empty");see("$245")
 assert(files["phone.txt"]:find("0 OF 9") and files["phone.txt"]:find("$245",1,true))
 tick(nil,100,"PAGEUP");tick();tick();assert(removed==2)
 tap("b");tap("b");hidden();assert(note:find("Page Down to resume"))
 local done=files["club.txt"]
 launch(133998877665544332);resume();see("$245");assert(files["club.txt"]==done)
+if native then
+    muted=true
+    tick(nil,240);tick("a",150);hidden()
+    tick(nil,300);tick(nil,300)
+    muted=false
+    resume();assert(not page and display:find("FIXTURE ONLY"))
+end
 launch(133998877665544333);resume();see("$245");see("0 of 9");see("Shore")
 tap("down");tap("a");fail=true;tick("a",300)
 local n=writes

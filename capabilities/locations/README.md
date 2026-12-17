@@ -67,4 +67,4 @@ On a disposable profile, owned by whoever holds the live slot:
 
 ## Limitations
 
-The code is offline only. Live rendering, load behaviour, the real overlap with vanilla prompts and N02's actual input are pending. The Club wiring (`main.lua`, packaging) belongs to N01. The root `./test.sh` does not run this folder yet. Add `capabilities/locations/test.sh` after `capabilities/counter/supplier/test.sh` when integrating.
+The code is offline only. Live rendering, load behaviour, the real overlap with vanilla prompts and N02's actual input are pending. The Club wiring (`main.lua`, packaging) belongs to N01. The root suite runs the location tests and walkthrough.

@@ -540,6 +540,22 @@ case("ViceHook glue: text-only load, events invalidate, markers survive a Lua re
     eq(#kept.n03_markers.pending, 0)
 end)
 
+case("sale-only suppliers refuse pass and upgrade inputs", function()
+    local w = W.new()
+    arrive(w, "lake_leonida", -1)
+    w.frame(nil, w.intent("browse"))
+    for _, label in ipairs({"Buy", "Cooler to"}) do
+        local row = assert(W.focus(w, label))
+        eq(row.enabled, false)
+        eq(row.reason, "Not offered here")
+        eq(w.frame(W.A).screen, "list")
+    end
+    eq(w.commits, 0)
+    openSell(w, "Bluegill"); w.frame(W.A, nil, true, 400)
+    eq(w.held.stamp.service, "sell")
+    assert(w.release())
+end)
+
 case("review 1: a rewritten effect stamp cannot move a site A commit to site B", function()
     local w = W.new()
     arrive(w, "lake_leonida", -1)

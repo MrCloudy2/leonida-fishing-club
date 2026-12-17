@@ -66,7 +66,7 @@ function M.new(opts)
     local shop = assert(opts.shop, "shop module")
     assert(opts.catalogue and type(opts.counter) == "table", "catalogue and counter")
     for _, k in ipairs({"x", "y", "z"}) do assert(type(opts.counter[k]) == "number", "counter "..k) end
-    return setmetatable({shop=shop, cat=opts.catalogue, counter=opts.counter,
+    return setmetatable({shop=shop, cat=opts.catalogue, counter=opts.counter, services=opts.services,
         radius=opts.radius or shop.supplier.radius, screen="closed", focus=nil, selected={},
         held={}, lastTick=nil, lastMinute=nil, notice=nil, noticeUntil=0, offer=nil,
         pending=nil, result=nil, token=0, view=nil}, {__index=M})
@@ -190,6 +190,14 @@ function M:rows(env, metres)
             reason=reason, request={kind="sell", ids=ids}}
     else
         info[#info+1] = "Cooler empty"
+    end
+    if self.services then
+        for _, row in ipairs(rows) do
+            local kind = row.fish and "sell" or (row.request and row.request.kind)
+            if kind and not self.services[kind] then
+                row.enabled, row.reason = false, "Not offered here"
+            end
+        end
     end
     -- An unresolved commit blocks every new one. The controller never sends a second.
     if self.pending then
