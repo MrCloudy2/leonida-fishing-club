@@ -8,6 +8,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 
 | Brief | Status | Needed for |
 |---|---|---|
+| [N04 · Full-service tackle shops](tasks/N04.md) | Assigned · offline | Shop menu and navigation |
 | [N01 · Native tackle shop](tasks/N01.md) | Keyboard trial passed · pad pending | Native storefront |
 | [N02 · Contextual interaction](tasks/N02.md) | Offline tests passed · LT unverified | Browse and Talk |
 | [N03 · Multiple suppliers](tasks/N03.md) | Offline tests passed · sites disabled | Locations and markers |

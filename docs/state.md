@@ -172,3 +172,7 @@ The Key Lento trial verified decline, interruption, acceptance, one $10 sale, th
 ### Native storefront dispatch · 2026-12-17
 
 N01 starts fresh. E02g used an older hook and a different rendering path. The current supplier and V02 handoffs cover the live setup more cheaply than restoring that history. N02 starts fresh because QUEST02 covered dialogue and the new task needs independent input arbitration. N03 starts fresh because the M02 worker predates the Lua marker API and its lifecycle. Only N01 touches the shared Club, packaging or game. All three use key_lento as the trial identifier.
+
+## N04 dispatch
+
+Fresh context. N02 covered input arbitration, but the new work centers on supplier layout and three merged modules. Reading their short handoffs and the N01 screenshot costs less than restoring the input review history. N04 owns shared shop edits. Live slot remains free.
