@@ -42,9 +42,6 @@ local function factor(font, wide)
     if wide and font and font >= 2 and font <= 4 then f = math.max(f, WIDE) end
     return f
 end
--- N04b: live under Proton, ViceHook's software overlay cut long body lines at a fixed width, so
--- measured font 0 text wider than this (height units) is drawn as several pieces.
-local CHUNK = 0.42
 local function estimate(text, size, font, wide)
     local w = 0
     for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
@@ -61,7 +58,6 @@ end
 V.estimate = estimate
 V.SCALE = SCALE
 V.WIDE = WIDE
-V.CHUNK = CHUNK
 
 local function circle(cx, cy, r, n)
     local pts = {}
@@ -79,6 +75,7 @@ local function canvas(o)
     local self = {out=out}
     local measure = o.measure
     function self.width(text, size, font)
+        if o.wide and (font or 0) == 0 then font = F.semi end
         local w = measure and measure(text, size, font or 0)
         if type(w) == "number" and w > 0 and w < 10 then return w end
         return estimate(text, size, font or 0, o.wide)
@@ -88,6 +85,9 @@ local function canvas(o)
     function self.poly(pts, c) out[#out+1] = {"poly", pts, c} end
     -- Text with its top at y. align 0 left, 1 centre, 2 right. Trimmed to max width if given.
     function self.text(s, x, y, size, c, align, font, max)
+        -- N04b, seen live under Proton: the software path draws font 0 in a substitute that is
+        -- wider than GDI measures it, so its last letters were cut off. It draws font 3 cleanly.
+        if o.wide and (font or 0) == 0 then font = F.semi end
         s = tostring(s or "")
         if s == "" then return 0 end
         if max and self.width(s, size, font) > max then
@@ -98,19 +98,6 @@ local function canvas(o)
             s = cut:gsub("%s+$", "").."..."
         end
         local total = self.width(s, size, font)
-        if measure and (font or 0) == 0 and total > CHUNK and s:find(" ") then
-            local piece, px = "", x-(align == 1 and total/2 or align == 2 and total or 0)
-            for word in s:gmatch("%S+%s*") do
-                if piece ~= "" and self.width(piece..word, size, font) > CHUNK then
-                    out[#out+1] = {"text", piece, px, y, size, c, 0, font or 0}
-                    px = px+self.width(piece, size, font)
-                    piece = ""
-                end
-                piece = piece..word
-            end
-            out[#out+1] = {"text", piece, px, y, size, c, 0, font or 0}
-            return total
-        end
         out[#out+1] = {"text", s, x, y, size, c, align or 0, font or 0}
         return total
     end

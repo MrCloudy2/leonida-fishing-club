@@ -63,8 +63,8 @@ local function launch(o)
                 assert(math.type(c)=="integer" and align>=0 and align<=2 and font>=0 and font<=5)
                 texts[#texts+1]=t
                 fonts[#fonts+1]=font
-                -- N04b: long body text is drawn in pieces the software path cannot clip.
-                assert(font~=0 or not t:find(" ") or #t*size*0.3*16/9<=0.43+1e-9,"unsplit long text: "..t)
+                -- N04b: with whole-pixel (GDI) widths no text uses font 0, whose substitute is cut off.
+                assert(not whole or font~=0,"font 0 on the software path: "..t)
             end,
             line=function() calls=calls+1 end,
             poly=function(p,c)
@@ -75,7 +75,7 @@ local function launch(o)
         },
         native=function(n,...)
             if n=="PLAYER::PLAYER_PED_ID" then return 7 end
-            if n=="ENTITY::GET_ENTITY_COORDS" then local at=vh.club_supplier; return {x=at.x+(far and 6 or 0),y=at.y,z=at.z} end
+            if n=="ENTITY::GET_ENTITY_COORDS" then local at=vh.club_supplier; return {x=at.x+(type(far)=="number" and far or far and 8 or 0),y=at.y,z=at.z} end
             if n=="PED::IS_PED_IN_ANY_VEHICLE" then return false end
             if n=="PED::IS_PED_RUNNING_MOBILE_PHONE_TASK" then return phone end
             if n=="GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD" then
@@ -197,11 +197,12 @@ launch()
 tick(nil,200);tick(nil,200);absent("Browse Tackle & Supply")
 for _=1,6 do tick(nil,200) end
 see("Browse Tackle & Supply")
--- B at the approach card leaves it alone; a hovering point stays over the counter.
-tap("b");absent("Browse Tackle & Supply");see("TACKLE & SUPPLY");see("Fishing Club counter")
+-- B at the approach card leaves it alone. The hovering point shows only away from the counter.
+tap("b");absent("Browse Tackle & Supply");absent("TACKLE & SUPPLY")
 for _=1,10 do tick(nil,200) end;absent("Browse Tackle & Supply")
 -- Walking off shows the distance; coming back brings the approach card without a key.
-far=true;tick(nil,200);see("TACKLE & SUPPLY");see("6 m");absent("Browse")
+far=true;tick(nil,200);see("TACKLE & SUPPLY");see("Fishing Club counter");absent("Browse")
+far=40;tick(nil,200);see("TACKLE & SUPPLY");see("40 m")
 far=false;for _=1,3 do tick(nil,200) end;see("Browse Tackle & Supply")
 -- Off screen: no point. The pause menu or phone: no point and no page, then back by itself.
 far=true;screenOff=true;tick(nil,200);absent("TACKLE");screenOff=false
@@ -212,7 +213,7 @@ for _=1,4 do tick(nil,200) end;see("Browse Tackle & Supply")
 tick(nil,500);assert(calls==0);for _=1,7 do tick(nil,200) end;see("Browse Tackle & Supply")
 for _,l in ipairs(logs) do assert(not l:find("whole pixels",1,true),"fractional widths are not GDI") end
 -- Whole-pixel widths (the software text path under Wine) give fonts 2-4 the wider fallback room,
--- and Licences' long rules are drawn in pieces.
+-- and no text is drawn in font 0.
 whole=true
 launch()
 for _=1,7 do tick(nil,200) end
@@ -221,4 +222,4 @@ local seen=false
 for _,l in ipairs(logs) do seen=seen or l:find("whole pixels",1,true)~=nil end
 assert(seen,"GDI widths detected")
 whole=false
-print("Drawn storefront (N04b): automatic start and resume, dismissal, hovering point, hitch, GDI widths and split text OK")
+print("Drawn storefront (N04b): automatic start and resume, dismissal, hovering point, hitch and GDI fonts OK")

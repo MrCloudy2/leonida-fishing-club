@@ -332,11 +332,12 @@ return function(at,radius,trial,site)
             if look and look.pin and not lookFailed and active and where and not page
                 and (not captured or (screen=="closed" and not v.prompt)) then
                 local d=math.sqrt((where.x-at.x)^2+(where.y-at.y)^2+(where.z-at.z)^2)
-                if d<90 then
+                -- Hidden at the counter itself, where the approach card takes over.
+                if d<90 and d>radius*1.5 then
                     local x,y=screenAt({x=at.x,y=at.y,z=at.z+1.1})
                     if x then
                         local ok,err=pcall(function()
-                            look.paint(look.pin{aspect=ASPECT,x=x*ASPECT,y=y,distance=d,near=d<=radius,
+                            look.paint(look.pin{aspect=ASPECT,x=x*ASPECT,y=y,distance=d,near=d<=radius*3,
                                 tick=vh.ticks(),measure=measure},vh.draw,ASPECT)
                         end)
                         if not ok then lookFailed=true; vh.log("Drawn storefront failed, using the Club window",tostring(err)) end
