@@ -156,3 +156,7 @@ The isolated runtime and launcher package now use Club ViceHook 0.13.0 and the m
 ### Playable supplier dispatch · 2026-12-17
 
 E02h starts fresh with V02 deployment evidence and the merged E02f/g contracts. Replaying two migration histories would cost more than reading those handoffs. E01c starts fresh because the E02f worker knows the counter but the native reservation protocol is the main new work. QUEST01 starts fresh because the P02 worker's host and counter history adds little to writing the quest. Only E02h owns shared Club edits and game access.
+
+### Key Lento supplier · 2026-12-17
+
+The disposable supplier verified cancellation, a Shore pass, nine slots, a two-fish sale and phone synchronization. The replay retained three receipts, $245 and an empty cooler. The fixture stays separate from the release. Licensed Keep integration and Dot’s first delivery quest pass offline. Next verify actual ownership, mission exclusion and stow before enabling live retention, then connect the quest to the dock and phone.

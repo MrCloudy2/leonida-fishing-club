@@ -349,6 +349,7 @@ end
 -- Settling a commit ----------------------------------------------------------------------
 -- The controller keeps only immutable text about a commit: the exact ledger it proposed, the
 -- exact receipt, and the base it came from. The tables handed to the host are never read back.
+local offerLines
 local function rtext(r)
     return table.concat({r.id, r.quote, r.kind, r.credit, r.debit, table.concat(r.items, ",")}, " ")
 end
@@ -359,6 +360,8 @@ function M:remember(token, base, new, receipt, tick)
         receipt=rtext(receipt), receipts={}, past={},
         shown={kind=receipt.kind, credit=receipt.credit, debit=receipt.debit, n=#receipt.items, id=receipt.id},
         items={}}
+    p.lines=offerLines(self,self.offer,true)
+    p.lines[#p.lines+1]="Club credit   $"..new.pending
     for i, id in ipairs(receipt.items) do p.items[i] = id end
     for i, r in ipairs(base.receipts) do p.receipts[i] = rtext(r) end
     for i, s in ipairs(base.past) do p.past[i] = s end
@@ -451,7 +454,7 @@ function M:settle(p, ok, env)
     end
     if self.screen == "pending" or self.screen == "result" then
         self.screen = "result"
-        self.result = {ok=ok, text=text, receipt=ok and p.rid or nil, attempt=p.rid, token=p.token}
+        self.result = {ok=ok, text=text, lines=ok and p.lines or nil, receipt=ok and p.rid or nil, attempt=p.rid, token=p.token}
     else
         -- The player moved on while it was unconfirmed. Say how it ended.
         self.notice = (ok and "Earlier save confirmed: " or "Earlier save failed. ")..text
@@ -476,17 +479,18 @@ function M.describe(r)
     return "Cooler upgraded   -$"..r.debit
 end
 
-local function offerLines(self, q)
+offerLines = function(self, q, paid)
     local lines = {}
     if q.kind == "sell" then
-        lines[#lines+1] = "Sell "..#q.items.." fish for $"..q.credit
+        if not paid then lines[#lines+1] = "Sell "..#q.items.." fish for $"..q.credit end
         for _, it in ipairs(q.items) do
             lines[#lines+1] = "  "..(self.cat.fish[it.key] or it.key).."   "..weight(it.oz).."   $"..it.price
         end
     elseif q.kind == "pass" then
-        lines[#lines+1] = "Buy "..self.shop.licences[q.tier].name.." pass for $"..q.debit.."   7 game days"
+        local name=self.shop.licences[q.tier].name
+        lines[#lines+1] = paid and name.." pass   7 game days" or "Buy "..name.." pass for $"..q.debit.."   7 game days"
     else
-        lines[#lines+1] = "Upgrade cooler to "..q.slots.." slots for $"..q.debit
+        lines[#lines+1] = paid and "Cooler   "..q.slots.." slots" or "Upgrade cooler to "..q.slots.." slots for $"..q.debit
     end
     return lines
 end
@@ -515,6 +519,7 @@ function M:render(env, why, rows, info, metres)
         v.hint = nil
     elseif self.screen == "result" then
         v.info = {self.result.text}
+        v.receiptLines=self.result.lines
         if self.result.receipt then v.info[#v.info+1] = "Receipt "..self.result.receipt
         elseif self.result.ok == nil then v.info[#v.info+1] = "Receipt "..self.result.attempt.." not found yet" end
         v.rows = {}

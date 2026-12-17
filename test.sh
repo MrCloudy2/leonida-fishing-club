@@ -14,6 +14,7 @@ capabilities/counter/test.sh
 capabilities/counter/trial/test.sh
 capabilities/counter/host/test.sh
 capabilities/quest/test.sh
+capabilities/counter/supplier/test.sh
 lua5.4 test.lua
 lua5.4 test-season.lua
 python3 -m unittest discover -s research -p 'test_*.py'

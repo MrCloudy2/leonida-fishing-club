@@ -58,7 +58,7 @@ The dinner-mission plan is in [trial/README.md](../trial/README.md#next-discrimi
 
 ## Not done here
 
-Root `./test.sh` does not run this suite, and Club/main.lua does not use the adapter. Both are shared files outside this folder. main.lua's managed keep would call `a:phoneKeep`, and its counter host would call `a:counter`. No live check was made.
+Root `./test.sh` runs this suite. Club/main.lua does not yet use the adapter. main.lua's managed keep would call `a:phoneKeep`, and its counter host would call `a:counter`. No live check was made.
 
 ## Prior art and licence · 17 December 2026
 
