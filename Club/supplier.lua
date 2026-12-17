@@ -60,6 +60,12 @@ return function(at,radius,trial)
     local owner,marker,retries,last,neutral,screen
     local active,captured,drain,held,menu=false,false,false,false,false
     local events={}
+    local page,retryAt
+    local source=trial and vh.emit and vh.read_file("storefront.lua")
+    if source then
+        local make=assert(load(source,"=storefront.lua","t"))()
+        page=make(vh,"key_lento","KEY LENTO    /    TACKLE & SUPPLY    /    FIXTURE")
+    end
     local function hide()
         if marker and retries<3 then
             retries=retries+1
@@ -69,6 +75,7 @@ return function(at,radius,trial)
         end
     end
     local function release()
+        if page then page.close() end
         if captured then
             vh.ui.focus(nil)
             drain=held
@@ -102,6 +109,13 @@ return function(at,radius,trial)
         if not usable then pause("ledger"); return end
         local resume=vh.key_pressed("PAGEDOWN")
         if not active and not resume then return end
+        if retryAt and now<retryAt then return end
+        if page and page.status()=="lost" then
+            pause("native page unavailable")
+            page,retryAt=nil,now+500
+            vh.notify("Native page unavailable. Press Page Down for the Club window.")
+            return
+        end
         if gap>=450 or gap<0 or conflict(pad) then pause("focus or controls"); return end
         local ped,p=player()
         if not ped or (owner and owner~=ped) or vh.native("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK",ped,false)~=false then
@@ -131,6 +145,10 @@ return function(at,radius,trial)
             held,captured=false,true
         end
         vh.block_input("pad")
+        if page and page.status()=="waiting" then
+            held=key~=nil
+            return
+        end
         if key and not held then
             held=true
             if key=="back" and screen=="closed" then pause("phone"); return end
@@ -155,6 +173,10 @@ return function(at,radius,trial)
         paint=function(v)
             if screen~=v.screen then vh.log("Supplier",v.screen,v.notice or v.info[1] or "") end
             screen=v.screen
+            if page then
+                if captured and screen~="closed" and screen~="talk" then return page.paint(v) end
+                page.close()
+            end
             if captured and (screen~="closed" or v.prompt) then draw(v,trial,marker) end
         end,
         stop=function() pause("disabled"); hide() end,
