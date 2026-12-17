@@ -152,3 +152,7 @@ Prefer one worker per playable outcome across implementation, tests and a guarde
 ### V02 · 2026-12-17
 
 The isolated runtime and launcher package now use Club ViceHook 0.13.0 and the matching menu. [Verification](../research/vicehook.md) covers a landing, both apps and a warm restart. The counter ships dormant. Keep native landing detection and phone rendering. Test the Lua shop UI with the software overlay and verify focus, marker cleanup and receipts before enabling it. Live slot released.
+
+### Playable supplier dispatch · 2026-12-17
+
+E02h starts fresh with V02 deployment evidence and the merged E02f/g contracts. Replaying two migration histories would cost more than reading those handoffs. E01c starts fresh because the E02f worker knows the counter but the native reservation protocol is the main new work. Q01 starts fresh because the P02 worker's host and counter history adds little to writing the quest. Only E02h owns shared Club edits and game access.
