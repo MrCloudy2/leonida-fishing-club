@@ -176,3 +176,7 @@ N01 starts fresh. E02g used an older hook and a different rendering path. The cu
 ## N04 dispatch
 
 Fresh context. N02 covered input arbitration, but the new work centers on supplier layout and three merged modules. Reading their short handoffs and the N01 screenshot costs less than restoring the input review history. N04 owns shared shop edits. Live slot remains free.
+
+## N04b · Live controller trial
+
+Reuse N04 in its clean worktree on a new branch from main after #39. The same worker has the layout, fixtures and input tests in context. A fresh worker would need to reconstruct all three. Exclusive live slot for a guarded disposable controller test of the drawn storefront. Check tabs, prompts, cancellation, walk-away, receipts, phone balance, rendering and performance. Preserve the originals and return the slot after verified cleanup.
