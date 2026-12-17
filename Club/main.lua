@@ -374,6 +374,15 @@ local function counterTick()
     local t=vh.ticks()
     return type(t)=="number" and math.tointeger(t) or nil
 end
+-- The game clock read again at commit. Only a reading that continues the Club's last good one
+-- counts: a failing, unknown, non-integer, backwards or jumping clock gives nil.
+local CLOCK_JUMP=60   -- game minutes; the Club's own reading is at most 250 ms old
+local function commitMinute()
+    local ok,now=pcall(clock)
+    if not ok or math.type(now)~="integer" or math.type(minute)~="integer" then return nil end
+    if now<minute or now-minute>CLOCK_JUMP then return nil end
+    return now
+end
 -- The receipt this commit should leave, as stored text.
 local function receiptText(r)
     if type(r)~="table" or type(r.items)~="table" then return nil end
@@ -402,8 +411,11 @@ local function counterCommit(e)
     if not ok then return "refused" end
     local tick,at=counterTick(),measured()
     if not tick or not at then return "refused" end
+    -- A pass term starts at the game minute measured now, never at a cached one.
+    local now=commitMinute()
+    if not now and type(e.quote)=="table" and e.quote.kind=="pass" then return "refused" end
     local dx,dy,dz=at.x-deskAt.x,at.y-deskAt.y,at.z-deskAt.z
-    local ctx={owner=view.owner,session=run,tick=tick,minute=minute,channel="shop",
+    local ctx={owner=view.owner,session=run,tick=tick,minute=now,channel="shop",
         proximity={supplier=shop.supplier.id,session=run,tick=tick,
             metres=math.sqrt(dx*dx+dy*dy+dz*dz),verified=true}}
     local v,why=ledger.confirm(store,cat,view,e.quote,ctx)
@@ -443,10 +455,16 @@ local function counterFrame()
         end
         desk=counterMod.new{shop=shop,catalogue=cat,counter=deskAt}
     end
+    -- The owner is checked on every frame the counter runs, not only on the Club's 250 ms poll.
+    -- Any unknown or foreign reading holds the session, exactly as the poll would.
+    local id=identity()
+    if view and not review and (not id or id.owner~=view.owner) then
+        halt("Club save owner changed")
+        display()
+    end
     -- Without a usable ledger the counter stays closed, but still sees the last adopted state so
     -- an unsettled commit is judged against the ledger instead of being forgotten.
     local usable=view and not review and not view.locked and not view.readonly
-    local id=identity()
     local ok,why=eligibility()
     local env={tick=counterTick(),minute=minute,owner=id and id.owner,session=run,
         state=view and view.state,position=measured(),mission=proof("mission"),

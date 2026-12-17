@@ -6,7 +6,7 @@
 |---|---|
 | [Club/main.lua](../../../Club/main.lua) | Reads the `vh.club_counter` binding. Steps the controller every frame while bound. Re-checks each commit and confirms the original quote through `ledger.confirm` |
 | [package.sh](../../../package.sh) | Ships `counter.lua` flat beside main.lua in `mods/scripts/Club/` and in SHA256SUMS |
-| [test.lua](test.lua) | 15 cases on the packaged script folder in a ViceHook-shaped sandbox. Synthetic owner, mission, stow, position, location and controller edges |
+| [test.lua](test.lua) | 17 cases on the packaged script folder in a ViceHook-shaped sandbox. Synthetic owner, mission, stow, position, location and controller edges |
 | [test.sh](test.sh) | Stages with `package.sh --scripts` into a fresh temporary folder and runs the cases. Also run by root `./test.sh` |
 
 ## Host binding
@@ -35,6 +35,8 @@ Every call goes through `pcall`. Returned tables are read once with `rawget`, so
 
 Owner, mission and the game clock are not taken from the binding. They come from the Club's existing `vh.club_evidence` provider and `clock()`. `tick` is `vh.ticks()`.
 
+The Club's main poll runs every 250 ms, but the counter step runs every frame. So the step checks the owner itself on every frame. Any unknown or foreign identity it sees halts the session exactly as the poll would: `club-hold.txt` is written for the session, and the Club goes to review. A short flicker of another owner, or of no identity, cannot be missed between polls (review #28).
+
 ## Commit path
 
 The controller's effect carries the proposed ledger, receipt, base encoding and quote. The Club never stores the proposal. For each commit it:
@@ -44,6 +46,7 @@ The controller's effect carries the proposed ledger, receipt, base encoding and 
 3. refuses unless `e.base` is exactly the encoding of the Club's current view, and the claim is idle in both the Club and the ledger;
 4. re-reads the mission (`false` exactly) and the host's eligibility;
 5. measures the position again and computes the distance to the configured location. The proximity is stamped with the commit tick;
+   - It also reads the game clock again, inside `pcall`. The reading must be an integer and must continue the Club's last good minute: not earlier, and at most 60 game minutes later. Otherwise a pass is refused. Sales and upgrades need no clock. A pass term starts at the minute measured at commit, never at the cached one (review #28);
 6. calls `ledger.confirm(store, cat, view, e.quote, ctx)` on channel `shop`. The shop re-prices the original quote from the stored base, so a proposed balance is never accepted;
 7. on success adopts the read-back view, so the phone and ViceMenu redraw at once. It acknowledges with that stored ledger only when it is the exact proposal, receipt included. A pass bought a game minute later has a different expiry. The controller then judges the ledger on the next frame and finds the receipt;
 8. on a definite refusal, acknowledges `nil`. The next frame shows *Not saved. Nothing changed*;
@@ -71,9 +74,13 @@ The base and claim checks in step 3 duplicate `ledger.confirm` and `shop.confirm
 - **Stale write.** A second writer under the Club: *Not saved*, review, the outside revision kept.
 - **Torn, failed and lost writes.** Torn: review, *Save not confirmed yet* and no further club.txt write across 40 frames of spam. A restart stays in review without a counter. Failed: review, cooler intact. Lost acknowledgement: the read-back holds the exact receipt and the sale shows as saved.
 - **Simulated fish.** A legacy simulated keep imports as `legacy:111:1` and is listed as *Not bought here*. Sell stays disabled.
+- **Review #28 · clock at commit.** The offer is open while the Club's cached minute is good, then the clock is unknown, raising, non-integer, backwards, more than an hour ahead or out of range on the confirm frame. Each is *Not saved*, with no receipt and $420 unchanged. A sale still works with the clock unknown. A clock 30 minutes on gives an expiry from 12:30, not the cached 12:00. The reviewer's repro is included.
+- **Review #28 · owner on short frames.** Lucia, or no identity, for 10 ms between two 250 ms polls writes `hold 111` and puts the Club in review. Afterwards the counter stays closed and a confirm sells nothing. A landing after Jason returns is not credited. A same-session restart stays in review with no counter and club.txt unchanged. A new session continues from the last revision without the held landing. The reviewer's repro is included.
 - **Malformed binding.** Nil, wrong types, NaN, huge values and a table that raises on access in position, inputs and eligibility, an unusable location and a raising `inputs`. Nothing throws or writes, and landings still count.
 
 **Mutation check (manual, scripted).** Removing each of 12 host guards was tried. These 9 fail a case: owner re-check, mission re-check, eligibility re-check, re-measurement, read-back receipt, exact acknowledgement, review on stale, ledger while in review, and leaving unknown results unacknowledged. The base and claim re-checks survive, because the ledger refuses first (see above). The `pcall` guard around the step also survives: input sanitising already absorbs every malformed value the tests use.
+
+For review #28, the 78f1762 main.lua fails both new cases. Three changes each fail a case: removing the per-frame owner check, passing the cached minute to the ledger, or dropping the continuity check. The explicit pass refusal on an unknown clock survives, because `shop.confirm` refuses a pass without a minute (*game clock unknown*).
 
 ```sh
 capabilities/counter/host/test.sh

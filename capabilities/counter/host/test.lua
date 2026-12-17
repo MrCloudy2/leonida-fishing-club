@@ -82,7 +82,10 @@ local function club(world)
         notify=function(t) c.notes[#c.notes+1] = t end,
         native=function(name)
             local k = name:match("^CLOCK::GET_CLOCK_(.+)$")
-            if k then return clock[k] end
+            if k then
+                if c.clockError then error("clock unavailable") end
+                return clock[k]
+            end
             if name == "PLAYER::PLAYER_PED_ID" then return 1 end
             if name:find("INVENTORY_ID_FROM_PED") then return 7 end
             if name:find("ITEM_COUNT_WITH_ITEMID") then return 100 end
@@ -565,6 +568,94 @@ case("malformed binding values never throw or write", function()
     c.key("use")
     c.land({{BASS, "6.2"}})
     assert(assert(view(w.files)).state.total == 11)
+end)
+
+-- Game minutes as Club/main.lua counts them (zero-based month).
+local function gm(y, m, d, h, n)
+    m = m+1
+    if m < 3 then y = y-1; m = m+12 end
+    return (365*y+y//4-y//100+y//400+(153*(m-3)+2)//5+d)*1440+h*60+n
+end
+
+case("review #28 · 1: a pass at the counter needs the game clock read again at commit", function()
+    local faults = {
+        {"unknown", function(c) c.clock.HOURS = nil end},
+        {"raising", function(c) c.clockError = true end},
+        {"not an integer", function(c) c.clock.MINUTES = 1.5 end},
+        {"backwards", function(c) c.clock.HOURS = 11 end},
+        {"jump ahead", function(c) c.clock.HOURS = 14 end},
+        {"out of range", function(c) c.clock.MONTH = 12 end},
+    }
+    for _, f in ipairs(faults) do
+        local w = {files=copy(base), session=111, owner=JASON, mission=false, desk=desk()}
+        local c = club(w)
+        c.tick()
+        local snap = w.files["club.txt"]
+        c.key("use"); c.pick("pass:1")
+        assert(c.screen() == "confirm", f[1])
+        f[2](c)   -- the Club's cached minute is still the good 12:00 reading
+        c.key("accept")
+        c.tick()
+        assert(w.files["club.txt"] == snap and #receipts(w.files) == 0, f[1])
+        assert(assert(view(w.files)).state.pending == 420 and c.says("Not saved. Nothing changed"), f[1]..": "..tostring(c.text))
+    end
+    -- A sale needs no clock: it still works with the clock unknown.
+    local w, c = stocked(1)
+    c.clock.HOURS = nil
+    sell(c, {"111:11"})
+    assert(c.says("Sold 1 fish"), c.text)
+    -- A valid clock that moved on since the cached reading: the term starts at the new minute.
+    w = {files=copy(base), session=111, owner=JASON, mission=false, desk=desk()}
+    c = club(w)
+    c.tick()
+    c.key("use"); c.pick("pass:1")
+    c.clock.MINUTES = 30
+    c.key("accept")
+    local v = assert(view(w.files))
+    assert(v.state.level == 1 and v.state.pending == 345, c.text)
+    assert(v.state.expiry == gm(2026, 5, 10, 12, 30)+7*1440, "expiry from a cached minute")
+    -- The reviewer's exact repro.
+    w = {files=copy(base), session=111, owner=JASON, mission=false, desk=desk()}
+    c = club(w); c.tick(); c.key("use"); c.pick("pass:1"); c.clock.HOURS = nil; c.key("accept")
+    assert(#receipts(w.files) == 0 and assert(view(w.files)).state.pending == 420)
+end)
+
+case("review #28 · 2: an owner change seen on a short frame holds the session", function()
+    for _, gone in ipairs({LUCIA, "unknown"}) do
+        local w, c = stocked(1)
+        local snap = w.files["club.txt"]
+        -- Shorter than the Club's 250 ms poll: only the counter frame sees it.
+        w.owner = gone ~= "unknown" and gone or nil
+        c.tick(10)
+        w.owner = JASON
+        c.tick(10)
+        assert(w.files["club-hold.txt"] == "hold 111\n", gone)
+        assert(c.has("# CLUB NEEDS REVIEW\nClub save owner changed"), gone)
+        -- No sale after returning.
+        c.key("use"); c.pick("fish:111:11"); c.pick("sell"); c.pick("confirm"); c.tick()
+        assert(c.screen() == "closed" and #receipts(w.files) == 1, gone)
+        -- No credit for landings made after the change, before or after a same-session restart.
+        w.stow[12] = {key=BASS, oz=19}
+        c.land({{BASS, "6.2"}})
+        assert(w.files["club.txt"] == snap, gone)
+        local c2 = club({files=w.files, session=111, owner=JASON, mission=false, stow={}, desk=desk()})
+        c2.land({{BASS, "6.2"}})
+        c2.key("use")
+        assert(c2.has("Club save owner changed this session") and c2.shows == 0, gone)
+        assert(w.files["club.txt"] == snap and #receipts(w.files) == 1, gone)
+        -- A new game session continues from the last revision, without the held landings.
+        local w3 = {files=w.files, session=222, owner=JASON, mission=false, desk=desk()}
+        club(w3).tick()
+        local v = assert(view(w.files, JASON, 222))
+        assert(v.state.session == "222" and v.state.total == 11 and #v.state.cooler == 1, gone)
+    end
+    -- The reviewer's exact repro.
+    local w, c = stocked(1)
+    w.owner = LUCIA; c.tick(10); w.owner = JASON; c.tick(10)
+    assert(w.files["club-hold.txt"] == "hold 111\n")
+    c.key("use"); c.pick("fish:111:11"); c.pick("sell"); c.key("accept")   -- sell(c, ...) by hand
+    assert(c.screen() == "closed")
+    assert(#receipts(w.files) == 1 and #assert(view(w.files)).state.cooler == 1)
 end)
 
 io.write(passed, " cases passed\n")
