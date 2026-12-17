@@ -51,7 +51,7 @@ function W.new(opts)
     w.game = W.F.world()
     w.mod = w.game.mod("FishingClub")
     w.markers = W.M.new(W.M.vh(w.mod.vh), {session=w.session})
-    w.desk = W.D.new{registry=w.reg, counter=W.counter, shop=W.shop, catalogue=W.cat}
+    w.desk = W.D.new{registry=w.reg, counter=W.counter, shop=W.shop, catalogue=W.cat, tabs=opts.tabs}
     w.commits, w.refusals = 0, {}
 
     function w.say(s) w.out[#w.out+1] = s end
@@ -122,6 +122,8 @@ W.A = {{key="accept", down=true}, {key="accept", down=false}}
 W.B = {{key="back", down=true}, {key="back", down=false}}
 W.DOWN = {{key="down", down=true}, {key="down", down=false}}
 W.UP = {{key="up", down=true}, {key="up", down=false}}
+W.NEXT = {{key="next", down=true}, {key="next", down=false}}
+W.PREV = {{key="prev", down=true}, {key="prev", down=false}}
 
 -- Moves focus to the first row whose label contains text. Returns the row or nil.
 function W.focus(w, text)

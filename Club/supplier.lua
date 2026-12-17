@@ -10,24 +10,36 @@ local function player()
 end
 
 local white,mint,gold,grey=0xf5f8ffff,0x68efd0ff,0xffd26fff,0xb5c3cfff
-local function draw(v,trial,marker,keyboard)
+-- Fallback: the Club window from vh.ui. Used when vh.draw is missing or the drawn page failed.
+local function draw(v,trial,marker,keys)
     local title="KEY LENTO    /    TACKLE & SUPPLY"..(trial and "    /    FIXTURE ONLY" or "")
+    local function key(k,pad) return keys and keys[k] or pad end
     vh.ui.window(title.."    ",.27,.14,.46,function()
         local function line(s,c) vh.ui.label(s.."    ",c or white) end
-        if keyboard then line("Y   Browse    H   Talk    U/O   Move    P   Select    B   Back",gold) end
+        if keys then line(("%s   Browse    %s   Talk    %s/%s   Move    %s   Select    %s   Back"):format(
+            keys.right,keys.left,keys.up,keys.down,keys.a,keys.b),gold) end
         if v.screen=="closed" then
-            line(v.hint and (keyboard and "Y    Open supplier       B    Pause for phone" or "D-pad Right    Open supplier       B    Pause for phone") or v.prompt,mint)
-            if v.talk then line((keyboard and "H    " or "D-pad Left    ")..v.talk,gold) end
+            line(v.hint and key("right","D-pad Right").."    Open supplier       "..key("b","B").."    Pause for phone" or v.prompt,mint)
+            if v.talk then line(key("left","D-pad Left").."    "..v.talk,gold) end
             if v.notice then line(v.notice,grey) end
             line(marker and "PgUp    Hide map dot" or "Map dot off",grey)
             return
         end
+        if v.tabs then
+            local t={}
+            for _,tab in ipairs(v.tabs) do
+                local s=tab.label:upper()..(tab.count>0 and " "..tab.count or "")..(tab.offered and "" or " (closed)")
+                t[#t+1]=tab.id==v.tab and "[ "..s.." ]" or s
+            end
+            line(key("left","Left").."  <   "..table.concat(t,"   ").."   >  "..key("right","Right"),gold)
+        end
         for i,s in ipairs(v.info) do line(s,i==1 and mint or white) end
-        if v.screen=="list" then
+        if v.empty then line(v.empty,grey) end
+        if v.screen=="list" and #v.rows>0 then
             local at=1
             for i,r in ipairs(v.rows) do if r.id==v.focus then at=i end end
             local start=math.max(1,math.min(at-3,#v.rows-7))
-            line(("Up / Down     %d of %d"):format(at,#v.rows),grey)
+            line(("%s / %s     %d of %d"):format(key("up","Up"),key("down","Down"),at,#v.rows),grey)
             for i=start,math.min(start+7,#v.rows) do
                 local r=v.rows[i]
                 line((i==at and ">   " or "     ")..r.label,i==at and gold or r.enabled and white or grey)
@@ -41,8 +53,43 @@ local function draw(v,trial,marker,keyboard)
         elseif v.screen=="result" and v.receiptLines then
             for _,s in ipairs(v.receiptLines) do line(s) end
         end
-        if v.hint then line(v.hint,mint) end
+        if v.hint then
+            local h=v.hint
+            if keys then h=h:gsub("^A ",keys.a.." "):gsub("  B  ","  "..keys.b.."  "):gsub("^B ",keys.b.." ")
+                :gsub("Left/Right",keys.left.."/"..keys.right) end
+            line(h,mint)
+        end
     end)
+end
+
+-- Bench keys. keys.txt ("keys v1" then lines like "up=U") may rebind them. Only single
+-- letters or digits, all different, none of the movement keys or the fixture's own keys.
+local LETTERS={up="U",down="O",right="Y",left="H",a="P",b="B"}
+local RESERVED={W=true,A=true,S=true,D=true}
+local function bindings(text)
+    local keys={}
+    for k,v in pairs(LETTERS) do keys[k]=v end
+    if type(text)~="string" then return keys end
+    local lines,changed={},{}
+    for l in (text:gsub("\r","").."\n"):gmatch("([^\n]*)\n") do
+        l=l:match("^%s*(.-)%s*$")
+        if l~="" and l:sub(1,1)~="#" then lines[#lines+1]=l end
+    end
+    if lines[1]~="keys v1" then vh.log("keys.txt ignored: header"); return keys end
+    for i=2,#lines do
+        local name,key=lines[i]:match("^(%a+)%s*=%s*(%w)$")
+        key=key and key:upper()
+        if not name or not LETTERS[name] or changed[name] or RESERVED[key] then
+            vh.log("keys.txt ignored: line",i); return bindings(nil)
+        end
+        changed[name],keys[name]=true,key
+    end
+    local seen={}
+    for _,k in pairs(keys) do
+        if seen[k] then vh.log("keys.txt ignored: duplicate",k); return bindings(nil) end
+        seen[k]=true
+    end
+    return keys
 end
 
 local keys={up="up",down="down",right="use",a="accept",b="back",left="talk"}
@@ -57,14 +104,33 @@ local function navigation(pad)
     return key
 end
 
-return function(at,radius,trial)
+return function(at,radius,trial,site)
     local owner,marker,retries,last,neutral,screen
     local active,captured,drain,held,menu=false,false,false,false,false
     local events={}
     local page,retryAt
     -- Explicit keyboard fixture for a host without XInput. Never switch devices on disconnect.
     local keyboard=trial and rawget(vh,"club_keyboard")==true
-    local letters={up="U",down="O",right="Y",left="H",a="P",b="B"}
+    local letters=keyboard and bindings(vh.read_file("keys.txt")) or LETTERS
+    -- N04 drawn storefront on ViceHook's overlay. Needs every vh.draw call the layout issues.
+    local look,lookFailed,drawn
+    local d=rawget(vh,"draw")
+    if type(d)=="table" and type(d.rect)=="function" and type(d.text)=="function" and type(d.line)=="function"
+        and type(d.poly)=="function" then
+        local text=vh.read_file("shopview.lua")
+        local fn=text and load(text,"=shopview.lua","t")
+        local ok,m=false,nil
+        if fn then ok,m=pcall(fn) end
+        if ok and type(m)=="table" and type(m.layout)=="function" then look=m end
+    end
+    local ASPECT=16/9
+    local function measure(text,size,font)
+        if type(vh.text_width)~="function" then return nil end
+        local ok,w=pcall(vh.text_width,text,size)
+        if not ok or type(w)~="number" or w<=0 then return nil end
+        local scale=look.SCALE and look.SCALE[font] or 1
+        return w*ASPECT*scale
+    end
     local function controls()
         local pad=vh.pad()
         if not keyboard then return pad end
@@ -93,6 +159,7 @@ return function(at,radius,trial)
     end
     local function release()
         if page then page.close() end
+        drawn=false
         if captured then
             vh.ui.focus(nil)
             drain=held
@@ -194,7 +261,24 @@ return function(at,radius,trial)
                 if captured and screen~="closed" and screen~="talk" then return page.paint(v) end
                 page.close()
             end
-            if captured and (screen~="closed" or v.prompt) then draw(v,trial,marker,keyboard) end
+            if not captured or (screen=="closed" and not v.prompt) then return end
+            if look and not lookFailed then
+                -- A vh.ui window left focused would steer the keys; the drawn page never takes them.
+                if not drawn then
+                    if type(vh.ui)=="table" and type(vh.ui.focus)=="function" then vh.ui.focus(nil) end
+                    drawn=true
+                end
+                local ok,err=pcall(function()
+                    look.paint(look.layout(v,{aspect=ASPECT,input=keyboard and "keyboard" or "pad",
+                        keys=keyboard and letters or nil,measure=measure,tick=vh.ticks(),
+                        shop="Tackle & Supply",site=site or "Key Lento landing",fixture=trial or nil,
+                        marker=marker~=nil or nil}),vh.draw,ASPECT)
+                end)
+                if ok then return end
+                lookFailed=true
+                vh.log("Drawn storefront failed, using the Club window",tostring(err))
+            end
+            draw(v,trial,marker,keyboard and letters or nil)
         end,
         stop=function() pause("disabled"); hide() end,
     }

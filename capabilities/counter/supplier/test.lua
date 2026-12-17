@@ -84,7 +84,10 @@ local function see(t) assert(display:find(t,1,true),display.." missing "..t) end
 local function resume()
     tick(nil,100,"PAGEDOWN");tick(nil,200)
     see("FIXTURE ONLY");see("D-pad Right")
-    tap("right");see("Buy Shore")
+    -- N04: a cooler with fish opens on Sell Fish; Right moves to Licences.
+    tap("right")
+    if display:find("[ SELL FISH",1,true) or (page and page:find("SELL FISH",1,true)) then tap("right") end
+    see("Buy Shore")
 end
 local function hidden() assert(display=="" and (widgets or not focused),display) end
 launch(133998877665544332)
@@ -119,9 +122,9 @@ local function commit(text)
 end
 commit("Pass bought")
 see("Shore");see("left")
-tap("down");tap("down");see("240 XP short");tap("down")
+tap("down");tap("down");see("240 XP short");tap("right")
 commit("Cooler upgraded")
-tap("down");tap("a");tap("down");tap("a");tap("down")
+tap("right");tap("a");tap("up")
 commit("Sold 2 fish")
 see(native and "0 of 9" or "Cooler empty");see("$245")
 assert(files["phone.txt"]:find("0 OF 9") and files["phone.txt"]:find("$245",1,true))

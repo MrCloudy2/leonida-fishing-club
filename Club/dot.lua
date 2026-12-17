@@ -28,9 +28,8 @@ return function(ctx)
         for _,e in ipairs(events) do
             if d.talking() then
                 if e.key~="use" and e.key~="talk" then quest[#quest+1]=e end
-            elseif e.key=="talk" then
-                if closed then quest[#quest+1]={key="use",down=e.down} end
-            else counter[#counter+1]=e end
+            elseif e.key=="talk" and closed then quest[#quest+1]={key="use",down=e.down}
+            else counter[#counter+1]=e end   -- N04: Left at an open counter is the previous tab
         end
         return quest,counter
     end

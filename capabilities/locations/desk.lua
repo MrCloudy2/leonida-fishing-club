@@ -29,17 +29,17 @@ D.text = text
 local Desk = {}
 Desk.__index = Desk
 
--- o = {registry=, counter=<counter module>, shop=, catalogue=, dot_site="key_lento"}
+-- o = {registry=, counter=<counter module>, shop=, catalogue=, dot_site="key_lento", tabs=true|nil}
 function D.new(o)
     assert(o.registry and o.counter and o.shop and o.catalogue, "registry, counter, shop, catalogue")
-    return setmetatable({reg=o.registry, counter=o.counter, shop=o.shop, cat=o.catalogue,
+    return setmetatable({reg=o.registry, counter=o.counter, shop=o.shop, cat=o.catalogue, tabs=o.tabs == true,
         dot_site=o.dot_site or "key_lento", desk=nil, bound=nil, old=nil, notice=nil, log={},
         serial=0, issued={}}, Desk)
 end
 
 function Desk:note(s) self.log[#self.log+1] = s; if #self.log > 64 then table.remove(self.log, 1) end end
 
-local NAV = {up=true, down=true, accept=true, back=true, pick=true}
+local NAV = {up=true, down=true, accept=true, back=true, pick=true, next=true, prev=true}
 
 -- Drops the bound counter when the active site or generation moved on.
 function Desk:rebind(act)
@@ -55,7 +55,8 @@ function Desk:rebind(act)
     if act and act.services.shop and not self.desk and not self.old then
         -- The one Club ledger accepts a sale within shop.supplier.radius; a wider site is capped.
         local radius = math.min(act.radius, self.shop.supplier.radius)
-        self.desk = self.counter.new{shop=self.shop, catalogue=self.cat, counter=act.position, radius=radius, services=act.services}
+        self.desk = self.counter.new{shop=self.shop, catalogue=self.cat, counter=act.position, radius=radius, services=act.services,
+            tabs=self.tabs}
         self.bound = {site=act.id, generation=act.generation, name=act.name}
         self:note(("bind %s gen %d"):format(act.id, act.generation))
     end
