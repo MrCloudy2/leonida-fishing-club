@@ -32,8 +32,11 @@ local function sample()
     elseif query("ENTITY::IS_ENTITY_IN_WATER",ped)==true or query("PED::IS_PED_SWIMMING",ped)==true then
         blocked="water"
     end
+    -- This title (VODKA, Xbox 1.0.2.1) returns radians: three surveyed walks matched the movement
+    -- direction only as radians in the game convention. The registry takes degrees.
     local h=query("ENTITY::GET_ENTITY_HEADING",ped)
-    return ped,at,type(h)=="number" and h==h and h or nil,blocked
+    if type(h)~="number" or h~=h or h<-0.01 or h>2*math.pi+0.01 then h=nil else h=math.deg(h)%360 end
+    return ped,at,h,blocked
 end
 
 local white,mint,gold,grey=0xf5f8ffff,0x68efd0ff,0xffd26fff,0xb5c3cfff
@@ -295,6 +298,10 @@ return function(place,trial)
         local ped0,p0,h0,blocked0=sample()
         local was=act and act.id..":"..act.generation
         act=glue.frame(p0,h0,blocked0)
+        if marks and #marks.log>0 then
+            for _,l in ipairs(marks.log) do vh.log("Supplier marker",l) end
+            marks.log={}
+        end
         local is=act and act.id..":"..act.generation
         if is~=was then
             vh.log("Supplier site",act and act.id or "none","gen",reg.generation,act and ("%.2f m"):format(act.metres or -1) or "",
