@@ -186,17 +186,19 @@ function Markers:carry()
     return {session=self.session, pending=ids}
 end
 
--- After a Lua reload in the same game session: one last removal attempt for each carried id.
-function Markers:adopt(kept, now)
+-- After a Lua reload: carried ids are counted as stranded and never touched. Nothing proves a
+-- number still belongs to us once our state is gone (a load or another owner may reissue it).
+function Markers:adopt(kept)
     if type(kept) ~= "table" or kept.session == nil or kept.session ~= self.session
         or type(kept.pending) ~= "table" then return 0 end
     local n = 0
     for _, id in ipairs(kept.pending) do
-        if math.type(id) == "integer" and id ~= 0 and not self:tracked(id) and n < 8 then
-            self.pending[#self.pending+1] = {id=id, site="carried", tries=M.RETRIES-1, next=now, world=self.world}
+        if math.type(id) == "integer" and id ~= 0 and n < 8 then
+            self.stranded[#self.stranded+1] = id
             n = n+1
         end
     end
+    if n > 0 then self:note(("carried %d stranded ids; left for the plugin reload"):format(n)) end
     return n
 end
 

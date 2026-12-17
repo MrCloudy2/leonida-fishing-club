@@ -1,7 +1,8 @@
 -- N03 · ViceHook 0.13 glue for one Club Lua state. Loaded with load(text)(); no require.
 -- attach(vh, reg, markers) subscribes to the game events that invalidate a site and returns
 -- frame(position) for the mod's own frame. Uses only vh.on, vh.ticks, vh.session, vh.keep
--- and vh.kept. A new player ped may be a load, so its marker ids are forgotten, never removed:
+-- and vh.kept. Failed removals carried through a Lua reload are only reported, never retried.
+-- A new player ped may be a load, so its marker ids are forgotten, never removed:
 -- a duplicate dot until the mod reloads is cosmetic, removing another mod's marker is not.
 local KEEP = "n03_markers"
 local INVALIDATE = {player_spawned=true, player_died=true, mission_started=true}
@@ -15,8 +16,8 @@ return function(vh, reg, markers)
         end)
     end
     if markers and vh.kept then
-        local t = now()
-        if t then markers:adopt(vh.kept(KEEP), t) end
+        local n = markers:adopt(vh.kept(KEEP))
+        if n > 0 and vh.log then vh.log("Supplier markers: "..n.." stranded before the reload") end
     end
     local g = {}
     function g.frame(position)

@@ -1,7 +1,8 @@
 -- N03 offline world: the real shop, the real E02b ledger over in-memory files, the real E02c
 -- counter, the registry with SYNTHETIC example sites, the marker lifecycle on the fake
 -- ViceHook and a host whose commit step mirrors Club/main.lua's counterCommit with the one
--- N03 change: proximity comes from registry:proximity(stamp, ...). Run from the repo root.
+-- N03 change: desk:authorize(effect) gives the recorded stamp and registry:proximity(stamp, ...)
+-- measures against it. Run from the repo root.
 package.path = "capabilities/locations/?.lua;capabilities/counter/?.lua;"..package.path
 local W = {}
 W.L = assert(loadfile("capabilities/shop/ledger/ledger.lua"))(dofile("capabilities/shop/shop.lua"))
@@ -63,7 +64,9 @@ function W.new(opts)
     -- Club/main.lua counterCommit, reduced to the ledger path, with the N03 proximity.
     function w.commit(e)
         if e.kind ~= "commit" then return "refused", "not a commit" end
-        local prox, why = w.reg:proximity(e.stamp, w.measured(), W.shop.supplier.id, w.session, w.tick)
+        local stamp, awhy = w.desk:authorize(e)
+        if not stamp then return "refused", awhy end
+        local prox, why = w.reg:proximity(stamp, w.measured(), W.shop.supplier.id, w.session, w.tick)
         if not prox then return "refused", why end
         if W.shop.encode(w.view.state) ~= e.base then return "refused", "stale base" end
         local ctx = {owner=w.view.owner, session=w.session, tick=w.tick, minute=w.minute, channel="shop",

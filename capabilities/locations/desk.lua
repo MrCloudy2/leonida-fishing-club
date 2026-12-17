@@ -2,8 +2,29 @@
 -- Binds the E02c counter controller to the registry's active site. A new site or generation
 -- drops the open counter (an unconfirmed offer simply vanishes) and builds a fresh one. A
 -- counter with an unanswered commit is kept only to settle it; no other site opens meanwhile.
--- Every commit effect leaves stamped with the site and generation it was confirmed at.
+-- Every commit gets a desk-wide id. The site, generation, service, base and exact quote are
+-- recorded here, apart from the effect table the host can change. The host must call
+-- authorize(effect) before writing and acknowledge(id, stored) once afterwards.
 local D = {}
+
+-- Deterministic text of a plain value: tables, strings, numbers, booleans.
+local function text(v, depth)
+    depth = depth or 0
+    assert(depth < 8, "too deep")
+    local t = type(v)
+    if t == "table" then
+        local keys = {}
+        for k in pairs(v) do keys[#keys+1] = k end
+        table.sort(keys, function(a, b) return type(a)..tostring(a) < type(b)..tostring(b) end)
+        local out = {}
+        for _, k in ipairs(keys) do out[#out+1] = text(k, depth+1).."="..text(v[k], depth+1) end
+        return "{"..table.concat(out, ",").."}"
+    elseif t == "string" then return ("%q"):format(v)
+    elseif t == "number" then return math.type(v) == "integer" and tostring(v) or ("%.17g"):format(v)
+    elseif t == "boolean" then return tostring(v) end
+    error("unexpected "..t)
+end
+D.text = text
 
 local Desk = {}
 Desk.__index = Desk
@@ -12,7 +33,8 @@ Desk.__index = Desk
 function D.new(o)
     assert(o.registry and o.counter and o.shop and o.catalogue, "registry, counter, shop, catalogue")
     return setmetatable({reg=o.registry, counter=o.counter, shop=o.shop, cat=o.catalogue,
-        dot_site=o.dot_site or "key_lento", desk=nil, bound=nil, old=nil, notice=nil, log={}}, Desk)
+        dot_site=o.dot_site or "key_lento", desk=nil, bound=nil, old=nil, notice=nil, log={},
+        serial=0, issued={}}, Desk)
 end
 
 function Desk:note(s) self.log[#self.log+1] = s; if #self.log > 64 then table.remove(self.log, 1) end end
@@ -44,6 +66,10 @@ end
 -- Returns view (nil when no counter), effects (stamped commits), talk (true when Dot may talk).
 function Desk:frame(env, inputs, intents)
     local act = self.reg:current()
+    -- Records whose counter settled or was dropped can no longer be authorized or answered.
+    for id, r in pairs(self.issued) do
+        if not (r.counter.pending and r.counter.pending.token == r.token) then self.issued[id] = nil end
+    end
     self:rebind(act)
     if self.old then
         -- Settle only. Its screen closes on its own once the player is away from its site.
@@ -77,6 +103,11 @@ function Desk:frame(env, inputs, intents)
     end
     local view, effects = self.desk:step(env, keys)
     for _, e in ipairs(effects) do
+        self.serial = self.serial+1
+        self.issued[self.serial] = {counter=self.desk, token=e.token, site=self.bound.site,
+            generation=self.bound.generation, service="shop", base=e.base, quote=text(e.quote)}
+        e.token = self.serial
+        -- informational copy only; authorize() never reads it
         e.stamp = {site=self.bound.site, generation=self.bound.generation, service="shop"}
     end
     view.title = self.bound.name
@@ -85,11 +116,26 @@ function Desk:frame(env, inputs, intents)
     return view, effects, talk
 end
 
--- The host's answer for a commit (see counter:acknowledge). Routed to whichever counter holds it.
-function Desk:acknowledge(token, stored)
-    local d = self.desk and self.desk.pending and self.desk.pending.token == token and self.desk
-        or self.old and self.old.pending and self.old.pending.token == token and self.old
-    if d then d:acknowledge(token, stored) end
+-- Before writing: the recorded stamp for this commit, once. The effect's own stamp is ignored;
+-- its base and quote must equal what the counter proposed. Returns stamp or nil, reason.
+function Desk:authorize(e)
+    local r = type(e) == "table" and math.type(e.token) == "integer" and self.issued[e.token]
+    if not r then return nil, "unknown commit" end
+    if r.authorized then return nil, "already authorized" end
+    if not (r.counter.pending and r.counter.pending.token == r.token) then return nil, "commit no longer pending" end
+    local ok, q = pcall(text, e.quote)
+    if e.base ~= r.base or not ok or q ~= r.quote then return nil, "commit changed" end
+    r.authorized = true
+    return {site=r.site, generation=r.generation, service=r.service}
+end
+
+-- The host's single answer for a commit id. A repeated, unknown or stale id changes nothing.
+function Desk:acknowledge(id, stored)
+    local r = math.type(id) == "integer" and self.issued[id]
+    if not r or r.answered then return false end
+    r.answered = true
+    if not (r.counter.pending and r.counter.pending.token == r.token) then return false end
+    return r.counter:acknowledge(r.token, stored)
 end
 
 function Desk:site() return self.bound and self.bound.site end

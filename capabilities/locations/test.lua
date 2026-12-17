@@ -347,7 +347,7 @@ case("adapter faults are contained; moved sites are recreated; capacity is cappe
     eq(#m3:sync(many, 0).shown, 2)
 end)
 
-case("Lua reload: carried failed removals get one attempt in the same session only", function()
+case("Lua reload: carried failed removals are reported, never removed by number", function()
     local m, game, mod, r = markers()
     m:sync(M.wanted(r), 0)
     local id = m.owned.key_lento.id
@@ -358,13 +358,34 @@ case("Lua reload: carried failed removals get one attempt in the same session on
     eq(#kept.pending, 1)
     mod.reload()                         -- host removes the listed ones only
     eq(game.blips[id] ~= nil, true, "the failed one survived the reload")
-    eq(game.count("FishingClub"), 1)
     local fresh = M.new(M.vh(mod.vh), {session=8})
-    eq(fresh:adopt(kept, 0), 0, "other session")
+    eq(fresh:adopt(kept), 0, "other session")
     local again = M.new(M.vh(mod.vh), {session=7})
-    eq(again:adopt(kept, 0), 1)
-    again:sync({}, 0)
-    eq(game.blips[id], nil); eq(again:status().stranded, 0)
+    eq(again:adopt(kept), 1)
+    again:sync({}, 5000)
+    eq(again.calls.remove, 0, "no call by number")
+    eq(game.blips[id] ~= nil, true); eq(again:status().stranded, 1)
+end)
+
+case("review 3: a carried number reissued to another owner after reload and load survives", function()
+    local game = F.world()
+    local mod = game.mod("FishingClub")
+    local m = M.new(M.vh(mod.vh), {session=7})
+    m:sync({{id="key_lento", position={x=1, y=1, z=1}}}, 0)
+    eq(m.owned.key_lento.id, 1)
+    game.keep[1] = 1
+    m:clear(2)
+    local saved = copy(m:carry())
+    mod.reload()
+    game.load_save()
+    local foreign = game.foreign({x=9, y=9, z=9})
+    eq(foreign, 1, "number reissued")
+    local m2 = M.new(M.vh(mod.vh), {session=7})
+    m2:adopt(saved, 3)
+    m2:sync({}, 3)
+    m2:sync({}, 10000)
+    eq(game.blips[foreign] ~= nil, true, "foreign marker survives")
+    eq(m2.calls.remove, 0)
 end)
 
 -- Counter, ledger and Dot -------------------------------------------------------------------
@@ -429,7 +450,7 @@ case("a forged stamp or a far position is refused before the ledger", function()
     eq(ok, "refused"); eq(why, "too far from Lake Leonida jetty")
     w.pos = save
     e.stamp.site = "port_gellhorn"
-    eq(select(2, w.commit(e)), "quote from another site")
+    eq(select(2, w.commit(e)), "already authorized", "one authorization per commit")
 end)
 
 case("one shared ledger across sites; exactly once; reload re-reads the same receipts", function()
@@ -441,7 +462,7 @@ case("one shared ledger across sites; exactly once; reload re-reads the same rec
     openSell(w, "Lake Chubsucker"); w.frame(W.A, nil, true, 400)
     local e = w.held
     eq(w.release() ~= nil, true)
-    eq(select(2, w.commit(e)), "stale base", "replay refused")
+    eq(select(2, w.commit(e)), "already authorized", "replay refused")
     eq(w.commits, 2); eq(#w.view.state.receipts, 2); eq(w.view.state.pending, 420)
     local text = w.store.files["club.txt"]
     eq(select(2, text:gsub("\nshop ", "")) > 0, true)
@@ -511,12 +532,64 @@ case("ViceHook glue: text-only load, events invalidate, markers survive a Lua re
     local g2, reg2, mk2 = state()
     reg2:enable("port_gellhorn", false)
     t = 400; g2.frame(here)
-    eq(game.blips[id], nil, "carried removal done after reload")
-    eq(mk2:status().stranded, 0)
+    eq(game.blips[id] ~= nil, true, "carried id never removed by number")
+    eq(mk2:status().stranded, 1)
     handlers.player_spawned("player_spawned", {})
     eq(next(mk2.owned), nil, "ids forgotten on a new player ped")
     g2.stop()
     eq(#kept.n03_markers.pending, 0)
+end)
+
+case("review 1: a rewritten effect stamp cannot move a site A commit to site B", function()
+    local w = W.new()
+    arrive(w, "lake_leonida", -1)
+    openSell(w, "Bluegill"); w.frame(W.A, nil, true, 400)
+    local e = w.held
+    arrive(w, "port_gellhorn", 1)
+    e.stamp = w.reg:stamp("shop")
+    eq(e.stamp.site, "port_gellhorn")
+    local ok, why = w.release()
+    eq(ok, nil); eq(why, "quote from another site"); eq(w.commits, 0)
+    eq(#w.view.state.cooler, 2)
+end)
+
+case("review 1: a changed quote or base is refused; the recorded stamp is used once", function()
+    local w = W.new()
+    arrive(w, "lake_leonida", -1)
+    openSell(w, "Bluegill"); w.frame(W.A, nil, true, 400)
+    local e = w.held
+    local credit = e.quote.credit
+    e.quote.credit = credit+90
+    eq(select(2, w.desk:authorize(e)), "commit changed")
+    e.quote.credit = credit
+    local base = e.base
+    e.base = base.." "
+    eq(select(2, w.desk:authorize(e)), "commit changed")
+    e.base = base
+    eq(select(2, w.desk:authorize({token=e.token+1, base=e.base, quote=e.quote})), "unknown commit")
+    eq(w.desk:authorize(e).site, "lake_leonida")
+    eq(select(2, w.desk:authorize(e)), "already authorized")
+end)
+
+case("review 2: commit ids are desk-wide; a stale ack never settles another site's commit", function()
+    local w = W.new()
+    arrive(w, "key_lento")
+    openSell(w, "Bluegill"); w.frame(W.A, nil, true, 400)
+    local first = w.held.token
+    eq(w.release() ~= nil, true)
+    w.frame(W.A); w.frame(W.B)
+    arrive(w, "lake_leonida", -1)
+    openSell(w, "Lake Chubsucker"); w.frame(W.A, nil, true, 400)
+    local second = w.held.token
+    eq(second ~= first, true, "unique ids across rebind")
+    eq(w.desk:acknowledge(first, nil), false, "stale ack ignored")
+    w.frame()
+    eq(w.desk.desk.screen, "pending", "second commit still pending")
+    eq(w.release() ~= nil, true)
+    w.frame()
+    eq(w.desk.desk.screen, "result"); eq(w.desk.desk.result.ok, true)
+    eq(w.commits, 2); eq(#w.view.state.receipts, 2)
+    eq(w.desk:acknowledge(second, nil), false, "repeated ack ignored")
 end)
 
 print(passed.." N03 location tests passed")
