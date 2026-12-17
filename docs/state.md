@@ -134,3 +134,7 @@ Use a fresh migration worker. The E02d worker knows the launcher but the recorde
 ### V01 migration verified · 2026-12-16
 
 The isolated VODKA 0.7.5 default now uses the Club build of ViceHook 0.10.1 and matching official ViceMenu. Controller, menu, both phone apps, one landing and warm restart passed. Only one hook may be present under Wine. See [verification and limitations](../research/vicehook.md). The live slot is free. Further assignments await explicit owner direction.
+
+### Dock integration dispatch · 2026-12-17
+
+E02f starts fresh. The E02c worker knows the controller, but its earlier phone work predates the merged E02e owner checks. The current binding contract and packaged tests are shorter to read than restoring both histories. E02g starts fresh because E02d used a different runtime and keyboard input. V01 and M02 now document the relevant APIs. E02g alone may run the game. E02f owns the shared Lua path.
