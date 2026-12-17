@@ -129,7 +129,15 @@ commit("Sold 2 fish")
 see(native and "0 of 9" or "Cooler empty");see("$245")
 assert(files["phone.txt"]:find("0 OF 9") and files["phone.txt"]:find("$245",1,true))
 tick(nil,100,"PAGEUP");tick();tick();assert(removed==2)
-tap("b");tap("b");hidden();assert(note:find("Page Down to resume"))
+tap("b");tap("b");hidden()
+-- N04b: B at the approach card leaves the counter alone while the player stays; walking out
+-- and back brings it again without any key.
+for _=1,12 do tick(nil,200) end;hidden()
+far=true;tick(nil,200);far=false
+for _=1,3 do tick(nil,200) end;see("D-pad Right")
+-- A focus loss pauses it; a second of quiet brings it back by itself.
+blur=true;tick(nil,200);hidden();blur=false
+for _=1,4 do tick(nil,200) end;hidden();for _=1,3 do tick(nil,200) end;see("D-pad Right")
 local done=files["club.txt"]
 launch(133998877665544332);resume();see("$245");assert(files["club.txt"]==done)
 if native then

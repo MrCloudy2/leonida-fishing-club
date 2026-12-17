@@ -107,6 +107,10 @@ end
 return function(at,radius,trial,site)
     local owner,marker,retries,last,neutral,screen
     local active,captured,drain,held,menu=false,false,false,false,false
+    -- N04b: the supplier starts and comes back by itself once nothing has conflicted for a second.
+    -- B at the approach card leaves it alone until the player walks out of range.
+    local quiet,dismissed,where
+    local RESUME_MS=1000
     local events={}
     local page,retryAt
     -- Explicit keyboard fixture for a host without XInput. Never switch devices on disconnect.
@@ -124,13 +128,67 @@ return function(at,radius,trial,site)
         if ok and type(m)=="table" and type(m.layout)=="function" then look=m end
     end
     local ASPECT=16/9
+    -- vh.text_width measures font 0 only, and each call crosses into the game's text code. Results
+    -- are kept until the window changes size (a probe once a second). Other fonts are scaled from
+    -- font 0 but never below look.WIDE: a system without Bahnschrift (Wine) draws a wider fallback.
+    local widths,probe,probedAt,count,gdi={},nil,nil,0,false
+    -- GDI measures whole pixels, so every width is a multiple of 1/window width; DirectWrite's
+    -- are not. Only the GDI path (Wine) lacks Bahnschrift.
+    local function whole()
+        local vals={}
+        for _,t in ipairs({{"Tackle & Supply 0123",0.05},{"MMMM",0.031},{"il1 :",0.0177},{"Licences",0.0245}}) do
+            local ok,w=pcall(vh.text_width,t[1],t[2])
+            if not ok or type(w)~="number" or w<=0 or w>=1 then return false end
+            vals[#vals+1]=w
+        end
+        for px=640,8192 do
+            local all=true
+            for _,w in ipairs(vals) do
+                local n=w*px
+                if math.abs(n-math.floor(n+0.5))>0.002 then all=false; break end
+            end
+            if all then return true end
+        end
+        return false
+    end
     local function measure(text,size,font)
         if type(vh.text_width)~="function" then return nil end
-        local ok,w=pcall(vh.text_width,text,size)
-        if not ok or type(w)~="number" or w<=0 then return nil end
+        local now=vh.ticks()
+        if not probedAt or now-probedAt>1000 or now<probedAt then
+            probedAt=now
+            local ok,w=pcall(vh.text_width,"Tackle & Supply 0123",0.05)
+            w=ok and type(w)=="number" and w or 0
+            if w~=probe then
+                probe,widths,count=w,{},0
+                local was=gdi
+                gdi=w>0 and whole()
+                if gdi~=was then vh.log("Supplier text widths",gdi and "whole pixels (wide fallback)" or "fractional") end
+            end
+        end
+        local key=size.."\0"..text
+        local w=widths[key]
+        if w==nil then
+            local ok,m=pcall(vh.text_width,text,size)
+            w=ok and type(m)=="number" and m>0 and m or false
+            if count<4000 then widths[key],count=w,count+1 end
+        end
+        if not w then return nil end
         local scale=look.SCALE and look.SCALE[font] or 1
+        if gdi and font>=2 and font<=4 and look.WIDE then scale=math.max(scale,look.WIDE) end
         return w*ASPECT*scale
     end
+    -- The counter's spot projected onto the screen, or nil. A failing native turns it off.
+    local project,projectOff
+    local function screenAt(p)
+        if projectOff or type(vh.buffer)~="function" then return end
+        project=project or {vh.buffer(16),vh.buffer(16)}
+        local ok,on=pcall(vh.native,"GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD",p,project[1],project[2])
+        if not ok then projectOff=true; vh.log("Supplier world point off",tostring(on)); return end
+        if on~=true then return end
+        local x,y=project[1]:f32(0),project[2]:f32(0)
+        if x>0.02 and x<0.98 and y>0.04 and y<0.96 then return x,y end
+    end
+    local perf=trial and type(os)=="table" and type(os.clock)=="function" and {n=0,sum=0,max=0} or nil
     local function controls()
         local pad=vh.pad()
         if not keyboard then return pad end
@@ -167,15 +225,11 @@ return function(at,radius,trial,site)
         captured,neutral,events=false,nil,{}
     end
     local function pause(reason)
-        local wasActive=active
         if active then vh.log("Supplier paused",reason) end
         release()
-        active=false
-        if wasActive and reason~="ledger" and reason~="disabled" then
-            vh.notify("Supplier paused. Close other menus and press Page Down to resume.")
-        end
+        active,quiet=false,nil
     end
-    if trial then vh.notify("Key Lento fixture: Page Down on foot to show the supplier") end
+    if trial then vh.notify("Key Lento fixture: follow the fish-store dot to the counter") end
     vh.on("menu_opened",function() menu=true; pause("menu") end)
     vh.on("menu_closed",function() menu=false end)
     local function conflict(pad)
@@ -192,7 +246,7 @@ return function(at,radius,trial,site)
         if marker and (retries>0 or vh.key_pressed("PAGEUP") or not usable) then hide() end
         if not usable then pause("ledger"); return end
         local resume=vh.key_pressed("PAGEDOWN")
-        if not active and not resume then return end
+        if resume then dismissed=false end
         if retryAt and now<retryAt then return end
         if page and page.status()=="lost" then
             pause("native page unavailable")
@@ -200,6 +254,7 @@ return function(at,radius,trial,site)
             vh.notify("Native page unavailable. Press Page Down for the Club window.")
             return
         end
+        where=nil
         if gap>=450 or gap<0 or conflict(pad) then pause("focus or controls"); return end
         local ped,p=player()
         if not ped or (owner and owner~=ped) or vh.native("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK",ped,false)~=false then
@@ -207,20 +262,31 @@ return function(at,radius,trial,site)
             return
         end
         if not active then
+            quiet=quiet or now
+            if not resume and now-quiet<RESUME_MS then return end
+            local first=retries==nil
             owner,active=ped,true
             if not retries and vh.marker_add and vh.marker_remove then
                 retries=0
-                local ok,id=pcall(vh.marker_add,at,"objective")
+                -- The game's own fishing activity icon; the pink objective dot if that style is refused.
+                local style=type(vh.joaat)=="function" and vh.joaat("blip_style_activity_fishing") or "objective"
+                local ok,id=pcall(vh.marker_add,at,style)
+                if not (ok and math.type(id)=="integer" and id~=0) and style~="objective" then
+                    style="objective"; ok,id=pcall(vh.marker_add,at,style)
+                end
                 if ok and math.type(id)=="integer" and id~=0 then marker=id end
-            end
-            vh.log("Supplier active",marker and "objective" or "no dot")
-            vh.notify("Key Lento supplier"..(trial and " (fixture)" or "").." - walk to the counter")
+                vh.log("Supplier active",marker and (style=="objective" and "objective" or "fishing") or "no dot")
+            else vh.log("Supplier resumed") end
+            if first then vh.notify("Key Lento supplier"..(trial and " (fixture)" or "").." - walk to the counter") end
         end
+        where=p
         if (p.x-at.x)^2+(p.y-at.y)^2+(p.z-at.z)^2>radius^2 then
             release()
+            dismissed=false
             if key=="up" then pause("phone shortcut") end
             return
         end
+        if dismissed then return end
         if not captured then
             if key=="up" then pause("phone shortcut"); return end
             if key then neutral=nil; return end
@@ -235,7 +301,11 @@ return function(at,radius,trial,site)
         end
         if key and not held then
             held=true
-            if key=="back" and screen=="closed" then pause("phone"); return end
+            if key=="back" and screen=="closed" then
+                vh.log("Supplier dismissed")
+                release(); dismissed=true
+                return
+            end
             if key~="chord" and key~="unused" then
                 events={{key=key,down=true},{key=key,down=false}}
             end
@@ -257,6 +327,31 @@ return function(at,radius,trial,site)
         paint=function(v)
             if screen~=v.screen then vh.log("Supplier",v.screen,v.notice or v.info[1] or "") end
             screen=v.screen
+            local t0=perf and os.clock()
+            -- A hovering point over the counter, like the game's own shops, while walking up to it.
+            if look and look.pin and not lookFailed and active and where and not page
+                and (not captured or (screen=="closed" and not v.prompt)) then
+                local d=math.sqrt((where.x-at.x)^2+(where.y-at.y)^2+(where.z-at.z)^2)
+                if d<90 then
+                    local x,y=screenAt({x=at.x,y=at.y,z=at.z+1.1})
+                    if x then
+                        local ok,err=pcall(function()
+                            look.paint(look.pin{aspect=ASPECT,x=x*ASPECT,y=y,distance=d,near=d<=radius,
+                                tick=vh.ticks(),measure=measure},vh.draw,ASPECT)
+                        end)
+                        if not ok then lookFailed=true; vh.log("Drawn storefront failed, using the Club window",tostring(err)) end
+                    end
+                end
+            end
+            local function timed()
+                if not perf then return end
+                local ms=(os.clock()-t0)*1000
+                perf.n,perf.sum,perf.max=perf.n+1,perf.sum+ms,math.max(perf.max,ms)
+                if perf.n>=600 then
+                    vh.log(("Supplier draw ms avg %.2f max %.2f over %d frames"):format(perf.sum/perf.n,perf.max,perf.n))
+                    perf.n,perf.sum,perf.max=0,0,0
+                end
+            end
             if page then
                 if captured and screen~="closed" and screen~="talk" then return page.paint(v) end
                 page.close()
@@ -270,10 +365,11 @@ return function(at,radius,trial,site)
                 end
                 local ok,err=pcall(function()
                     look.paint(look.layout(v,{aspect=ASPECT,input=keyboard and "keyboard" or "pad",
-                        keys=keyboard and letters or nil,measure=measure,tick=vh.ticks(),
+                        keys=keyboard and letters or nil,measure=measure,tick=vh.ticks(),wide=gdi or nil,
                         shop="Tackle & Supply",site=site or "Key Lento landing",fixture=trial or nil,
                         marker=marker~=nil or nil}),vh.draw,ASPECT)
                 end)
+                timed()
                 if ok then return end
                 lookFailed=true
                 vh.log("Drawn storefront failed, using the Club window",tostring(err))
