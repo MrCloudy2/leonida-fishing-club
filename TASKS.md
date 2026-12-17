@@ -9,7 +9,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 | Brief | Status | Needed for |
 |---|---|---|
 | [QUEST02 · Play Dot’s first delivery](tasks/QUEST02.md) | Assigned · exclusive live | Dock and phone quest |
-| [E01d · Keep observer for V02](tasks/E01d.md) | Assigned · offline | Stow evidence |
+| [E01d · Keep observer for V02](tasks/E01d.md) | [Merged #34](capabilities/keep/observer/README.md) · offline verified | Stow evidence |
 | [E02h · Playable Key Lento supplier](tasks/E02h.md) | Merged #33 · live fixture | Dock loop |
 | [E01c · Licensed Keep through sale](tasks/E01c.md) | Merged #32 · offline | Inventory integration |
 | [QUEST01 · First delivery](tasks/QUEST01.md) | Merged #31 · offline | Quest preview |

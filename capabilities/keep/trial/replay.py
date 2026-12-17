@@ -36,7 +36,8 @@ import re
 import sys
 
 LINE = re.compile(r'^(\d+) ([a-z-]+) landing=(\d+) screen=(\d+) ped=(\S+) a=([0-9a-f]+) b=([0-9a-f]+)$')
-HEADER = re.compile(r'^E01B1 session=([0-9a-f]+) observers=(\d+)/(\d+) lock=(no-pass|full|none)$')
+# source=watch: the E01d nativeWatch observer (same natives, same line format). Old logs have no source.
+HEADER = re.compile(r'^E01B1 session=([0-9a-f]+) observers=(\d+)/(\d+) lock=(no-pass|full|none)( source=watch)?$')
 DROPPED = re.compile(r'^(\d+) dropped (\d+)$')
 THROW_BACK, KEEP_ACTION = 0x7FBDC842, 0x1837D675
 RELEASE, MISSION_KEEP = 32, 1 << 11

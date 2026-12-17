@@ -9,3 +9,4 @@ mkdir -p .build
 .build/e2e-keep capabilities/keep/serve.lua
 lua5.4 capabilities/keep/test_authority.lua
 lua5.4 capabilities/keep/test_legacy.lua
+capabilities/keep/observer/test.sh
