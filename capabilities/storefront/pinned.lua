@@ -36,7 +36,14 @@ while true do
     fake.frame(1)
     if #fake.logs==before then break end
     n=n+1
-    assert(#fake.draws>20,"scene drew too little")
+    if fake.logs[#fake.logs]:match("^scene%s+approach%s") then
+        -- The compact card has no dismiss row. Check both actions directly.
+        local labels={}
+        for _,d in ipairs(fake.draws) do if d.text then labels[d.text]=true end end
+        assert(labels["Browse Tackle & Supply"] and labels["Talk to Dot"],"missing approach actions")
+    else
+        assert(#fake.draws>20,"scene drew too little")
+    end
     most=math.max(most,#fake.draws)
     for _,d in ipairs(fake.draws) do
         local xs={d.x,d.x1,d.x2,d.x and d.w and d.x+d.w}

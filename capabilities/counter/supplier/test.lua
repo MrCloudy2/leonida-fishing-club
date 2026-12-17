@@ -2,7 +2,7 @@
 local dir,widgets,native=...
 if widgets=="" then widgets=nil end
 local files={}
-for _,name in ipairs({"main.lua","supplier.lua","dot.lua","quest.lua","shop.lua","ledger.lua","counter.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
+for _,name in ipairs({"main.lua","supplier.lua","dot.lua","quest.lua","shop.lua","ledger.lua","counter.lua","registry.lua","sites.lua","desk.lua","markers.lua","sitehooks.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
     local f=assert(io.open(dir.."/"..name))
     files[name]=f:read("a")
     f:close()
@@ -82,7 +82,8 @@ end
 local function tap(k) tick(k); tick(nil,200) end
 local function see(t) assert(display:find(t,1,true),display.." missing "..t) end
 local function resume()
-    tick(nil,100,"PAGEDOWN");tick(nil,200)
+    -- N05: after a launch the registry's first sample only sets its baseline: one frame more.
+    tick(nil,100,"PAGEDOWN");tick(nil,200);tick(nil,200)
     see("FIXTURE ONLY");see("D-pad Right")
     -- N04: a cooler with fish opens on Sell Fish; Right moves to Licences.
     tap("right")
@@ -96,7 +97,9 @@ resume()
 tick("a");see("Confirm");tick("a",400);tick("a",400);tick()
 see("Confirm");tap("b");see("Cancelled")
 local before=files["club.txt"]
-for _,reason in ipairs({"phone","focus","menu","distance","disconnect","gap"}) do
+-- N05: window focus does not count on a pad (the game reads the pad unfocused under Wine).
+tap("a");see("Confirm");blur=true;tick(nil,300);see("Confirm");blur=false;tap("b");see("Cancelled")
+for _,reason in ipairs({"phone","menu","distance","disconnect","gap"}) do
     tap("a");see("Confirm")
     phone,blur,far=reason=="phone",reason=="focus",reason=="distance"
     if reason=="menu" then callbacks.menu_opened() end
@@ -128,16 +131,16 @@ tap("right");tap("a");tap("up")
 commit("Sold 2 fish")
 see(native and "0 of 9" or "Cooler empty");see("$245")
 assert(files["phone.txt"]:find("0 OF 9") and files["phone.txt"]:find("$245",1,true))
-tick(nil,100,"PAGEUP");tick();tick();assert(removed==2)
-tap("b");tap("b");hidden()
--- N04b: B at the approach card leaves the counter alone while the player stays; walking out
--- and back brings it again without any key.
-for _=1,12 do tick(nil,200) end;hidden()
+tick(nil,100,"PAGEUP");tick();assert(removed==1)
+-- N05: markers.lua keeps a refused removal pending and retries it after its 1 s backoff.
+for _=1,4 do tick(nil,300) end;assert(removed==2)
+tap("b");tap("b");see("D-pad Right")
+-- N05: B at the approach card leaves it up; walking out and back brings it without any key.
+for _=1,12 do tick(nil,200) end;see("D-pad Right")
 far=true;tick(nil,200);far=false
 for _=1,3 do tick(nil,200) end;see("D-pad Right")
--- A focus loss pauses it; a second of quiet brings it back by itself.
-blur=true;tick(nil,200);hidden();blur=false
-for _=1,4 do tick(nil,200) end;hidden();for _=1,3 do tick(nil,200) end;see("D-pad Right")
+-- A focus loss keeps it on a pad.
+blur=true;tick(nil,200);see("D-pad Right");blur=false
 local done=files["club.txt"]
 launch(133998877665544332);resume();see("$245");assert(files["club.txt"]==done)
 if native then

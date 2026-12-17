@@ -15,8 +15,9 @@ is supplied. Keep the fixture out of normal installations.
 On foot, press Page Down to start or resume after a pause. Within four metres
 release navigation, then D-pad Right opens the list. Up/down moves, A selects
 and a second press after 300 ms confirms. Mark fish before selecting Sell.
-B cancels or closes. B at the prompt yields to the phone. Page Up removes
-the objective dot. Use one pad. Phone detection is heuristic and ViceHook
+B cancels or closes. D-pad Up yields to the phone. Page Up removes
+the objective dot. Since N05 the location registry picks the counter (see
+[locations](../../locations/README.md)). Use one pad. Phone detection is heuristic and ViceHook
 blocks only navigation and A/B on the pad. No routes or saved handles.
 
 **Live at 6c66a5f** · Xbox Series 1.0.2.1, VODKA 0.7.5, Series S, XInput,

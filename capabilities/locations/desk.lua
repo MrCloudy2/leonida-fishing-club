@@ -39,7 +39,9 @@ end
 
 function Desk:note(s) self.log[#self.log+1] = s; if #self.log > 64 then table.remove(self.log, 1) end end
 
-local NAV = {up=true, down=true, accept=true, back=true, pick=true, next=true, prev=true}
+-- N05: "use" opens the bound counter (or switches tabs) and "talk" switches tabs back, exactly
+-- as on the walk-up supplier. They reach only the counter of the live site and generation.
+local NAV = {up=true, down=true, accept=true, back=true, pick=true, next=true, prev=true, use=true, talk=true}
 
 -- Drops the bound counter when the active site or generation moved on.
 function Desk:rebind(act)
@@ -141,6 +143,15 @@ function Desk:acknowledge(id, stored)
 end
 
 function Desk:site() return self.bound and self.bound.site end
+
+-- The counter that holds an unanswered commit, if any (the settling one first).
+function Desk:pending()
+    if self.old and self.old.pending then return self.old end
+    if self.desk and self.desk.pending then return self.desk end
+end
+
+-- The open counter's screen, "closed" without one.
+function Desk:screen() return self.desk and self.desk.screen or "closed" end
 
 D.Desk = Desk
 return D

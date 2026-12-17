@@ -8,6 +8,36 @@ local function player()
     p.verified=true
     return ped,p
 end
+-- N05: every frame's sample for the location registry: the position (in a vehicle too), the
+-- heading and why no counter may open here. Water and swimming block a counter; a failing water
+-- or heading native counts as unknown once and is then left off.
+local off={}
+local function query(name,ped)
+    if off[name] then return nil end
+    local ok,v=pcall(vh.native,name,ped)
+    if ok then return v end
+    off[name]=true
+    vh.log("Supplier native off",name,tostring(v))
+    return nil
+end
+local function sample()
+    local ped=vh.native("PLAYER::PLAYER_PED_ID")
+    if not ped then return end
+    local p=vh.native("ENTITY::GET_ENTITY_COORDS",ped,true)
+    if not p or not (math.abs(p.x)<1e7 and math.abs(p.y)<1e7 and math.abs(p.z)<1e7)
+        or (p.x==0 and p.y==0 and p.z==0) then return end
+    local at={x=p.x,y=p.y,z=p.z,verified=true}
+    local blocked
+    if vh.native("PED::IS_PED_IN_ANY_VEHICLE",ped,false,false,false)~=false then blocked="vehicle"
+    elseif query("ENTITY::IS_ENTITY_IN_WATER",ped)==true or query("PED::IS_PED_SWIMMING",ped)==true then
+        blocked="water"
+    end
+    -- This title (VODKA, Xbox 1.0.2.1) returns radians: three surveyed walks matched the movement
+    -- direction only as radians in the game convention. The registry takes degrees.
+    local h=query("ENTITY::GET_ENTITY_HEADING",ped)
+    if type(h)~="number" or h~=h or h<-0.01 or h>2*math.pi+0.01 then h=nil else h=math.deg(h)%360 end
+    return ped,at,h,blocked
+end
 
 local white,mint,gold,grey=0xf5f8ffff,0x68efd0ff,0xffd26fff,0xb5c3cfff
 -- Fallback: the Club window from vh.ui. Used when vh.draw is missing or the drawn page failed.
@@ -19,7 +49,7 @@ local function draw(v,trial,marker,keys)
         if keys then line(("%s   Browse    %s   Talk    %s/%s   Move    %s   Select    %s   Back"):format(
             keys.right,keys.left,keys.up,keys.down,keys.a,keys.b),gold) end
         if v.screen=="closed" then
-            line(v.hint and key("right","D-pad Right").."    Open supplier       "..key("b","B").."    Pause for phone" or v.prompt,mint)
+            line(v.hint and key("right","D-pad Right").."    Open supplier" or v.prompt,mint)
             if v.talk then line(key("left","D-pad Left").."    "..v.talk,gold) end
             if v.notice then line(v.notice,grey) end
             line(marker and "PgUp    Hide map dot" or "Map dot off",grey)
@@ -104,12 +134,16 @@ local function navigation(pad)
     return key
 end
 
-return function(at,radius,trial,site)
-    local owner,marker,retries,last,neutral,screen
+-- place = {reg=, glue=, marks=, points=} from the Club's locations(): the registry picks the
+-- counter, the glue keeps it and the map markers in step every frame.
+return function(place,trial)
+    local reg,glue,marks=place.reg,place.glue,place.marks
+    local owner,last,neutral,screen,act,hidden,started,stopped
+    local home=reg:get("key_lento").position
     local active,captured,drain,held,menu=false,false,false,false,false
     -- N04b: the supplier starts and comes back by itself once nothing has conflicted for a second.
-    -- B at the approach card leaves it alone until the player walks out of range.
-    local quiet,dismissed,where
+    -- The approach card remains visible while the player is at the door.
+    local quiet,where
     local RESUME_MS=1000
     local events={}
     local page,retryAt
@@ -207,13 +241,22 @@ return function(at,radius,trial,site)
         local make=assert(load(source,"=storefront.lua","t"))()
         page=make(vh,"key_lento","KEY LENTO    /    TACKLE & SUPPLY    /    FIXTURE",keyboard)
     end
-    local function hide()
-        if marker and retries<3 then
-            retries=retries+1
-            local ok,removed=pcall(vh.marker_remove,marker)
-            if ok and removed then marker=nil; vh.log("Supplier dot removed")
-            else vh.log("Supplier removal pending",retries) end
-        end
+    -- One marker per enabled, measured site, from markers.lua only. Page Up hides them all.
+    if marks then marks.want=function() return hidden and {} or place.points() end end
+    local function marker() return marks and #marks:status().shown>0 or nil end
+    -- Fixture survey: a player standing still for 1.5 s is logged once per spot, so the owner can
+    -- choose a counter by standing at it. Position, heading, water and interior. Log only.
+    local still,surveyed
+    local function survey(ped,p,h,blocked,now)
+        if not trial then return end
+        if not still or (p.x-still.x)^2+(p.y-still.y)^2+(p.z-still.z)^2>0.04 then still={x=p.x,y=p.y,z=p.z,t=now}; return end
+        if now-still.t<1500 then return end
+        local turned=surveyed and h and surveyed.h and math.abs((h-surveyed.h+180)%360-180)>20
+        if surveyed and (p.x-surveyed.x)^2+(p.y-surveyed.y)^2+(p.z-surveyed.z)^2<0.25 and not turned then return end
+        surveyed={x=p.x,y=p.y,z=p.z,h=h}
+        vh.log(("Site survey %.3f %.3f %.3f heading %s water %s interior %s room %s active %s"):format(p.x,p.y,p.z,
+            h and ("%.1f"):format(h) or "?",tostring(blocked=="water"),tostring(query("INTERIOR::GET_INTERIOR_FROM_ENTITY",ped)),
+            tostring(query("INTERIOR::GET_ROOM_KEY_FROM_ENTITY",ped)),act and act.id or "-"))
     end
     local function release()
         if page then page.close() end
@@ -233,7 +276,9 @@ return function(at,radius,trial,site)
     vh.on("menu_opened",function() menu=true; pause("menu") end)
     vh.on("menu_closed",function() menu=false end)
     local function conflict(pad)
-        return menu or not pad or not vh.mouse() or pad.rb or pad.start or pad.back
+        -- N05: the game takes the pad without window focus (Wine), so focus only counts for the
+        -- keyboard bench. On a pad the card stays whenever the player stands at the counter.
+        return menu or not pad or (keyboard and not vh.mouse()) or pad.rb or pad.start or pad.back
             or vh.key_down("END") or vh.key_down("ESCAPE") or vh.key_down("UP") or vh.key_down("F10")
     end
     local function frame(usable)
@@ -243,10 +288,29 @@ return function(at,radius,trial,site)
         last=now
         local key=pad and navigation(pad)
         if drain and key then block() else drain=false end
-        if marker and (retries>0 or vh.key_pressed("PAGEUP") or not usable) then hide() end
-        if not usable then pause("ledger"); return end
+        if vh.key_pressed("PAGEUP") and not hidden then hidden=true; vh.log("Supplier markers hidden") end
+        if not usable then
+            pause("ledger")
+            if not stopped then stopped=true; glue.stop() end
+            act=nil
+            return
+        end
+        stopped=false
+        -- The registry and markers follow the player every frame, paused or not.
+        local ped0,p0,h0,blocked0=sample()
+        local was=act and act.id..":"..act.generation
+        act=glue.frame(p0,h0,blocked0)
+        if marks and #marks.log>0 then
+            for _,l in ipairs(marks.log) do vh.log("Supplier marker",l) end
+            marks.log={}
+        end
+        local is=act and act.id..":"..act.generation
+        if is~=was then
+            vh.log("Supplier site",act and act.id or "none","gen",reg.generation,act and ("%.2f m"):format(act.metres or -1) or "",
+                blocked0 or "")
+        end
+        if ped0 and p0 then survey(ped0,p0,h0,blocked0,now) end
         local resume=vh.key_pressed("PAGEDOWN")
-        if resume then dismissed=false end
         if retryAt and now<retryAt then return end
         if page and page.status()=="lost" then
             pause("native page unavailable")
@@ -264,29 +328,19 @@ return function(at,radius,trial,site)
         if not active then
             quiet=quiet or now
             if not resume and now-quiet<RESUME_MS then return end
-            local first=retries==nil
-            owner,active=ped,true
-            if not retries and vh.marker_add and vh.marker_remove then
-                retries=0
-                -- The game's own fishing activity icon; the pink objective dot if that style is refused.
-                local style=type(vh.joaat)=="function" and vh.joaat("blip_style_activity_fishing") or "objective"
-                local ok,id=pcall(vh.marker_add,at,style)
-                if not (ok and math.type(id)=="integer" and id~=0) and style~="objective" then
-                    style="objective"; ok,id=pcall(vh.marker_add,at,style)
-                end
-                if ok and math.type(id)=="integer" and id~=0 then marker=id end
-                vh.log("Supplier active",marker and (style=="objective" and "objective" or "fishing") or "no dot")
-            else vh.log("Supplier resumed") end
+            local first=not started
+            owner,active,started=ped,true,true
+            vh.log(first and "Supplier active" or "Supplier resumed")
             if first then vh.notify("Key Lento supplier"..(trial and " (fixture)" or "").." - walk to the counter") end
         end
         where=p
-        if (p.x-at.x)^2+(p.y-at.y)^2+(p.z-at.z)^2>radius^2 then
+        -- The registry's hysteresis keeps a site a little beyond its radius; the counter itself
+        -- (and its focus) needs the player within the radius, capped at the ledger's limit.
+        if not act or not act.services.shop or not act.metres or act.metres>math.min(act.radius,place.cap or 4) then
             release()
-            dismissed=false
             if key=="up" then pause("phone shortcut") end
             return
         end
-        if dismissed then return end
         if not captured then
             if key=="up" then pause("phone shortcut"); return end
             if key then neutral=nil; return end
@@ -301,18 +355,15 @@ return function(at,radius,trial,site)
         end
         if key and not held then
             held=true
-            if key=="back" and screen=="closed" then
-                vh.log("Supplier dismissed")
-                release(); dismissed=true
-                return
-            end
+            -- N05: B at the approach card does nothing; the card always shows at the counter.
+            if key=="back" and screen=="closed" then return end
             if key~="chord" and key~="unused" then
                 events={{key=key,down=true},{key=key,down=false}}
             end
         elseif not key then held=false end
     end
     return {
-        location=function() return at end,
+        location=function() return home end,
         position=function()
             if not captured then return end
             local ped,p=player()
@@ -331,10 +382,18 @@ return function(at,radius,trial,site)
             -- A hovering point over the counter, like the game's own shops, while walking up to it.
             if look and look.pin and not lookFailed and active and where and not page
                 and (not captured or (screen=="closed" and not v.prompt)) then
-                local d=math.sqrt((where.x-at.x)^2+(where.y-at.y)^2+(where.z-at.z)^2)
+                -- The nearest enabled, measured counter, at its own pin height.
+                local at,d
+                for _,s in ipairs(place.points()) do
+                    local q=s.position
+                    local e=math.sqrt((where.x-q.x)^2+(where.y-q.y)^2+(where.z-q.z)^2)
+                    if not d or e<d then at,d=s,e end
+                end
+                local radius=at and reg:get(at.id).radius or 4
                 -- Hidden at the counter itself, where the approach card takes over.
-                if d<90 and d>radius*1.5 then
-                    local x,y=screenAt({x=at.x,y=at.y,z=at.z+1.1})
+                if at and d<90 and d>radius*1.5 and not (act and act.id==at.id) then
+                    local q=at.position
+                    local x,y=screenAt({x=q.x,y=q.y,z=q.z+(at.pin or 1.1)})
                     if x then
                         local ok,err=pcall(function()
                             look.paint(look.pin{aspect=ASPECT,x=x*ASPECT,y=y,distance=d,near=d<=radius*3,
@@ -367,16 +426,16 @@ return function(at,radius,trial,site)
                 local ok,err=pcall(function()
                     look.paint(look.layout(v,{aspect=ASPECT,input=keyboard and "keyboard" or "pad",
                         keys=keyboard and letters or nil,measure=measure,tick=vh.ticks(),wide=gdi or nil,
-                        shop="Tackle & Supply",site=site or "Key Lento landing",fixture=trial or nil,
-                        marker=marker~=nil or nil}),vh.draw,ASPECT)
+                        shop="Tackle & Supply",site=act and act.name or v.title,fixture=trial or nil,
+                        marker=marker()}),vh.draw,ASPECT)
                 end)
                 timed()
                 if ok then return end
                 lookFailed=true
                 vh.log("Drawn storefront failed, using the Club window",tostring(err))
             end
-            draw(v,trial,marker,keyboard and letters or nil)
+            draw(v,trial,marker(),keyboard and letters or nil)
         end,
-        stop=function() pause("disabled"); hide() end,
+        stop=function() pause("disabled"); if not stopped then stopped=true; glue.stop() end end,
     }
 end

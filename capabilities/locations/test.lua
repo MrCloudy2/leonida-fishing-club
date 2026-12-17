@@ -696,4 +696,88 @@ case("N04: restricted sites keep closed tabs in the tabbed counter", function()
     w.frame(W.A); eq(w.commits, 0)
 end)
 
+-- N05 · natural approach ------------------------------------------------------------------
+-- A door counter at the origin facing west (heading 90): customers stand at negative x.
+local function door(extra)
+    local d = {id="key_lento", name="Door", services={shop=true, sell=true, pass=true, upgrade=true, talk=true},
+        radius=3, vertical=1.2, position={x=0, y=0, z=3}, measured=true, enabled=true,
+        facing=90, arc=60, look=75, pin=1.9}
+    for k, v in pairs(extra or {}) do d[k] = v end
+    local r = R.new({d})
+    local t = 0
+    local function feed(x, y, z, h, blocked)
+        t = t+100
+        return r:update({position={x=x, y=y, z=z, verified=true}, tick=t, session="s", heading=h, blocked=blocked})
+    end
+    return r, feed
+end
+
+case("N05: heading convention: 0 is +y, 90 is -x, turn is the smaller angle", function()
+    eq(R.heading(0, 1), 0); eq(math.floor(R.heading(-1, 0)+0.5), 90); eq(math.floor(R.heading(1, 0)+0.5), 270)
+    eq(R.turn(350, 10), 20); eq(R.turn(90, 270), 180)
+end)
+
+case("N05: a door counter opens only from its front, turned toward it", function()
+    local r, feed = door()
+    feed(-1, 0, 3, 270); eq(feed(-1, 0, 3, 270).id, "key_lento", "in front, facing the door")
+    eq(r:current().pin, 1.9); eq(r:current().facing, 90)
+    r:invalidate("t"); feed(1, 0, 3, 90); eq(feed(1, 0, 3, 90), nil, "behind the door (through the wall)")
+    r:invalidate("t"); feed(0, 1.5, 3, 180); eq(feed(0, 1.5, 3, 180), nil, "beside the door, outside the arc")
+    r:invalidate("t"); feed(-1, 0, 3, 90); eq(feed(-1, 0, 3, 90), nil, "back to the door")
+    r:invalidate("t"); feed(-1, 0, 3, nil); eq(feed(-1, 0, 3, nil), nil, "heading unknown")
+    r:invalidate("t"); feed(-1, 0, 4.5, 270); eq(feed(-1, 0, 4.5, 270), nil, "a floor above")
+    r:invalidate("t"); feed(-1, 0, 1.5, 270); eq(feed(-1, 0, 1.5, 270), nil, "water or a deck below")
+    r:invalidate("t"); feed(-1, 0, 3, 270, "water"); eq(feed(-1, 0, 3, 270, "water"), nil, "swimming in front")
+    r:invalidate("t"); feed(-2.9, 0, 3, 270); eq(feed(-2.9, 0, 3, 270).id, "key_lento", "inside 3 m")
+    r:invalidate("t"); feed(-3.2, 0, 3, 270); eq(feed(-3.2, 0, 3, 270), nil, "beyond 3 m")
+end)
+
+case("N05: once open, turning away keeps it; walking behind, into water or a vehicle drops it", function()
+    local r, feed = door()
+    feed(-1, 0, 3, 270); feed(-1, 0, 3, 270)
+    eq(feed(-1, 0, 3, 90).id, "key_lento", "turned round to look at the menu")
+    eq(feed(-1, 1.2, 3, 0).id, "key_lento", "a step aside within arc + margin")
+    eq(feed(-1, 0, 3, 270, "water"), nil, "water drops it")
+    feed(-1, 0, 3, 270); eq(r:current().id, "key_lento")
+    eq(feed(-1, 0, 3, 270, "vehicle"), nil, "a vehicle drops it")
+    feed(-1, 0, 3, 270); feed(0.5, 0.2, 3, 270)   -- through the door point to its back
+    eq(feed(1.0, 0, 3, 270), nil, "behind the counter")
+end)
+
+case("N05: a commit from behind the counter is refused before the ledger", function()
+    local r, feed = door()
+    feed(-1, 0, 3, 270); feed(-1, 0, 3, 270)
+    local stamp = r:stamp("sell")
+    eq(r:proximity(stamp, {x=-1, y=0, z=3, verified=true}, "supplier-1", "s", 1).site, "key_lento")
+    local _, why = r:proximity(stamp, {x=1.0, y=0.1, z=3, verified=true}, "supplier-1", "s", 1)
+    eq(why, "behind Door")
+end)
+
+case("N05: overrides carry facing, arc, look, pin and a name; bad values change nothing", function()
+    local list, errs = R.parse_overrides("locations v1\nsite key_lento 1 2 3 enable radius=3 vertical=1.2 facing=91.8 arc=60 look=75 pin=1.9 name=Isla_clubhouse\n")
+    eq(#errs, 0); eq(list[1].name, "Isla clubhouse"); eq(list[1].facing, 91.8)
+    local r = R.new(W.CATALOGUE)
+    eq(r:apply(list), 1); local s = r.sites.key_lento
+    eq(s.name, "Isla clubhouse"); eq(s.arc, 60.0); eq(s.look, 75.0); eq(s.pin, 1.9); eq(s.facing, 91.8)
+    for _, bad in ipairs({"facing=360", "arc=5", "look=10", "pin=9", "name=a/b"}) do
+        local l2, e2 = R.parse_overrides("locations v1\nsite lake_leonida 1 2 3 enable "..bad.."\n")
+        eq(#e2 + (#l2 > 0 and (r:apply(l2) == 0 and 1 or 0) or 0) >= 1, true, bad)
+    end
+    eq(r:blocked("lake_leonida"), "disabled", "nothing half applied")
+    local l3 = R.parse_overrides("locations v1\nsite lake_leonida 1 2 3 enable arc=60\n")
+    eq(r:apply(l3), 0, "arc without facing")
+end)
+
+case("N05: a fishing marker is one objective marker with the fishing style added", function()
+    local calls = {}
+    local vh = {marker_add=function(p, style) calls[#calls+1] = "add "..tostring(style); return 41 end,
+        marker_remove=function() return true end, joaat=function(n) return #n end,
+        native=function(n, id, h) calls[#calls+1] = n.." "..id.." "..h; return true end}
+    local a = M.vh(vh)
+    eq(a.add({x=1, y=2, z=3}, "fishing"), 41)
+    eq(#calls, 2); eq(calls[1], "add objective"); eq(calls[2], "MAP::_BLIP_ADD_STYLE 41 "..#M.FISHING)
+    vh.marker_add = function() return nil end
+    eq(a.add({x=1, y=2, z=3}, "fishing"), nil, "no marker, no style call")
+end)
+
 print(passed.." N03 location tests passed")

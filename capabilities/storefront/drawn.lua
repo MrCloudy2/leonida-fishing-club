@@ -5,7 +5,7 @@
 local dir=...
 local files={}
 for _,name in ipairs({"main.lua","supplier.lua","shopview.lua","dot.lua","quest.lua","shop.lua","ledger.lua",
-    "counter.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
+    "counter.lua","registry.lua","sites.lua","desk.lua","markers.lua","sitehooks.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
     local f=assert(io.open(dir.."/"..name))
     files[name]=f:read("a")
     f:close()
@@ -176,8 +176,8 @@ print("Drawn storefront (keyboard): letters, blocking and purchase OK")
 KB={up="I",down="K",left="J",right="L",a="E",b="Q"}
 launch({keyboard=true,keys="keys v1\nup=I\ndown=K\nleft=J\nright=L\na=E\nb=Q\n"})
 tick(nil,100,"PAGEDOWN");tick(nil,200);tick(nil,200)
-see("Browse Tackle & Supply");see("L");see("J");see("Q")
-tap("right");see("SELL FISH");see("E");see("I");see("K");absent("| P |")
+see("Browse Tackle & Supply");see("L");see("J")
+tap("right");see("SELL FISH");see("E");see("I");see("K");see("Q");absent("| P |")
 for _,k in ipairs(blocked) do assert(("IKJLEQ"):find(k,1,true),"blocked "..k) end
 KB={up="U",down="O",left="H",right="Y",a="P",b="B"}
 tap("right");see("Mark all legal fish")   -- the old Y does nothing now
@@ -197,9 +197,9 @@ launch()
 tick(nil,200);tick(nil,200);absent("Browse Tackle & Supply")
 for _=1,6 do tick(nil,200) end
 see("Browse Tackle & Supply")
--- B at the approach card leaves it alone. The hovering point shows only away from the counter.
-tap("b");absent("Browse Tackle & Supply");absent("TACKLE & SUPPLY")
-for _=1,10 do tick(nil,200) end;absent("Browse Tackle & Supply")
+-- N05: B at the approach card does nothing; the card always shows at the counter.
+tap("b");see("Browse Tackle & Supply")
+for _=1,10 do tick(nil,200) end;see("Browse Tackle & Supply")
 -- Walking off shows the distance; coming back brings the approach card without a key.
 far=true;tick(nil,200);see("TACKLE & SUPPLY");see("Fishing Club counter");absent("Browse")
 far=40;tick(nil,200);see("TACKLE & SUPPLY");see("40 m")
@@ -222,4 +222,4 @@ local seen=false
 for _,l in ipairs(logs) do seen=seen or l:find("whole pixels",1,true)~=nil end
 assert(seen,"GDI widths detected")
 whole=false
-print("Drawn storefront (N04b): automatic start and resume, dismissal, hovering point, hitch and GDI fonts OK")
+print("Drawn storefront (N04b): automatic start and resume, persistent approach card, hovering point, hitch and GDI fonts OK")

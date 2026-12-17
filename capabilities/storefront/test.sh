@@ -13,6 +13,8 @@ lua5.4 "$base/test.lua" "$d/bench/mods/scripts/Club"
 # N04 drawn storefront: the default fixture package (no alert client), pad, keyboard and rebinds.
 SCRIPTS_ONLY=1 "$base/package.sh" "$d/drawn" 1 2 3
 lua5.4 "$base/drawn.lua" "$d/drawn/mods/scripts/Club"
+# N05: the same package with a private locations.txt: door facing, second site, markers, restart.
+lua5.4 "$base/sites.lua" "$d/drawn/mods/scripts/Club"
 # The same layout over synthetic ledgers, rasterised at 720p and 1080p for both input styles.
 lua5.4 "$base/preview.lua" > "$d/scenes.jsonl"
 if python3 -c "import PIL" 2>/dev/null; then

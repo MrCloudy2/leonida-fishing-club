@@ -20,9 +20,10 @@ return function(vh, reg, markers)
         if n > 0 and vh.log then vh.log("Supplier markers: "..n.." stranded before the reload") end
     end
     local g = {}
-    function g.frame(position)
+    -- N05: heading (degrees, game convention) and blocked ("water", "vehicle") come with the sample.
+    function g.frame(position, heading, blocked)
         local t = now()
-        local act = reg:update({position=position, tick=t, session=session})
+        local act = reg:update({position=position, tick=t, session=session, heading=heading, blocked=blocked})
         if markers and t then
             markers:sync(markers:want(reg), t)
             if markers.changed and vh.keep then vh.keep(KEEP, markers:carry()); markers.changed = false end

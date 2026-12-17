@@ -14,7 +14,10 @@
 --  * Mod reload or disable removes the mod's listed markers. Upstream never tested save loads.
 local M = {}
 
-M.STYLES = {objective=true, friendly=true, safehouse=true}   -- never "waypoint"
+M.STYLES = {objective=true, friendly=true, safehouse=true, fishing=true}   -- never "waypoint"
+-- N05 · "fishing": an objective dot with the game's fishing activity style added. Live on VODKA
+-- 0.7.5 the fish drew on the minimap only, so the Club uses "objective" (both maps).
+M.FISHING = "blip_style_activity_fishing"
 M.WAYPOINT = 0x85C4987B
 M.RETRIES = 3            -- removal attempts per id, then the id is stranded and left alone
 M.ADD_RETRIES = 3        -- creation attempts per site and world, then no dot for that site
@@ -214,7 +217,7 @@ function M.wanted(reg)
     local out = {}
     for _, id in ipairs(reg:eligible()) do
         local s = reg.sites[id]
-        out[#out+1] = {id=id, position={x=s.position.x, y=s.position.y, z=s.position.z}}
+        out[#out+1] = {id=id, name=s.name, pin=s.pin, position={x=s.position.x, y=s.position.y, z=s.position.z}}
     end
     return out
 end
@@ -229,7 +232,21 @@ function M.vh(vh)
     local a = {
         add=function(p, style)
             assert(M.STYLES[style])
-            local id = vh.marker_add({x=p.x, y=p.y, z=p.z}, style)
+            local at = {x=p.x, y=p.y, z=p.z}
+            if style == "fishing" then
+                -- Live (N05): the fishing style alone drew on the minimap only, and adding the
+                -- objective style after it showed the pink dot on both maps. Try the reverse: the
+                -- objective dot first (drawn on both maps), then the fishing style on the same marker.
+                local id = vh.marker_add(at, "objective")
+                if math.type(id) ~= "integer" or id == 0 then return nil end
+                local hash = type(vh.joaat) == "function" and vh.joaat(M.FISHING)
+                if type(vh.native) == "function" and math.type(hash) == "integer" then
+                    local done, added = pcall(vh.native, "MAP::_BLIP_ADD_STYLE", id, hash)
+                    if vh.log then vh.log("Supplier marker", id, "fishing style added", tostring(done), tostring(added)) end
+                end
+                return id
+            end
+            local id = vh.marker_add(at, style)
             if math.type(id) == "integer" and id ~= 0 then return id end
         end,
         remove=function(id) return vh.marker_remove(id) == true end,

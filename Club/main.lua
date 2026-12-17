@@ -333,6 +333,46 @@ local binding=rawget(vh,"club_counter")
 local supplier
 local trial=rawget(vh,"club_fixture")==true
 local counterMod,desk,deskAt,deskText,dot
+-- N05: the walk-up supplier picks its counter from the location registry. desk is then the
+-- registry's Desk (one counter for the live site and generation); reg is the registry.
+local reg
+local function module(name)
+    local text=vh.read_file(name)
+    local fn=text and load(text,"="..name,"t")
+    local ok,m=false,nil
+    if fn then ok,m=pcall(fn) end
+    if not ok or m==nil then error(name.." unavailable") end
+    return m
+end
+-- The catalogue, Key Lento's host position, then the private measured overrides (locations.txt,
+-- "locations v1"). A file with any error is ignored whole: no site is half measured.
+local function locations(at)
+    local R,M=module("registry.lua"),module("markers.lua")
+    local function baseline()
+        local registry=R.new(module("sites.lua"))
+        if not registry:adopt_host("key_lento",at) then error("Key Lento position refused") end
+        return registry
+    end
+    local r=baseline()
+    local text=vh.read_file("locations.txt")
+    if text then
+        local list,errors=R.parse_overrides(text)
+        if #errors>0 then vh.log("locations.txt ignored",errors[1])
+        else
+            local applied=r:apply(list)
+            if #r.errors>0 then
+                vh.log("locations.txt ignored",r.errors[1])
+                r=baseline()
+            else vh.log("Locations",applied,"site override(s)") end
+        end
+    end
+    for _,e in ipairs(r.errors) do vh.log("Location error",e) end
+    local adapter=M.vh(vh)
+    -- N05 live: the fishing style draws on the minimap only; the objective dot shows on both maps.
+    local marks=adapter and M.new(adapter,{style="objective",session=vh.session and vh.session()})
+    local glue=module("sitehooks.lua")(vh,r,marks)
+    return {reg=r,glue=glue,marks=marks,points=function() return M.wanted(r) end,cap=shop.supplier.radius}
+end
 local function host(name,...)
     local fn=type(binding)=="table" and rawget(binding,name)
     if type(fn)~="function" then return nil end
@@ -416,10 +456,17 @@ local function counterCommit(e)
     -- A pass term starts at the game minute measured now, never at a cached one.
     local now=commitMinute()
     if not now and type(e.quote)=="table" and e.quote.kind=="pass" then return "refused" end
-    local dx,dy,dz=at.x-deskAt.x,at.y-deskAt.y,at.z-deskAt.z
-    local ctx={owner=view.owner,session=run,tick=tick,minute=now,channel="shop",
-        proximity={supplier=shop.supplier.id,session=run,tick=tick,
-            metres=math.sqrt(dx*dx+dy*dy+dz*dz),verified=true}}
+    local proximity
+    if reg then
+        -- N05: the commit's recorded site and generation, once, then the live site check.
+        local stamp,why=desk:authorize(e)
+        if stamp then proximity,why=reg:proximity(stamp,at,shop.supplier.id,run,tick) end
+        if not proximity then vh.log("Counter refused",tostring(why)) return "refused" end
+    else
+        local dx,dy,dz=at.x-deskAt.x,at.y-deskAt.y,at.z-deskAt.z
+        proximity={supplier=shop.supplier.id,session=run,tick=tick,metres=math.sqrt(dx*dx+dy*dy+dz*dz),verified=true}
+    end
+    local ctx={owner=view.owner,session=run,tick=tick,minute=now,channel="shop",proximity=proximity}
     local v,why=ledger.confirm(store,cat,view,e.quote,ctx)
     if v then
         adopt(v)
@@ -433,7 +480,8 @@ local function counterCommit(e)
     end
     -- The write may have landed. Read back once: continue only on the exact receipt.
     local n=id.owner==view.owner and open(id)
-    if n and holds(n.state,e.receipt) and desk.pending and desk:judge(n.state,desk.pending)=="committed" then
+    local c=reg and desk:pending() or (not reg and desk)
+    if n and holds(n.state,e.receipt) and c and c.pending and c:judge(n.state,c.pending)=="committed" then
         adopt(n)
         return shop.encode(n.state)==shop.encode(e.state) and n.state or nil
     end
@@ -448,8 +496,10 @@ local function counterFrame()
         if not binding then
             local at=point(rawget(vh,"club_supplier"))
             if not at then return end
+            local place=locations(at)
+            reg=place.reg
             local init=assert(load(assert(vh.read_file("supplier.lua")),"=supplier.lua","t"))()
-            supplier=init(at,shop.supplier.radius,trial)
+            supplier=init(place,trial)
             binding=supplier
         end
         deskAt=point(host("location"))
@@ -463,7 +513,9 @@ local function counterFrame()
             counterMod=m
         end
         -- N04: the walk-up supplier shows the tabbed storefront. A custom host keeps the flat list.
-        desk=counterMod.new{shop=shop,catalogue=cat,counter=deskAt,tabs=supplier~=nil}
+        if reg then
+            desk=module("desk.lua").new{registry=reg,counter=counterMod,shop=shop,catalogue=cat,tabs=true}
+        else desk=counterMod.new{shop=shop,catalogue=cat,counter=deskAt} end
         -- QUEST02: Dot's first delivery rides on the supplier only. Without quest files, none.
         if supplier and vh.read_file("dot.lua") and vh.read_file("quest.lua") then
             local init=assert(load(vh.read_file("dot.lua"),"=dot.lua","t"))()
@@ -490,22 +542,35 @@ local function counterFrame()
         eligible=usable and ok,why=usable and why or "Club needs review"}
     local events=inputs()
     local talk
-    if dot then talk,events=dot.route(events,desk.screen=="closed") end
-    local shown,effects=desk:step(env,events)   -- closed unless usable; keys still tracked
+    local screen=reg and desk:screen() or desk.screen
+    -- Dot lives at Key Lento only.
+    local dock=not reg or reg.active=="key_lento"
+    if dot then talk,events=dot.route(events,screen=="closed" and dock) end
+    local shown,effects
+    if reg then
+        shown,effects=desk:frame(env,events)
+        shown=shown or {screen="closed",title="Club tackle counter",info={},rows={},notice=desk.notice}
+    else shown,effects=desk:step(env,events) end   -- closed unless usable; keys still tracked
     for _,e in ipairs(effects) do
         local stored=counterCommit(e)
         if stored=="refused" then desk:acknowledge(e.token,nil)
         elseif stored then desk:acknowledge(e.token,stored) end
         display()
-        if desk.screen=="pending" or desk.screen=="result" then shown=desk:render(env,nil) end
+        local c=reg and desk.desk or desk
+        if c and (c.screen=="pending" or c.screen=="result") then
+            shown=c:render(env,nil)
+            if reg then shown.title=desk.bound and desk.bound.name or shown.title end
+        end
     end
     if dot then
         local at=measured()
-        local near=at and deskAt and ((at.x-deskAt.x)^2+(at.y-deskAt.y)^2+(at.z-deskAt.z)^2)<=shop.supplier.radius^2
+        local near
+        if reg then near=dock and at~=nil and reg:current()~=nil
+        else near=at and deskAt and ((at.x-deskAt.x)^2+(at.y-deskAt.y)^2+(at.z-deskAt.z)^2)<=shop.supplier.radius^2 end
         local ped=vh.native("PLAYER::PLAYER_PED_ID")
         local phone=ped and vh.native("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK",ped,false)
         if type(phone)~="boolean" then phone=nil end
-        dot.frame(talk,near and desk.screen=="closed",phone)
+        dot.frame(talk,near and (reg and desk:screen() or desk.screen)=="closed",phone)
         shown=dot.paint(shown)
     end
     if supplier then return supplier.paint(shown) end
