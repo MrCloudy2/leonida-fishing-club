@@ -233,20 +233,17 @@ function M.vh(vh)
             assert(M.STYLES[style])
             local at = {x=p.x, y=p.y, z=p.z}
             if style == "fishing" then
+                -- Live (N05): the fishing style alone drew on the minimap only, and adding the
+                -- objective style after it showed the pink dot on both maps. Try the reverse: the
+                -- objective dot first (drawn on both maps), then the fishing style on the same marker.
+                local id = vh.marker_add(at, "objective")
+                if math.type(id) ~= "integer" or id == 0 then return nil end
                 local hash = type(vh.joaat) == "function" and vh.joaat(M.FISHING)
-                local ok, id = false, nil
-                if math.type(hash) == "integer" then ok, id = pcall(vh.marker_add, at, hash) end
-                if ok and math.type(id) == "integer" and id ~= 0 then
-                    -- Live (N05): the fishing style drew on the minimap only. Ask the game to add the
-                    -- objective style to the same marker so the pause map shows it too. Still one marker.
-                    local obj = vh.joaat("blip_style_objective")
-                    if type(vh.native) == "function" and math.type(obj) == "integer" then
-                        local done, added = pcall(vh.native, "MAP::_BLIP_ADD_STYLE", id, obj)
-                        if vh.log then vh.log("Supplier marker", id, "objective style added", tostring(done), tostring(added)) end
-                    end
-                    return id
+                if type(vh.native) == "function" and math.type(hash) == "integer" then
+                    local done, added = pcall(vh.native, "MAP::_BLIP_ADD_STYLE", id, hash)
+                    if vh.log then vh.log("Supplier marker", id, "fishing style added", tostring(done), tostring(added)) end
                 end
-                style = "objective"
+                return id
             end
             local id = vh.marker_add(at, style)
             if math.type(id) == "integer" and id ~= 0 then return id end
