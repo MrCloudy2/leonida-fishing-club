@@ -10,7 +10,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 |---|---|---|
 | [N01 · Native tackle shop](tasks/N01.md) | Assigned · exclusive live | Native storefront |
 | [N02 · Contextual interaction](tasks/N02.md) | Assigned · offline | Browse and Talk |
-| [N03 · Multiple suppliers](tasks/N03.md) | Assigned · offline | Locations and markers |
+| [N03 · Multiple suppliers](tasks/N03.md) | Offline tests passed · sites disabled | Locations and markers |
 | [QUEST02 · Play Dot’s first delivery](tasks/QUEST02.md) | [Merged #35](capabilities/quest/README.md) · live fixture | Dock and phone quest |
 | [E01d · Keep observer for V02](tasks/E01d.md) | [Merged #34](capabilities/keep/observer/README.md) · offline verified | Stow evidence |
 | [E02h · Playable Key Lento supplier](tasks/E02h.md) | Merged #33 · live fixture | Dock loop |
