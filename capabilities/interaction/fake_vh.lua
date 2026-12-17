@@ -4,6 +4,12 @@
 -- next frame, and vh.emit reaches every mod. One World holds the game; each mod gets its own vh.
 local F = {}
 
+-- Entities are opaque vh.entity userdata in 0.13, compared with __eq. Each read returns a new
+-- object, so only == (never rawequal or integer checks) can match them.
+local ENTITY = {__eq = function(a, b) return a.handle == b.handle end,
+    __tostring = function(e) return "entity " .. e.handle end}
+function F.entity(handle) return setmetatable({handle = handle}, ENTITY) end
+
 local World = {}
 World.__index = World
 
@@ -44,7 +50,7 @@ end
 function World:native(name, ...)
     if self.fail[name] then error("native failed: " .. name) end
     local a = {...}
-    if name == "PLAYER::PLAYER_PED_ID" then return self.ped end
+    if name == "PLAYER::PLAYER_PED_ID" then return F.entity(self.ped) end
     if name == "PLAYER::GET_PLAYER_INDEX" then return self.player end
     if name == "ENTITY::IS_ENTITY_DEAD" then return self.dead end
     if name == "PED::IS_PED_IN_ANY_VEHICLE" then assert(#a == 4); return self.vehicle end
@@ -58,7 +64,7 @@ function World:native(name, ...)
     if name == "PLAYER::IS_PLAYER_TARGETTING_ANYTHING" then return self.target ~= nil end
     if name == "PLAYER::GET_PLAYER_TARGET_ENTITY" then
         if not self.target then return false end
-        a[2].value = self.target
+        a[2].value = type(self.target) == "number" and F.entity(self.target) or self.target
         return true
     end
     if name == "PAD::IS_CONTROL_PRESSED" then

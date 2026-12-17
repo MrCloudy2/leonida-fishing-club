@@ -27,6 +27,7 @@ local function setup(o)
     local busy = o.busy
     local ad = A.new(m.vh, {owner = o.folder or "club", shops = function() return shops end,
         busy = busy == nil and function() return false end or busy, remap = o.remap, mission = o.mission,
+        armed = o.armed, trial_y = o.trial_y,
         on_intent = function(i) got[#got + 1] = i end})
     m.vh.on_frame(function() ad.frame() end)
     local t = {w = w, m = m, ad = ad, got = got, shops = shops}
@@ -49,12 +50,20 @@ case("approach shows the hold prompt, hold shows options", function()
     eq(t.ad.view.state, "options")
     eq(t.w.blocks.pad, 1, "pad navigation captured")
     local text = table.concat(t.m.draws, "|")
-    assert(text:find("Y / Triangle or D%-pad Right   Browse"), text)
+    assert(text:find("D%-pad Right   Browse"), text)
+    assert(not text:find("Y / Triangle"), "Y is not offered by default")
     assert(text:find("D%-pad Left   Talk"), text)
 end)
 
-case("Y browses with stable id, generation and token; handoff drains Y", function()
+case("Y is off by default: it browses nothing and the game still sees it", function()
     local t = setup()
+    t.hold(); t.tap("y")
+    eq(#t.got, 0); eq(t.ad.view.state, "options")
+end)
+
+case("trial Y browses with stable id, generation and token; handoff drains Y", function()
+    local t = setup({trial_y = true})
+    assert(t.m.logs[1]:find("trial: Y browses and also reaches the game"), t.m.logs[1])
     t.hold(); t.run(10)
     t.pad("y", true); t.run(1)
     eq(#t.got, 1); local i = t.got[1]
@@ -102,9 +111,9 @@ end)
 case("chords are refused until everything is released", function()
     local t = setup()
     t.hold(); t.run(10)
-    t.pad("y", true); t.pad("left", true); t.run(3)
+    t.pad("right", true); t.pad("left", true); t.run(3)
     eq(#t.got, 0); eq(t.ad.view.chord, true)
-    t.pad("y", false); t.run(2); eq(#t.got, 0, "remaining Left is not an edge")
+    t.pad("right", false); t.run(2); eq(#t.got, 0, "remaining Left is not an edge")
     t.pad("left", false); t.run(2)
     t.tap("left"); eq(t.kinds(), "talk")
 end)
@@ -149,9 +158,9 @@ case("two controllers merge: one player's hold, another's chord is refused", fun
     local t = setup()
     t.w.pads[2] = {}
     t.hold(); t.run(10)
-    t.w.pads[2].y = true; t.w.pads[1].left = true; t.run(2)
-    eq(#t.got, 0, "merged Y + Left is a chord")
-    t.w.pads[2].y = false; t.w.pads[1].left = false; t.run(10)
+    t.w.pads[2].right = true; t.w.pads[1].left = true; t.run(2)
+    eq(#t.got, 0, "merged Right + Left is a chord")
+    t.w.pads[2].right = false; t.w.pads[1].left = false; t.run(10)
     t.w.pads[2].right = true; t.run(1)
     eq(t.kinds(), "browse", "second pad acts for the merged player (limitation)")
 end)
@@ -260,15 +269,66 @@ case("weapons, vehicles, missions, faded screens and unknowns disable capture", 
     blocked(function(t) t.w.mouse = nil end, "window not in front")
     blocked(function(t) t.w.fail["PLAYER::IS_PLAYER_TARGETTING_ANYTHING"] = true end, "target unknown")
     blocked(function(t) t.w.target = 555 end, "another NPC")
+    blocked(function(t) t.w.target = 555; t.w.fail["PLAYER::GET_PLAYER_TARGET_ENTITY"] = true end, "target entity unreadable")
     local u = setup({busy = function() return nil end}); u.hold(); eq(u.ad.view.why, "another menu unknown")
     local v = setup({mission = function() return true end}); v.hold(); eq(v.ad.view.why, "mission")
 end)
 
 case("focus locked on the shop's own clerk is allowed", function()
-    local t = setup({shops = {{id = "key_lento", generation = 1, x = 0, y = 2, z = 10, entity = 555,
+    local t = setup({shops = {{id = "key_lento", generation = 1, x = 0, y = 2, z = 10, entity = F.entity(555),
         services = {browse = true, talk = true}}}})
     t.w.target = 555; t.hold(); t.tap("left")
     eq(t.kinds(), "talk")
+    -- Any opaque userdata works through ==, as ViceHook's vh.entity does.
+    local u = setup({shops = {{id = "key_lento", generation = 1, x = 0, y = 2, z = 10, entity = io.stdout,
+        services = {browse = true}}}})
+    u.w.target = io.stdout; u.hold(); u.tap("right")
+    eq(u.kinds(), "browse")
+end)
+
+case("another listed shop's clerk does not unlock this shop", function()
+    local shops = {
+        {id = "key_lento", generation = 1, x = 0, y = 2, z = 10, services = {browse = true}},
+        {id = "harbor_cafe", generation = 1, x = 0, y = -2, z = 10, entity = F.entity(900), services = {browse = true}},
+    }
+    local t = setup({shops = shops})
+    t.w.target = 900; t.hold(); t.tap("right")
+    eq(#t.got, 0); eq(t.ad.view.why, "focused on someone else"); eq(t.w.blocks.pad, nil)
+    shops[1].entity = F.entity(901); t.pad("lt", 0); t.run(12); t.hold(); t.tap("right")
+    eq(#t.got, 0, "a different clerk")
+    t.w.target = nil; t.pad("lt", 0); t.run(12); t.hold(); t.tap("right")
+    eq(t.kinds(), "browse", "no lock is fine")
+end)
+
+case("opt.armed false allows, true or unknown blocks", function()
+    local t = setup({armed = function() return false end}); t.hold(); t.tap("right"); eq(t.kinds(), "browse")
+    local u = setup({armed = function() return true end}); u.hold(); eq(u.ad.view.why, "armed")
+    local v = setup({armed = function() return nil end}); v.hold(); eq(v.ad.view.why, "armed unknown")
+    local x = setup({armed = function() error("boom") end}); x.hold(); eq(x.ad.view.why, "armed unknown")
+end)
+
+case("a generation change while holding needs a fresh, settled hold", function()
+    local t = setup()
+    t.pad("lt", 1); t.run(10)
+    t.shops[1].generation = 2; t.run(20); t.tap("right")
+    eq(#t.got, 0, "no browse for the new generation from the old hold")
+    eq(t.ad.view.state, "blocked")
+    t.pad("lt", 0); t.run(12); t.hold(); t.tap("right")
+    eq(t.got[1].generation, 2)
+end)
+
+case("a choice inside the release debounce is refused", function()
+    local t = setup()
+    t.hold(); t.pad("lt", 0); t.tap("right")
+    eq(#t.got, 0, "no browse within 60 ms of release"); t.run(3)
+    eq(t.kinds(), "cancel"); eq(t.got[1].reason, "released")
+end)
+
+case("unknown key names are refused at remap time", function()
+    local _, why = B.remap(B.PROFILES.keyboard, {browse = {{key = "ARROWRIGHT"}}})
+    eq(why, "browse: unknown key name ARROWRIGHT")
+    for _, k in ipairs({"RIGHT", "BACK", "F13", "NUMPAD5", "K", "0xC3", "PAGEDOWN"}) do eq(B.keyName(k), true, k) end
+    for _, k in ipairs({"F25", "0x00", "right", "NUMPAD", ""}) do eq(B.keyName(k), false, k) end
 end)
 
 case("ViceMenu, Start, RB and pause gaps abort options", function()
@@ -320,7 +380,7 @@ case("remaps: valid ones apply, reserved inputs fall back to the default", funct
     local ok, why = B.validate(B.remap(B.PROFILES.pad, {talk = {{pad = "up"}}}))
     eq(ok, true, "remap returns the base on failure")
     local _, why2 = B.remap(B.PROFILES.pad, {talk = {{pad = "up"}}}); eq(why2, "talk: reserved pad input up")
-    local _, why3 = B.remap(B.PROFILES.pad, {talk = {{pad = "y"}}}); eq(why3, "talk: shares pad:y with browse")
+    local _, why3 = B.remap(B.PROFILES.pad, {talk = {{pad = "right"}}}); eq(why3, "talk: shares pad:right with browse")
     local _, why4 = B.remap(B.PROFILES.keyboard, {browse = {{key = "ESCAPE"}}}); eq(why4, "browse: reserved key ESCAPE")
     local _, why5 = B.remap(B.PROFILES.pad, {focus = {pad = "lt", press = 0.3, release = 0.5}})
     assert(why5 and why5:find("thresholds"), tostring(why5))

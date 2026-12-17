@@ -2,11 +2,14 @@
 -- with two synthetic shops: Key Lento (K, browse + talk) and Harbor Cafe (C, browse only).
 --   lua5.4 preview.lua            play from stdin (type "help")
 --   lua5.4 preview.lua -s "cmds"  run a ;-separated script and print the final screen
+--   add -y first to opt in to the trial Y browse (Y also reaches the game)
 local dir = (arg and arg[0] or ""):match("^(.*)/[^/]*$") or "."
 package.path = dir .. "/?.lua;" .. package.path
 local A = require("vicehook")
 local F = require("fake_vh")
 
+local trialY = arg[1] == "-y"
+if trialY then table.remove(arg, 1) end
 local w = F.world()
 w.pos = {x = 0, y = -1, z = 10}
 local heading = 0
@@ -19,6 +22,7 @@ local shops = {
 local m = w:mod("preview")
 local log, menu = {}, nil
 local ad = A.new(m.vh, {owner = "preview", shops = function() return shops end, busy = function() return false end,
+    trial_y = trialY,
     on_intent = function(i)
         log[#log + 1] = ("%s %s gen %d token %d%s"):format(i.kind, i.shop, i.generation, i.token,
             i.reason and (" (" .. i.reason .. ")") or "")

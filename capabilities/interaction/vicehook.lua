@@ -35,6 +35,11 @@ function A.new(vh, opt)
     local profiles, notes = {}, {}
     for _, device in ipairs({"pad", "keyboard"}) do
         local base = B.PROFILES[device]
+        -- Y to browse leaks to the game in 0.13: only an explicit trial opt-in adds it.
+        if device == "pad" and opt.trial_y == true then
+            base = B.remap(base, B.TRIAL_Y)
+            notes[#notes + 1] = "trial: Y browses and also reaches the game"
+        end
         local p, why = base, nil
         if opt.remap and opt.remap[device] then p, why = B.remap(base, opt.remap[device]) end
         if why then notes[#notes + 1] = device .. " remap refused: " .. why end
@@ -86,7 +91,8 @@ function A.new(vh, opt)
         return flowMission
     end
 
-    -- The player entity the game is locked on to, false for none, nil when unreadable.
+    -- The entity the game's own focus is locked on to: an opaque vh.entity (userdata, compared
+    -- with ==), false for none, nil when unreadable.
     local function lockedOn()
         local player = call("PLAYER::GET_PLAYER_INDEX")
         if math.type(player) ~= "integer" then return nil end
@@ -94,16 +100,15 @@ function A.new(vh, opt)
         if any == nil then return nil end
         if not any then return false end
         local ok, buf = pcall(vh.buffer, 16)
-        if not ok then return nil end
-        if bool("PLAYER::GET_PLAYER_TARGET_ENTITY", player, buf) ~= true then return nil end
-        local ok2, e = pcall(buf.entity, buf, 0)
-        if ok2 and math.type(e) == "integer" and e ~= 0 then return e end
+        if not ok or bool("PLAYER::GET_PLAYER_TARGET_ENTITY", player, buf) ~= true then return nil end
+        local ok2, e = pcall(function() return buf:entity(0) end)
+        if ok2 and e ~= nil and type(e) ~= "boolean" and type(e) ~= "string" then return e end
         return nil
     end
 
     -- Hard checks hold in every state, including while a handed-off menu is open.
     -- Soft checks guard only capture: aim, other people, this mod's other menus, other mods.
-    local function eligibility(shops)
+    local function eligibility()
         local ped = call("PLAYER::PLAYER_PED_ID")
         if ped == nil then return nil, nil, "no player" end
         local checks = {
@@ -127,7 +132,7 @@ function A.new(vh, opt)
         local safe, why = judge(checks)
         local p, f = vec(call("ENTITY::GET_ENTITY_COORDS", ped, true)), vec(call("ENTITY::GET_ENTITY_FORWARD_VECTOR", ped))
         local player = p and f and {x = p.x, y = p.y, z = p.z, fx = f.x, fy = f.y} or nil
-        if safe ~= true then return safe, safe, why, player end
+        if safe ~= true then return safe, safe, why, player, false end
         local busy
         if type(opt.busy) == "function" then
             local ok, v = pcall(opt.busy)
@@ -148,25 +153,17 @@ function A.new(vh, opt)
         local armed
         if type(opt.armed) == "function" then
             local ok, v = pcall(opt.armed, ped)
-            armed = ok and v or nil
+            if ok then armed = v end
         else
             armed = bool("WEAPON::IS_PED_ARMED", ped, 7)
         end
         if type(armed) ~= "boolean" then armed = nil end
         local soft = {{"armed", armed, false}, {"another menu", busy, false}, {"another shop prompt", foreign, false}}
         local eligible, why2 = judge(soft)
-        if eligible then
-            -- The game's own focus may lock on to a person. Only the shop's own clerk counts.
-            local target = lockedOn()
-            if target == nil then
-                eligible, why2 = nil, "focus target unknown"
-            elseif target then
-                local mine = false
-                for _, s in ipairs(shops) do if type(s) == "table" and s.entity == target then mine = true end end
-                if not mine then eligible, why2 = false, "focused on someone else" end
-            end
-        end
-        return eligible, safe, why2, player
+        -- The core compares the lock with the selected shop's own clerk only.
+        local locked = lockedOn()
+        if eligible and locked == nil then eligible, why2 = nil, "focus target unknown" end
+        return eligible, safe, why2, player, locked
     end
 
     local function shopList()
@@ -231,11 +228,11 @@ function A.new(vh, opt)
             if k.focus then device, reader, input = "keyboard", profiles.keyboard, k end
         end
         local shops = shopList()
-        local eligible, safe, why, player = eligibility(shops)
+        local eligible, safe, why, player, locked = eligibility()
         local view, intents = machine:frame({tick = vh.ticks(), connected = reader.present(raw), device = device,
             eligible = eligible, safe = safe, why = why, player = player, targets = shops,
             focus = input.focus, browse = input.browse, talk = input.talk, cancel = input.cancel,
-            conflict = input.conflict})
+            conflict = input.conflict, locked = locked})
         session = (view.state == "holding" or view.state == "options" or view.state == "handoff") and device or nil
         self.view, self.device = view, device
         -- Capture: the pad navigation mask and bound keys, only while options are visible or a

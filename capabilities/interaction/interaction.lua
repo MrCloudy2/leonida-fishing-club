@@ -44,8 +44,12 @@ function M.target(t)
         if n < 1e-3 then return nil, "bad front" end
         f = {x = fx / n, y = fy / n}
     end
+    -- The clerk: an opaque game entity (ViceHook userdata compared with ==) or an integer handle.
     local entity = rawget(t, "entity")
-    if entity ~= nil and math.type(entity) ~= "integer" then return nil, "bad entity" end
+    local kind = type(entity)
+    if entity ~= nil and kind ~= "userdata" and kind ~= "table" and math.type(entity) ~= "integer" then
+        return nil, "bad entity"
+    end
     return {id = id, generation = gen, x = x + 0.0, y = y + 0.0, z = z + 0.0, radius = r,
         services = {browse = browse, talk = talk}, label = label or id, front = f, entity = entity}
 end
@@ -145,7 +149,8 @@ local function view(self, t, extra)
 end
 
 -- One frame. s = {tick, connected, device, eligible, safe, why, player={x,y,z,fx,fy}, targets,
--- focus, browse, talk, cancel, conflict}. eligible: every capture check passed (true, else false
+-- focus, browse, talk, cancel, conflict, locked}. locked: the entity the game's own focus is on,
+-- or false for none; only the chosen shop's own clerk may be focused. eligible: every capture check passed (true, else false
 -- or nil for unknown). safe: the hard subset that must still hold while a menu is handed off.
 -- Returns the view and a list of intents.
 function M:frame(s)
@@ -214,6 +219,7 @@ function M:frame(s)
 
     local t = ses and self.current or choose(self, s, targets)
     if not t then
+        if self.state == "holding" then self.state = "blocked" end
         if self.state ~= "blocked" then self.state = "idle" end
         self.current = nil
         if self.state == "blocked" and neutral then self.state, self.why = "idle", nil end
@@ -223,6 +229,17 @@ function M:frame(s)
         self.why = nil   -- a different shop: earlier reasons no longer apply
     end
     self.current = t
+    -- The game may lock its focus on a person. Only this shop's own clerk counts.
+    if s.locked ~= nil and s.locked ~= false and not (t.entity ~= nil and s.locked == t.entity) then
+        abort(self, out, "focused on someone else")
+        return view(self, t), out
+    end
+    -- A hold belongs to one shop, generation and device. Any change needs a fresh, settled hold.
+    if self.state == "holding" and (t.id ~= self.hold.shop or t.generation ~= self.hold.generation
+        or s.device ~= self.hold.device) then
+        self.state, self.why = "blocked", "shop changed"
+        return view(self, t), out
+    end
 
     if self.state == "blocked" then
         if not neutral then return view(self, t), out end
@@ -238,6 +255,7 @@ function M:frame(s)
         -- A hold starts only from a settled, fully released controller.
         if edge.focus and wasNeutral and not (s.browse or s.talk or s.cancel) then
             self.state, self.holdAt, self.releasedAt = "holding", now, nil
+            self.hold = {shop = t.id, generation = t.generation, device = s.device}
         else
             return view(self, t), out
         end
@@ -284,7 +302,8 @@ function M:frame(s)
         end
         return view(self, t, extra)
     end
-    if not ses.armed or ses.chord then return show({chord = ses.chord or nil}), out end
+    -- A choice needs focus held right now, not a release still inside its debounce.
+    if not ses.armed or ses.chord or not s.focus then return show({chord = ses.chord or nil}), out end
     if edge.cancel then
         abort(self, out, "back")
         return view(self, t), out

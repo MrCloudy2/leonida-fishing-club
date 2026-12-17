@@ -23,13 +23,15 @@ B.CONFLICT_KEYS = {"END", "F4", "ESCAPE", "INSERT", "F10"}
 B.GLYPH = {a = "A / Cross", b = "B / Circle", x = "X / Square", y = "Y / Triangle", lb = "LB / L1",
     left = "D-pad Left", right = "D-pad Right", down = "D-pad Down", lt = "LT / L2", ls = "L3", rs = "R3"}
 
--- Owner hypothesis: hold LT/L2 unarmed facing the clerk, Y/Triangle to browse. Y is not blockable
--- in 0.13 and reaches the game. D-pad Right (browse) and Left (talk) are the mappings verified at
--- Key Lento in E02h and QUEST02, and are blocked while options are visible.
+-- Owner hypothesis: hold LT/L2 unarmed facing the clerk. D-pad Right (browse) and Left (talk) are
+-- the mappings verified at Key Lento in E02h and QUEST02, and are blocked while options are
+-- visible. Y/Triangle to browse is the owner's other hypothesis, but 0.13 cannot block Y, so it
+-- reaches the game (vehicle entry and other context actions). It is a trial-only opt-in: B.TRIAL_Y.
+B.TRIAL_Y = {browse = {{pad = "right"}, {pad = "y"}}}
 B.PROFILES = {
     pad = {name = "pad", device = "pad",
         focus = {pad = "lt", press = 0.6, release = 0.35},
-        browse = {{pad = "y"}, {pad = "right"}},
+        browse = {{pad = "right"}},
         talk = {{pad = "left"}},
         cancel = {{pad = "b"}}},
     keyboard = {name = "keyboard", device = "keyboard",
@@ -40,7 +42,19 @@ B.PROFILES = {
 }
 
 local ACTIONS = {"browse", "talk", "cancel"}
-local KEYNAME = "^[A-Z0-9_]+$"
+-- Key names ViceHook 0.13 accepts (menu/settings.h vkFromName at 253970c).
+local NAMED = {}
+for _, k in ipairs({"RETURN", "ENTER", "ESCAPE", "SPACE", "TAB", "BACK", "INSERT", "DELETE", "HOME", "END",
+    "PRIOR", "PAGEUP", "NEXT", "PAGEDOWN", "UP", "DOWN", "LEFT", "RIGHT", "MULTIPLY", "ADD", "SUBTRACT",
+    "DIVIDE", "DECIMAL"}) do NAMED[k] = true end
+function B.keyName(k)
+    if type(k) ~= "string" then return false end
+    if NAMED[k] or k:match("^[A-Z0-9]$") or k:match("^NUMPAD%d$") then return true end
+    local f = tonumber(k:match("^F(%d%d?)$"))
+    if f then return f >= 1 and f <= 24 end
+    local h = k:match("^0x(%x%x?)$")
+    return h ~= nil and tonumber(h, 16) > 0
+end
 
 local function sourceKey(src)
     if src.pad then return "pad:" .. src.pad end
@@ -60,7 +74,7 @@ local function checkSource(device, src, focus)
         if B.PAD_AXES[src.pad] and not focus then return "triggers only hold focus" end
     elseif src.key ~= nil then
         if device ~= "keyboard" then return "key binding in a pad profile" end
-        if type(src.key) ~= "string" or not src.key:match(KEYNAME) then return "bad key name" end
+        if not B.keyName(src.key) then return "unknown key name " .. tostring(src.key) end
         if B.RESERVED_KEYS[src.key] then return "reserved key " .. src.key end
     elseif src.mouse ~= nil then
         if device ~= "keyboard" then return "mouse binding in a pad profile" end
