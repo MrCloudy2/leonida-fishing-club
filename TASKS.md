@@ -10,7 +10,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 |---|---|---|
 | [E02h · Playable Key Lento supplier](tasks/E02h.md) | Assigned · exclusive live | Dock loop |
 | [E01c · Licensed Keep through sale](tasks/E01c.md) | Assigned · offline | Inventory integration |
-| [QUEST01 · First delivery](tasks/QUEST01.md) | Assigned · offline | Quest preview |
+| [QUEST01 · First delivery](tasks/QUEST01.md) | Merged #31 · offline | Quest preview |
 | [V01 — ViceHook 0.10.1](tasks/V01.md) | [Merged #27](research/vicehook.md) · verified on VODKA 0.7.5 | Runtime migration |
 | V02 — ViceHook 0.13.0 | [Merged #30](research/vicehook.md) · verified on VODKA 0.7.5 | Integrated supplier |
 | [S01 — Save isolation and payment recovery](tasks/S01.md) | [Merged #1](https://github.com/MrCloudy2/leonida-fishing-club/pull/1) · offline only | 0.4 ledger design and migration tests |
