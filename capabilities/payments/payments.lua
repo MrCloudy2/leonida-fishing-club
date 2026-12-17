@@ -369,7 +369,11 @@ local function inspect(raw, rawAnchor)
 end
 
 -- Load or enrol. Returns the handle's mode: "off", "on" or "review", and a reason.
-function H:load()
+-- Opens the stored journal. Never enrols: a first enrolment is the explicit H:enrol().
+-- The ledger keeps the enrolment epoch (state.pay) as evidence independent of payments.txt and
+-- its anchor, so losing both files after a debit locks instead of starting a fresh journal.
+-- Returns the handle's mode: "off", "on" or "review", and a reason.
+function H:load(enrolling)
     local id = who(self)
     if not id then return "off", "owner unknown" end
     local caps = self.adapter.caps()
@@ -386,33 +390,35 @@ function H:load()
     self.id, self.view = id, v
     self.text, self.anchorText = raw, rawAnchor
     if not j then
-        -- Enrol once. Cash receipts in the ledger mean an earlier journal existed: never restart.
+        if v.state.pay ~= nil and not enrolling then
+            self.mode, self.review = "review", "payments journal missing"
+            return "review", self.review
+        end
+        -- Cash receipts in the ledger mean an earlier journal existed: never start again.
         for _, r in ipairs(v.state.receipts) do
             if r.payout or r.charge or r.kind == "withdraw" then
                 self.mode, self.review = "review", "payments journal missing"
                 return "review", self.review
             end
         end
-        -- Today's Club credit stays labelled legacy. Earlier receipts were settled in credit.
-        -- The epoch makes every request id of this journal new to the wallet.
-        self.j = {owner=id.owner, save=id.save, adapter=self.adapter.name, rev=0, prev=ZERO,
-            epoch=digest(table.concat({id.owner, id.save, id.session, tostring(self.clock()), v.revision, v.text}, "\n")),
-            legacy=v.state.pending, sales=0, mark=v.state.serial, seq=0, entries={}}
-        local ok, err = save(self)
-        if not ok then self.mode = self.review and "review" or "off"; return self.mode, err end
-    else
-        self.j = j
-        if j.adapter ~= self.adapter.name then
-            for _, e in ipairs(j.entries) do
-                if e.state == "sent" or e.state == "paid" and e.dir == "out" then
-                    lock(self, "adapter changed with a payment open"); return "review", self.review
-                end
-            end
-            j.adapter = self.adapter.name
-        end
+        if not enrolling then return "off", "not enrolled" end
+        return "enrol"
+    end
+    if j.epoch ~= v.state.pay then
+        self.mode, self.review = "review", "journal and ledger enrolment disagree"
+        return "review", self.review
+    end
+    self.j = j
+    if j.adapter ~= self.adapter.name then
         for _, e in ipairs(j.entries) do
-            if e.state == "review" then lock(self, "entry "..e.id.." needs review"); return "review", self.review end
+            if e.state == "sent" or e.state == "paid" and e.dir == "out" then
+                lock(self, "adapter changed with a payment open"); return "review", self.review
+            end
         end
+        j.adapter = self.adapter.name
+    end
+    for _, e in ipairs(j.entries) do
+        if e.state == "review" then lock(self, "entry "..e.id.." needs review"); return "review", self.review end
     end
     self.mode = "on"
     local ok, err = reconcile(self)
@@ -425,10 +431,66 @@ function H:load()
     return self.mode, self.review
 end
 
+-- First-time enrolment, only on an explicit player action. The epoch goes into the ledger
+-- first, then the journal. A journal write that fails after the ledger step leaves the
+-- ledger enrolled without a journal: that locks for manual review and is never redone.
+function H:enrol()
+    local mode, why = self:load(true)
+    if mode ~= "enrol" then return mode, mode == "on" and "already enrolled" or why end
+    local id, v = self.id, self.view
+    if v.state.claim ~= "idle" then return "off", "wallet claim pending" end
+    local epoch = digest(table.concat({id.owner, id.save, id.session, tostring(self.clock()), v.revision, v.text}, "\n"))
+    local nv, ewhy = self.ledger.enrol(self.st, self.cat, v, epoch)
+    if not nv then
+        local back = self.ledger.load(self.st, self.cat, {owner=id.owner, session=id.session, verified=true})
+        if back and not back.locked and back.state.pay == nil then return "off", ewhy end
+        self.mode, self.review = "review", "enrolment uncertain"
+        return "review", self.review
+    end
+    self.view = nv
+    -- Today's Club credit stays labelled legacy. Earlier receipts were settled in credit.
+    -- The epoch makes every request id of this journal new to the wallet.
+    self.j = {owner=id.owner, save=id.save, adapter=self.adapter.name, rev=0, prev=ZERO, epoch=epoch,
+        legacy=nv.state.pending, sales=0, mark=nv.state.serial, seq=0, entries={}}
+    local ok, err = save(self)
+    if not ok then
+        self.mode, self.review = "review", self.review or "enrolment journal not saved"
+        return "review", err
+    end
+    self.mode = "on"
+    return "on"
+end
+
 local function inFlight(j)
     for _, e in ipairs(j.entries) do
         if e.state == "sent" or e.state == "paid" and e.dir == "out" then return e end
     end
+end
+
+-- Callers get copies; the handle acts only on the journal as stored. Before every step or
+-- action the stored texts must still be the ones this handle wrote, and the working journal
+-- is decoded again from them, so a changed table in memory cannot grant or resend anything.
+local function copy(t)
+    if type(t) ~= "table" then return t end
+    local c = {}
+    for k, v in pairs(t) do c[k] = copy(v) end
+    return c
+end
+local function durable(h)
+    if h.mode ~= "on" then return nil end
+    if h.st.read(P.JOURNAL) ~= h.text or h.st.read(P.ANCHOR) ~= h.anchorText then
+        h.halted = "stale payments handle"
+        return lock(h, "journal changed under this handle")
+    end
+    local j = P.decode(h.text)
+    if not j then return lock(h, "journal torn or edited") end
+    h.j = j
+    return j
+end
+
+-- A copy of one stored entry, by id.
+function H:entry(id)
+    for _, e in ipairs(self.j and self.j.entries or {}) do if e.id == id then return copy(e) end end
 end
 
 function H:check()
@@ -440,6 +502,8 @@ function H:check()
         return nil, self.halted
     end
     if id.session ~= self.id.session then self.halted = "session changed"; return nil, self.halted end
+    local ok, why = durable(self)
+    if not ok then return nil, why end
     return id
 end
 
@@ -493,6 +557,13 @@ end
 
 -- Grants a paid purchase through the ledger. Idempotent through the shop's quote ids.
 local function grant(h, e, id)
+    -- Only an entry that is stored as paid, with the terms it was charged under, is granted.
+    local stored
+    for _, x in ipairs(assert(P.decode(h.text)).entries) do if x.id == e.id then stored = x end end
+    if h.mode ~= "on" or not stored or stored.state ~= "paid" or stored.dir ~= "out" or stored.amount ~= e.amount
+        or stored.quote ~= e.quote or not stored.q or stored.q.id ~= e.quote or stored.q.charge ~= e.amount then
+        return nil, "not paid"
+    end
     local v, why = reload(h)
     if not v then return nil, why end
     for _, r in ipairs(v.state.receipts) do
@@ -586,7 +657,7 @@ function H:buy(request, ctx)
     self.minute = ctx.minute
     local ok, err = send(self, e)
     if not ok then return nil, err end
-    return e
+    return self:entry(e.id)
 end
 
 -- Commits a payout operation, then pays it. Private: only sell and withdraw call it.
@@ -608,7 +679,7 @@ local function credit(h, ctx, request)
     if not ok then return nil, err end
     h.notice = nil
     h:step()
-    for _, e in ipairs(h.j.entries) do if e.receipt == receipt.id then return e, receipt end end
+    for _, e in ipairs(h.j.entries) do if e.receipt == receipt.id then return h:entry(e.id), copy(receipt) end end
     return nil, "payout not recorded"
 end
 

@@ -356,6 +356,13 @@ local function apply(base, cat, op, club)
         return shop.keep(base, cat, catch, op.ctx)
     elseif op.kind == "confirm" then
         return shop.confirm(base, cat, op.quote, op.ctx)
+    elseif op.kind == "enrol" then
+        -- E04: records the story-money journal epoch once. Nothing else changes.
+        if base.pay ~= nil then return nil, "already enrolled" end
+        local n = copyState(base, cat)
+        n.pay = op.epoch
+        if not shop.validate(n, cat) then return nil, "refused" end
+        return n, op.epoch
     elseif op.kind == "discard" then
         local n = copyState(base, cat)
         for i, e in ipairs(n.cooler) do
@@ -461,6 +468,11 @@ end
 -- main.lua's own save: lines is main.lua's club.txt without a shop block, as a list of lines.
 function L.save(storage, cat, view, lines)
     return act(storage, cat, view, {kind="club", lines=lines, session=type(view) == "table" and view.session})
+end
+
+-- E04: records the payments journal epoch in the ledger, once, before the journal exists.
+function L.enrol(storage, cat, view, epoch)
+    return act(storage, cat, view, {kind="enrol", epoch=epoch})
 end
 
 -- Removes one cooler entry by id (the Club's discard button). No credit changes.

@@ -5,7 +5,7 @@
 | File | Role |
 |---|---|
 | [payments.lua](payments.lua) | Journal, adapters (`disabled`, `live`, `simulated`), handle (`buy`, `sell`, `withdraw`, `step`, `refresh`), `counter_shop`, price profiles and a progression model |
-| [test.lua](test.lua) | 14 cases: defaults, a walkthrough, faults, restarts, identity, prices, a randomised run and four PR #41 review regressions. Writes `.build/payments-walkthrough.txt`. `CASES=R1` filters by name |
+| [test.lua](test.lua) | 16 cases: defaults, a walkthrough, faults, restarts, identity, prices, a randomised run and four PR #41 review regressions. Writes `.build/payments-walkthrough.txt`. `CASES=R1` filters by name |
 | [../shop/shop.lua](../shop/shop.lua) | `pay="cash"` requests, `withdraw`, optional `cat.prices`, paid-grant rule, optional `cash <payout> <charge>` receipt suffix |
 
 ## Which operations have evidence
@@ -26,8 +26,13 @@
   - cash receipts in the ledger but no journal
   - a ledger older than the journal mark
   - receipt serials missing after the mark
-  
+  - a ledger enrolment epoch that differs from the journal's
+
   Writes are compare-and-swap on both files, so a stale or concurrent handle stops without writing.
+- **Enrolment.** `load()` never enrols. A first enrolment is the explicit `enrol()`, a player choice made once per save. It writes the epoch into the ledger as one `shop pay <epoch>` line, then writes the journal. Ledger fields and legacy lines are otherwise unchanged. If the journal and anchor are later lost, the ledger still names the epoch, so `load()` and `enrol()` both go to review and never start a second journal.
+  - Boundary: if the ledger, journal and anchor are all restored together to before a debit, nothing local can see that debit. That needs the wallet's own id-keyed history.
+  - A journal write that fails right after the ledger step also stays in review.
+- **Authority.** `buy`, `sell`, `withdraw` and `entry` return copies. Before each step, action or grant, the handle checks that both stored files are still the texts it wrote, then decodes its working journal from them again. A grant also needs the stored entry to be *paid*, with its quote and amount. Neither a changed table nor a review lock can grant or resend anything.
 - **Request ids.** Each id is `<journal epoch>:<entry>:<attempt>` and never recurs. An answer counts only if the wallet echoes the exact terms: id, direction, amount, owner, save and quote or receipt.
 - **Sales and withdrawals.** The ledger commits first, removing the fish or debiting quest credit. The receipt then becomes one *owed* payout. The journal records *sent* and reads it back before the wallet is asked. *Paid* closes it. A definite *blocked* returns it to *owed* for a later retry under a new request id. Anything else locks.
 - **Purchases.** The journal records *sent* before the charge. A pass or upgrade is granted only with `ctx.payment={quote, amount, status="paid"}` matching the quote. A paid grant no longer expires or needs proximity. It may land in a later session after a restart. If the shop rules refuse it, for example because the phone bought the same pass meanwhile, the entry goes to review.
@@ -60,7 +65,12 @@ local cshop, display = P.counter_shop(shop, pricedCat, function() return deskBin
 desk = counter.new{shop=cshop, catalogue=display, ...}   -- rows show the effective prices
 ```
 
-With `counter_shop`, the counter's fish, pass and upgrade rows show the effective prices. The test checks $400 Shore and 5× fish. The sell row still says *Club credit after*. N05 owns that text, the buy and withdraw rows and the payment notice states. One Lua state must stay the only writer of club.txt and payments.txt.
+With `counter_shop`, the counter's fish, pass and upgrade rows show the effective prices. The test checks $400 Shore and 5× fish.
+- **Counter confirmation:** *Sell 2 fish for $100 cash*, plus *Cash to you +$100* and the unchanged *Club credit $20 -> $20*.
+- **Drawn card:** *CASH TO YOU +$100 · Club credit stays $20*.
+- **Receipt:** *Sold 2 fish $100 cash owed* and *wallet payment not yet confirmed*. The counter's receipt comparison includes payout and charge.
+
+Ordinary Club-credit text is unchanged. The sell row's detail still says *Club credit after*. N05 owns that text, the buy and withdraw rows and the payment notice states. One Lua state must stay the only writer of club.txt and payments.txt.
 
 ## Evidence (`capabilities/payments/test.sh`)
 
@@ -74,10 +84,12 @@ With `counter_shop`, the counter's fish, pass and upgrade rows show the effectiv
 - **Identity.** A mid-payment owner change halts without polling. The owner gets the grant on return in a new session. Another save gets `off`. A wrong save, wrong site or app-channel withdrawal is refused.
 - **Randomised.** 40 runs × 25 steps cover all faults, restarts and timeouts. Each granted entry has a paid debit, and each paid payout was applied exactly once. The simulation raises on any reused request id.
 
-- **Review regressions (PR #41).** Each fails on 9b50dbc.
+- **Review regressions (PR #41).** R1–R4 fail on 9b50dbc. R5, R6 and the counter text fail on 6fb9455.
   - R1: after a pass, a deleted journal no longer grants a free upgrade. The handle loads in review, with capacity 6, $2,100 cash and one request. Deleting both files with cash receipts, restoring an older journal or an older ledger, a stale second handle, and a booked answer with other terms all lock.
   - R2: `enable=false`, `disabled` and `live` stay `off` over a journal and send nothing. A failed enrolment write returns `off, "journal not saved"` instead of raising.
   - R3: an in-place save or session change halts. A mismatched or stale site or generation, or a changed price, refuses.
+  - R5 (second review): a lost journal and anchor after a debit go to review. The repro had made two $750 charges, and now there is one. Legacy data gains only the `shop pay` line.
+  - R6: a returned entry set to *paid*, a changed nested quote or a changed working table grants nothing. After a lock or an outside journal change, a step grants and sends nothing.
   - R4: there is no public `credit`. Withdrawals over quest credit and withdrawals without an allowance are refused, and so is the counter's withdrawal path. Neither a $0 sale nor an unreadable balance takes the fish.
 
 ## Prior art · 17 December 2026

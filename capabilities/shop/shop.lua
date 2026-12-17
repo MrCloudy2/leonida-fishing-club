@@ -117,7 +117,7 @@ local function copy(s)
 end
 
 local FIELDS = {v=1, owner=1, session=1, total=1, pending=1, claim=1, level=1, expiry=1,
-    capacity=1, serial=1, guard=1, past=1, cooler=1, receipts=1}
+    capacity=1, serial=1, guard=1, past=1, cooler=1, receipts=1, pay=1}
 local KINDS = {sell=true, pass=true, upgrade=true, withdraw=true}
 
 local function claimText(c)
@@ -132,7 +132,8 @@ function M.validate(s, cat)
         or not int(s.level, 0, #M.licences) or not int(s.expiry, 0) or not int(s.serial, 0)
         or not int(s.guard, 0) or not (s.capacity == 6 or s.capacity == 9 or s.capacity == 12)
         or not list(s.cooler, s.capacity) or not list(s.receipts, M.KEEP_RECEIPTS)
-        or not list(s.past, M.KEEP_SESSIONS) then
+        or not list(s.past, M.KEEP_SESSIONS)
+        or not (s.pay == nil or type(s.pay) == "string" and #s.pay == 16 and s.pay:match("^%x+$")) then
         return nil, "malformed state"
     end
     if s.level > 0 and s.expiry == 0 then return nil, "malformed state" end
@@ -549,6 +550,8 @@ function M.encode(s)
     local out = {"shop1", "owner "..s.owner, "session "..s.session, "total "..s.total,
         "pending "..s.pending, "claim "..s.claim, "level "..s.level, "expiry "..s.expiry,
         "capacity "..s.capacity, "serial "..s.serial, "guard "..s.guard}
+    -- E04: the story-money enrolment epoch, durable in the ledger. Absent on every legacy state.
+    if s.pay then out[#out+1] = "pay "..s.pay end
     for _, p in ipairs(s.past) do out[#out+1] = "past "..p end
     for _, e in ipairs(s.cooler) do
         out[#out+1] = ("kept %s %s %d %d"):format(e.id, e.key, e.oz, e.legal and 1 or 0)
@@ -586,8 +589,11 @@ function M.decode(text, cat)
             if not s[field] then return nil, "malformed state" end
         end
     end
+    local first = #order+2
+    local pay = (lines[first] or ""):match("^pay (%x+)$")
+    if pay then s.pay, first = pay, first+1 end
     local stage = 1   -- past, then kept, then receipt lines, in that order
-    for i = #order+2, #lines do
+    for i = first, #lines do
         local line = lines[i]
         local p = line:match("^past (%S+)$")
         local id, key, oz, legal = line:match("^kept (%S+) (%x+) (%d+) ([01])$")
