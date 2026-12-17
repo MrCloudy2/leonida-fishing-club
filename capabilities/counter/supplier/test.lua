@@ -1,7 +1,7 @@
 -- Exercise the actual fixture package, including Club, in one Lua state per launch.
 local dir,widgets=...
 local files={}
-for _,name in ipairs({"main.lua","supplier.lua","shop.lua","ledger.lua","counter.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
+for _,name in ipairs({"main.lua","supplier.lua","dot.lua","quest.lua","shop.lua","ledger.lua","counter.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
     local f=assert(io.open(dir.."/"..name))
     files[name]=f:read("a")
     f:close()

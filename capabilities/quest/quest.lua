@@ -292,7 +292,10 @@ function Q:saved(token, ok)
         self.effects = keep
     else
         self.retryAt = (self.lastTick or 0)+Q.RETRY_MS
-        if self.talk and self.talk.node == "saving" then
+        if self.talk and self.talk.node == "saving" and self.talk.source == "reply" then
+            self.talk = nil
+            out[#out+1] = {kind="notify", text="Couldn't save your reply. Try again"}
+        elseif self.talk and self.talk.node == "saving" then
             self.talk = {node="offer", line=1, source=self.talk.source, shownAt=self.lastTick, failed=true}
         end
     end
@@ -349,7 +352,8 @@ function Q:choose(id, state, tick)
         rec.stage, rec.base = "active", state.serial
         t.node = "saving"
         self:save(rec, function(q)
-            q.talk = {node="accepted", line=1, source=t.source, shownAt=q.lastTick}
+            -- A phone reply has no window to answer in; the notice says it instead.
+            q.talk = t.source ~= "reply" and {node="accepted", line=1, source=t.source, shownAt=q.lastTick} or nil
             q.effects[#q.effects+1] = {kind="notify", text="New Club quest: "..Q.TITLE}
         end)
     elseif id == "decline" then
@@ -357,7 +361,8 @@ function Q:choose(id, state, tick)
         rec.stage = "declined"
         t.node = "saving"
         self:save(rec, function(q)
-            q.talk = {node="declined", line=1, source=t.source, shownAt=q.lastTick}
+            q.talk = t.source ~= "reply" and {node="declined", line=1, source=t.source, shownAt=q.lastTick} or nil
+            if not q.talk then q.effects[#q.effects+1] = {kind="notify", text=Q.CONTACT.short..": "..Q.SCRIPT.declined} end
         end)
     end
 end
@@ -524,6 +529,12 @@ function Q:step(env, inputs)
                     self:open("dock", tick)
                 elseif e.key == "pick" and e.id == "phone" and calm and not self.pending then
                     self:open("phone", tick)
+                elseif e.key == "pick" and (e.id == "reply:accept" or e.id == "reply:decline") and calm
+                    and not self.pending and (self:stage() == "invited" or self:stage() == "declined") then
+                    -- A phone button is one deliberate press: answer the offer directly.
+                    self.talk = {node="offer", line=1, source="reply", shownAt=tick}
+                    self:choose(e.id:sub(7), state, tick)
+                    if self.talk and self.talk.node ~= "saving" then self.talk = nil end
                 end
             end
         end
@@ -545,7 +556,7 @@ function Q:view(state, why, env, fault)
             d.text = "..."
             d.hint = "Saving"
         elseif t.node == "offer" then
-            d.text = (t.failed and "Couldn't save that. " or "")..Q.SCRIPT.offer
+            d.text = (t.resumed and Q.SCRIPT.resume.." " or "")..(t.failed and "Couldn't save that. " or "")..Q.SCRIPT.offer
             local ok = state ~= nil
             d.rows = {{id="accept", label="I'm in", enabled=ok, reason=not ok and why or nil},
                       {id="decline", label="Not now", enabled=true}}

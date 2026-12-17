@@ -332,7 +332,7 @@ end
 local binding=rawget(vh,"club_counter")
 local supplier
 local trial=rawget(vh,"club_fixture")==true
-local counterMod,desk,deskAt,deskText
+local counterMod,desk,deskAt,deskText,dot
 local function host(name,...)
     local fn=type(binding)=="table" and rawget(binding,name)
     if type(fn)~="function" then return nil end
@@ -350,7 +350,7 @@ local function point(p,verified)
 end
 -- The player's position, measured now. Only an explicitly verified reading counts.
 local function measured() return point(host("position"),true) end
-local KEYS={up=true,down=true,accept=true,back=true,use=true,pick=true}
+local KEYS={up=true,down=true,accept=true,back=true,use=true,pick=true,talk=true}
 local function inputs()
     local raw,out=host("inputs"),{}
     if type(raw)~="table" then return out end
@@ -463,6 +463,14 @@ local function counterFrame()
             counterMod=m
         end
         desk=counterMod.new{shop=shop,catalogue=cat,counter=deskAt}
+        -- QUEST02: Dot's first delivery rides on the supplier only. Without quest files, none.
+        if supplier and vh.read_file("dot.lua") and vh.read_file("quest.lua") then
+            local init=assert(load(vh.read_file("dot.lua"),"=dot.lua","t"))()
+            dot=init{shop=shop,cat=cat,trial=trial,session=run,view=function() return not review and view or nil end,
+                owner=function() local id=identity() return id and id.owner end,
+                mission=function() return proof("mission") end,minute=function() return minute end,
+                changed=function() display() end}
+        end
     end
     -- The owner is checked on every frame the counter runs, not only on the Club's 250 ms poll.
     -- Any unknown or foreign reading holds the session, exactly as the poll would.
@@ -479,13 +487,25 @@ local function counterFrame()
     local env={tick=counterTick(),minute=minute,owner=id and id.owner,session=run,
         state=view and view.state,position=measured(),mission=proof("mission"),
         eligible=usable and ok,why=usable and why or "Club needs review"}
-    local shown,effects=desk:step(env,inputs())   -- closed unless usable; keys still tracked
+    local events=inputs()
+    local talk
+    if dot then talk,events=dot.route(events,desk.screen=="closed") end
+    local shown,effects=desk:step(env,events)   -- closed unless usable; keys still tracked
     for _,e in ipairs(effects) do
         local stored=counterCommit(e)
         if stored=="refused" then desk:acknowledge(e.token,nil)
         elseif stored then desk:acknowledge(e.token,stored) end
         display()
         if desk.screen=="pending" or desk.screen=="result" then shown=desk:render(env,nil) end
+    end
+    if dot then
+        local at=measured()
+        local near=at and deskAt and ((at.x-deskAt.x)^2+(at.y-deskAt.y)^2+(at.z-deskAt.z)^2)<=shop.supplier.radius^2
+        local ped=vh.native("PLAYER::PLAYER_PED_ID")
+        local phone=ped and vh.native("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK",ped,false)
+        if type(phone)~="boolean" then phone=nil end
+        dot.frame(talk,near and desk.screen=="closed",phone)
+        shown=dot.paint(shown)
     end
     if supplier then return supplier.paint(shown) end
     local text=counterMod.text(shown)
@@ -616,6 +636,7 @@ local function publish()
         end
     else add("# TIMED CHALLENGE\nDiscover a species first") end
     add("# NEXT PASSIVE\n"..jobs[stage%#jobs+1][1])
+    if dot then for _,line in ipairs(dot.lines(button)) do add(line) end end
     vh.write_file("phone.txt",table.concat(body,"\n").."\n")
     vh.write_file("logbook.txt",#history>0 and table.concat(history,"\n") or "No club catches yet")
 end
@@ -674,6 +695,7 @@ display=function()
         local price=guide[v.key].price
         page:info(fish[v.key].." "..weight(v.oz)..(v.legal and " legal $"..price or " illicit $"..(price*60//100)))
     end
+    if dot then for _,line in ipairs(dot.lines()) do if line:sub(1,1)~="#" then page:info(line:gsub("\n","  ")) end end end
     if review then return end
     local who=not view and claim=="idle" and identity()
     if who and modules() then page:action("Link Club ledger to this save",function() enrol(who.owner) end) end
@@ -725,6 +747,7 @@ local function landed(id,key,lb)
         target,deadline,rotation="-",0,rotation+1
         message=message.." | Challenge +$125"
     end
+    if dot then dot.landing(id) end
     save()
     display()
     vh.log("Landing",run,id,key,lb,"pending",pending)

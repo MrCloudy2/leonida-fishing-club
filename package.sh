@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 # The Club script folder. ViceHook loads files from that folder only, so the shared ledger
 # modules and the E02c counter controller ship flat beside main.lua.
-club=(Club/supplier.lua Club/main.lua Club/manifest.ini Club/species.txt Club/guide.txt capabilities/shop/shop.lua capabilities/shop/ledger/ledger.lua capabilities/counter/counter.lua)
+club=(Club/supplier.lua Club/dot.lua capabilities/quest/quest.lua Club/main.lua Club/manifest.ini Club/species.txt Club/guide.txt capabilities/shop/shop.lua capabilities/shop/ledger/ledger.lua capabilities/counter/counter.lua)
 if [[ ${1:-} == --scripts ]]; then
     # Offline: stage only the script folder, for tests. No DLLs needed.
     # Never deletes anything: the folder must be new or empty, and not a symbolic link.
@@ -32,7 +32,7 @@ cp Kerosene-LICENSE "$build"/vicehook/{LICENSE,NOTICE.md,data/LICENSE-nativedb} 
 cp "$build/minhook/LICENSE.txt" "$dest/notices/MinHook.txt"
 cp "$build/vicehook/sdk/compat/vise/LICENSE" "$dest/notices/VISE-LICENSE"
 cp "$build/vicehook/sdk/compat/shvi/LICENSE" "$dest/notices/SHVI-headers-LICENSE"
-(cd "$dest" && sha256sum mods/ViceHook.dll mods/club_phone.dll mods/ViceMenu.asi mods/scripts/Club/{supplier.lua,main.lua,manifest.ini,species.txt,guide.txt,shop.lua,ledger.lua,counter.lua} > SHA256SUMS)
+(cd "$dest" && sha256sum mods/ViceHook.dll mods/club_phone.dll mods/ViceMenu.asi mods/scripts/Club/{supplier.lua,dot.lua,quest.lua,main.lua,manifest.ini,species.txt,guide.txt,shop.lua,ledger.lua,counter.lua} > SHA256SUMS)
 python3 - "$dest" <<'PY'
 from pathlib import Path
 import sys,zipfile

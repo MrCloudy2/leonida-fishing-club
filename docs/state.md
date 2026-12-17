@@ -164,3 +164,7 @@ The disposable supplier verified cancellation, a Shore pass, nine slots, a two-f
 ### 2026-12-17 · First delivery and Keep evidence
 
 Reuse the QUEST01 worker for the live supplier integration because it retains the dialogue, adapter and receipt edge cases. Reuse E01c offline because its native test harness and evidence boundary carry directly into E01d. Fresh workers would both need to reconstruct those contracts. Only QUEST02 owns shared Lua and the live slot.
+
+### QUEST02 · 2026-12-17
+
+The Key Lento trial verified decline, interruption, acceptance, one $10 sale, the chart and reload without repeated rewards. The original installation was verified and the live slot released. Review fixed D-pad Right accepting an offer and the stale decline button after a phone reply. Both fixes passed packaged offline tests. The invitation can appear during loading and one unexpected shop pause remains unexplained. Production still needs reliable save, mission and stow evidence.

@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). The shared ledger passed offline tests. The supplier counter passed offline tests. The Club build of ViceHook 0.13.0 passed the V02 live trial. QUEST02 holds the only live slot. E02h verified the dock loop with disposable inventory. E02d verified a sale with synthetic credit in game. The shared Club save path passed offline tests. M02 passed offline tests. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Current work** · VODKA 0.7.5 is the verified test default. Prioritize the [first playable dock loop](ROADMAP.md). The shared ledger passed offline tests. The supplier counter passed offline tests. The Club build of ViceHook 0.13.0 passed the V02 live trial. The live slot is free. QUEST02 verified Dot’s first delivery on a disposable supplier profile. E02h verified the dock loop with disposable inventory. E02d verified a sale with synthetic credit in game. The shared Club save path passed offline tests. M02 passed offline tests. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -8,7 +8,7 @@ Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use
 
 | Brief | Status | Needed for |
 |---|---|---|
-| [QUEST02 · Play Dot’s first delivery](tasks/QUEST02.md) | Assigned · exclusive live | Dock and phone quest |
+| [QUEST02 · Play Dot’s first delivery](tasks/QUEST02.md) | [Merged #35](capabilities/quest/README.md) · live fixture | Dock and phone quest |
 | [E01d · Keep observer for V02](tasks/E01d.md) | [Merged #34](capabilities/keep/observer/README.md) · offline verified | Stow evidence |
 | [E02h · Playable Key Lento supplier](tasks/E02h.md) | Merged #33 · live fixture | Dock loop |
 | [E01c · Licensed Keep through sale](tasks/E01c.md) | Merged #32 · offline | Inventory integration |

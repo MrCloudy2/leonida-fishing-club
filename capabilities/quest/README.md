@@ -1,6 +1,6 @@
 # QUEST01 · First delivery at Key Lento
 
-**Offline. Not wired into the Club, the phone or the release package.** The quest is playable here against the real [shop](../shop/shop.lua), [ledger](../shop/ledger/ledger.lua) and [counter](../counter/counter.lua). It loads them read-only and never writes credit, the cooler or club.txt. It only writes its own one-line record.
+**QUEST01 is the offline walkthrough. [QUEST02](#quest02--in-the-club-at-key-lento) adds the packaged supplier and phone integration.** The quest is playable here against the real [shop](../shop/shop.lua), [ledger](../shop/ledger/ledger.lua) and [counter](../counter/counter.lua). It loads them read-only and never writes credit, the cooler or club.txt. It only writes its own one-line record.
 
 | File | Role |
 |---|---|
@@ -62,4 +62,21 @@ NOTICE.md is unchanged.
 
 ## Before production
 
-The dock integration must pass first: a verified Key Lento position and owner, a mission source, a mapped use button (D-pad right is a placeholder) and the phone card in the Rust app. The Club must also pass its ledger view and bridge signals into the quest. Nothing here is loaded by Club/main.lua or package.sh. The root suite runs the offline quest tests.
+The live trial used disposable inventory. Production still requires verified ownership, mission exclusion, stow and an approved supplier location. The root suite covers the standalone quest and the packaged fixture.
+
+## QUEST02 · In the Club at Key Lento
+
+[Club/dot.lua](../../Club/dot.lua) runs this quest inside the packaged Club, only when the Key Lento supplier is bound. It uses the Club's ledger view, identity, mission proof and session, and writes only `quest.txt`. At the closed counter, D-pad Left talks to Dot and D-pad Right opens the shop. While Dot talks, the supplier's A, B, Up and Down are hers. The Quests tab on the phone shows her message, the *Reply* buttons, the goals with the reason each is open, and the tide chart once it is unlocked. ViceMenu lists the same lines. Fixture builds label the section *FIXTURE*, and the wallet stays off. [dock/test.sh](dock/test.sh) runs the staged fixture package. It also accepts the pinned ViceMenu `vh.lua`.
+
+**Live · 17 December 2026, head 4ea9c2f.** VODKA 0.7.5 ran on a fresh disposable sibling of the isolated default, with the V02 hook, menu and phone unchanged by hash and E02h's private spot. Using the controller, the owner:
+- saw the phone invitation and the *Reply* buttons;
+- talked to Dot, skipped the introduction and declined;
+- mashed A, then resumed at the offer after a ViceMenu interruption (*Where was I...*), and accepted;
+- sold one fish for a real receipt (+$10, $410);
+- saw exactly one *Quest complete*, the tide chart and the balance on the phone, and Dot's thanks.
+
+A relaunch in a new session kept the same record and receipt and showed the chart again, with no repeated notices. The originals' hashes and listings matched the baseline afterwards, and the disposable copy was removed.
+
+Not covered live: owner mismatch (offline only), the phone *Reply* buttons themselves, missions and a first-catch invitation. The invitation is sent when the Club loads, so it can come during the loading screen. One unexpected supplier pause (*focus or controls*) happened inside the shop list. Its cause is not known.
+
+Offline review added phone decline followed by acceptance, and verified that D-pad Right cannot accept an offer during dialogue. These changes have not been retested in game.
