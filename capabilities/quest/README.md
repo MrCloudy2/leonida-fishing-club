@@ -9,7 +9,7 @@
 | [fake_vh.lua](fake_vh.lua) | Fake `vh.ui`, pad, draw, notify and files for offline play |
 | [world.lua](world.lua) | Synthetic host: in-memory ledger, landings through `ledger.save`, keeps through `ledger.keep`, sales through the counter and `ledger.confirm` |
 | [demo.lua](demo.lua) | Scripted walkthrough, or `-i` to play from stdin |
-| [test.lua](test.lua), [test.sh](test.sh) | 14 deterministic playthrough cases and the demo checks |
+| [test.lua](test.lua), [test.sh](test.sh) | 15 deterministic playthrough cases and the demo checks |
 
 ## Play
 
@@ -29,7 +29,9 @@ Completion is saved before it is shown. It then unlocks **Dot's tide chart** onc
 
 ## Rules
 
-- **Evidence.** Progress comes only from a ledger view for a verified owner that matches the record. It must be unlocked and valid, and its shop serial and revision must never be lower than already seen. Bridge signals count only within the current session and with a strictly increasing sequence. A foreign session, a bite, a mission fish, a replay or the unverified magazine trigger does nothing. A sale before acceptance does not count.
+- **Evidence.** Progress comes only from a ledger view for a verified owner that matches the record, in the current session. The view must not be locked or read-only, and it must be valid with a revision. Its shop serial and revision must never be lower than already seen or than the record's baseline. The receipt window must be what `shop.confirm` leaves: one receipt per serial, contiguous up to the shop serial, from known sessions in order. A delivery is a `sell` receipt after the baseline with no debit, a counter quote id, entries of known sessions within the landing guard, and credit within catalogue prices. Anything else pauses the quest, and nothing progresses.
+- **Completed records.** The record needs a known reason and a canonical receipt after the baseline. While the receipt is still in the ledger's window it must be the same valid sale. Once evicted it stays proven. If the record is ahead of the ledger serial, for example after a restore, the quest pauses without the unlock.
+- **Other saves.** Without a trusted ledger the view has no contact card, prompt, dialogue, objectives or unlock, and inputs and notices are dropped. Bridge signals count only within the current session and with a strictly increasing sequence. A foreign session, a bite, a mission fish, a replay or the unverified magazine trigger does nothing. A sale before acceptance does not count.
 - **Saving.** Each stage change is one `save` effect. Nothing else happens until `quest:saved(token, ok)`. A failed save retries after 2 s. An unanswered save is not resent. The phone message is recorded as sent before it is shown, so a crash may lose it but never repeats it. A torn, unknown or newer record holds the quest with no effects.
 - **Interruptions.** A mission (or an unknown mission state), walking away, a tick gap over 5 s or a clock fault closes the talk. The next talk resumes at the same line with *Where was I...*. A new process restarts the skippable introduction. During a mission the tracker is hidden and no invitation is shown. The ledger is still read.
 - **Input.** Keys count on edges. A held key is a repeat. A choice within 300 ms of appearing is ignored. The adapter ignores A/B/Enter/Escape held while the window appears, puts buttons first so the window's remembered highlight always lands on the first choice, and calls `vh.ui.focus(nil)` on close.

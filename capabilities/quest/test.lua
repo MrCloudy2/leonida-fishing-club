@@ -221,7 +221,7 @@ case("replays: signals, acknowledgements, old snapshots and pre-quest receipts",
     local old = w.view
     grind(w, 10, 20)
     idle(w, 1)
-    w.view = {state=shop.decode(shop.encode(old.state), W.cat), owner=old.owner, revision=old.revision}
+    w.view = {state=shop.decode(shop.encode(old.state), W.cat), owner=old.owner, revision=old.revision, session=old.session}
     v = w:questStep()
     check(v.stage == "active" and has(v.paused, "went back"), "paused, no regress", v)
     w:refresh()
@@ -231,7 +231,8 @@ case("replays: signals, acknowledgements, old snapshots and pre-quest receipts",
     w.metres = 1.5
     buyPass(w)
     local cur = w.view
-    w.view = {state=shop.decode(shop.encode(cur.state), W.cat), owner=cur.owner}
+    w.view = {state=shop.decode(shop.encode(cur.state), W.cat), owner=cur.owner, revision=cur.revision+1,
+        session=cur.session}
     w.view.state.serial, w.view.state.receipts = 0, {}
     v = w:questStep()
     check(has(v.paused, "went back"), "serial went back", v)
@@ -239,7 +240,7 @@ case("replays: signals, acknowledgements, old snapshots and pre-quest receipts",
     forged.serial = forged.serial+1
     forged.receipts[#forged.receipts+1] = {id="r:111:"..forged.serial, quote="q:x", kind="sell",
         credit=14, debit=0, items={"111:99"}}
-    w.view = {state=forged, owner=cur.owner, locked="competing snapshot"}
+    w.view = {state=forged, owner=cur.owner, locked="competing snapshot", revision=cur.revision+1, session=cur.session}
     v = w:questStep(); v = w:questStep()
     check(v.stage == "active" and has(v.paused, "needs review"), "locked ledger never completes", v)
     w:refresh()
@@ -493,6 +494,122 @@ case("V02 adapter on the fake UI: focus, held buttons, back and use edge", funct
     check(A.save(vh, {record="quest1 y\n"}) == false, "failed write reported")
     ui:effects({{kind="phone", title="Dot Calloway", text="hi"}})
     check(vh.notes[#vh.notes] == "Dot Calloway: hi", "phone message notified")
+end)
+
+case("review #31: ghost receipts, stale owner, forged records, session and eviction", function()
+    -- 1. A receipt the shop could not have written never completes the quest.
+    local w = W.new()
+    w.metres = 1
+    idle(w, 3)
+    accept(w, "dock")
+    local real = w.view
+    for _, ghost in ipairs({
+        {{id="r:ghost:999", kind="sell", quote="x", items={"bogus"}, credit=1, debit=0}},
+        {{id="r:111:1", kind="sell", quote="q:ab", items={"111:1"}, credit=10, debit=0}},     -- serial 0
+    }) do
+        w.view = {state=shop.decode(shop.encode(real.state), W.cat), owner=real.owner,
+            revision=real.revision, session=real.session}
+        w.view.state.receipts = ghost
+        local v = idle(w, 3)
+        check(v.stage == "active" and not v.unlock and v.paused, "ghost refused", v)
+    end
+    w:refresh()
+    -- A plausible-looking sale of an entry above the guard, or with a debit, is no delivery.
+    grind(w, 10); buyPass(w)
+    w:reload("112")                                         -- landings of 111 are now closed
+    idle(w, 2)
+    local st = w.view.state
+    for _, r in ipairs({
+        {id="r:112:"..(st.serial+1), quote="q:ab", kind="sell", credit=10, debit=0, items={"999:1"}},
+        {id="r:112:"..(st.serial+1), quote="q:ab", kind="sell", credit=10, debit=5, items={"111:1"}},
+        {id="r:112:"..(st.serial+1), quote="q:ab", kind="sell", credit=1, debit=0, items={"111:1"}},
+        {id="r:112:"..(st.serial+2), quote="q:ab", kind="sell", credit=10, debit=0, items={"111:1"}},  -- gap
+    }) do
+        local f = shop.decode(shop.encode(st), W.cat)
+        f.serial = f.serial+1
+        f.receipts[#f.receipts+1] = r
+        w.view = {state=f, owner=w.owner, revision=w.view.revision+1, session=w.session}
+        local v = idle(w, 3)
+        check(v.stage == "active" and Q.decode(w.files["quest.txt"]).stage == "active", "implausible sale ignored", v)
+    end
+    local f = shop.decode(shop.encode(st), W.cat)
+    f.serial = f.serial+1                                   -- a serial with no receipt
+    w.view = {state=f, owner=w.owner, revision=w.view.revision+1, session=w.session}
+    check(has(idle(w, 1).paused, "receipts need review"), "receipt gap")
+    -- 4. A hung completion save, then a restart under a different session, is not trusted.
+    w:refresh()
+    w.metres = 60
+    w:land(W.BLUEGILL, 12, {keep=true})
+    local id = legal(w)
+    w.questFault = function() return "hang" end
+    sell(w, id)
+    w.questFault = nil
+    w:reload()
+    w.session = "other"
+    local v = idle(w, 3)
+    check(v.stage == "active" and has(v.paused, "another session") and not v.unlock, "session mismatch", v)
+    w:reload("222")
+    v = idle(w, 3)
+    check(v.stage == "done" and v.unlock, "a matching reload completes from the earlier session's receipt", v)
+    -- 2. Another save sees nothing of this one.
+    local notes = #w.notes
+    w.owner = "acct1.slotA.l1.lucia"
+    w.metres = 1
+    w:frame(W.USE, nil, 400)
+    v = idle(w, 2)
+    check(has(v.paused, "another save") and not v.unlock and not v.phone and not v.prompt and not v.dialogue
+        and not v.objectives and #w.notes == notes, "stale owner content suppressed", v)
+    w.owner = "acct1.slotA.l1.jason"
+    w.view = {state=w.view.state, owner=w.owner, revision=w.view.revision, session=w.session, readonly="wallet claim pending"}
+    v = w:questStep()
+    check(has(v.paused, "read-only") and not v.unlock, "read-only ledger not trusted", v)
+    w:refresh()
+    -- Receipt eviction: 16 later receipts push the delivery out of the window; still done.
+    for _ = 1, shop.KEEP_RECEIPTS do
+        w.metres = 60
+        w:land(W.BLUEGILL, 12, {keep=true})
+        sell(w, legal(w))
+    end
+    local rid = Q.decode(w.files["quest.txt"]).receipt
+    for _, r in ipairs(w.view.state.receipts) do check(r.id ~= rid, "evicted") end
+    w:reload("333")
+    v = idle(w, 3)
+    check(v.stage == "done" and v.unlock and not v.paused, "evicted receipt stays proven", v)
+
+    -- 3. Forged and inconsistent completed records.
+    local function record(r)
+        local f = W.new()
+        f.files["quest.txt"] = Q.encode(r)
+        f:reload()
+        return f, idle(f, 3)
+    end
+    local f
+    f, v = record{stage="done", owner="acct1.slotA.l1.jason", reason="bogus", base=0, receipt="x"}
+    check(v.stage == "hold" and not v.unlock, "bad reason and receipt held", v)
+    f, v = record{stage="invited", owner="acct1.slotA.l1.jason", reason="bogus", base=0}
+    check(v.stage == "hold", "unknown reason held", v)
+    f, v = record{stage="done", owner="acct1.slotA.l1.jason", reason="dock", base=3, receipt="r:111:2"}
+    check(v.stage == "hold", "receipt before the baseline held", v)
+    f, v = record{stage="done", owner="acct1.slotA.l1.jason", reason="dock", base=0, receipt="r:111:4"}
+    check(v.stage == "done" and not v.unlock and has(v.paused, "went back"), "receipt ahead of the ledger", v)
+    grind(f, 10); buyPass(f)
+    f.files["quest.txt"] = Q.encode{stage="done", owner=f.owner, reason="dock", base=0,
+        receipt=f.view.state.receipts[1].id}
+    f:reload(); v = idle(f, 3)
+    check(not v.unlock and has(v.paused, "needs review"), "a pass receipt is not a delivery", v)
+    -- Rewind across a restart: restore the files from before the sale.
+    local g = W.new()
+    g.metres = 60
+    idle(g, 1); g:land(W.BLUEGILL, 12); idle(g, 3); accept(g)
+    grind(g, 10); buyPass(g)
+    g.metres = 60
+    g:land(W.BASS, 30, {keep=true})
+    local saved = {[L.CLUB]=g.files[L.CLUB], [L.ANCHOR]=g.files[L.ANCHOR]}
+    sell(g, legal(g)); v = idle(g, 3)
+    check(v.stage == "done", "done before the rewind", v)
+    g.files[L.CLUB], g.files[L.ANCHOR] = saved[L.CLUB], saved[L.ANCHOR]
+    g:reload("444"); v = idle(g, 3)
+    check(v.stage == "done" and not v.unlock and has(v.paused, "went back"), "rewind pauses after restart", v)
 end)
 
 case("random play never progresses without a real receipt and never writes the ledger", function()

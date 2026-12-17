@@ -23,7 +23,7 @@ Q.UNLOCK = {id="tide_chart", name="Dot's tide chart",
 Q.SCRIPT = {
     intro = {
         "You've been eyeing the water. Dot Calloway. I keep the Key Lento landing for the Fishing Club.",
-        "The Club buys clean catch only. No pass, no sale. I don't take anything that gets this dock shut.",
+        "The Club buys clean catch only. You need a pass to keep a fish, and I only buy fish kept legally.",
         "Start with a Shore pass from my counter. It takes 100 XP and $75 of Club credit.",
         "Then keep one legal fish on ice, bring it here and sell it over the counter. That's a first delivery.",
         "Do that and I'll mark up my tide chart for you. Where the good fish run, and what I pay.",
@@ -44,10 +44,20 @@ Q.SCRIPT = {
 }
 
 local STAGES = {invited=true, declined=true, active=true, done=true}
+local REASONS = {dock=true, first_catch=true, magazine=true, member=true}
 
 local function int(v, lo, hi)
     return math.type(v) == "integer" and v >= (lo or 0) and v <= (hi or 999999999999)
 end
+-- "r:<session>:<serial>" as shop.confirm writes it. Returns session, serial.
+function Q.receiptId(id)
+    if type(id) ~= "string" or #id > 64 then return nil end
+    local session, serial = id:match("^r:([%w_%.%-]+):(%d+)$")
+    serial = serial and #serial <= 12 and math.tointeger(tonumber(serial))
+    if not session or not serial or serial < 1 then return nil end
+    return session, serial
+end
+
 local function word(v) return type(v) == "string" and #v >= 1 and #v <= 64 and v:match("^[%w_%.:%-]+$") ~= nil end
 
 -- Record --------------------------------------------------------------------------------
@@ -67,9 +77,14 @@ function Q.decode(text)
     local stage, owner, reason, base, receipt, ann =
         text:match("^quest1 %d+ (%l+) (%S+) (%S+) (%d+) (%S+) ([01])\n$")
     base = base and #base <= 12 and math.tointeger(tonumber(base))
-    if not stage or not STAGES[stage] or not word(owner) or not word(reason) or not base
-        or not (receipt == "-" or word(receipt)) or (stage == "done") ~= (receipt ~= "-") then
+    if not stage or not STAGES[stage] or not word(owner) or not REASONS[reason] or not base
+        or (stage == "done") ~= (receipt ~= "-") then
         return {stage="hold", why="unreadable"}
+    end
+    -- A completed record names one canonical receipt numbered after the acceptance.
+    if stage == "done" then
+        local _, serial = Q.receiptId(receipt)
+        if not serial or serial <= base then return {stage="hold", why="unreadable"} end
     end
     return {stage=stage, owner=owner, reason=reason, base=base,
         receipt=receipt ~= "-" and receipt or nil, announced=ann == "1"}
@@ -98,27 +113,93 @@ function Q:trust(env)
     local v = env.ledger
     if type(v) ~= "table" or type(v.state) ~= "table" then return nil, "Club ledger unavailable" end
     if v.locked then return nil, "Club ledger needs review. Quest paused" end
+    if v.readonly then return nil, "Club ledger is read-only. Finish the wallet claim in ViceMenu" end
     if v.owner ~= env.owner or v.state.owner ~= env.owner then return nil, "This quest belongs to another save" end
-    if not self.shop.validate(v.state, self.cat) then return nil, "Club ledger unreadable" end
+    if not word(env.session) or v.state.session ~= env.session or v.session ~= env.session then
+        return nil, "Club ledger is from another session. Quest paused"
+    end
+    if math.type(v.revision) ~= "integer" or v.revision < 1 then return nil, "Club ledger unavailable" end
+    local s = v.state
+    if not self.shop.validate(s, self.cat) then return nil, "Club ledger unreadable" end
     local floor = math.max(self.maxSerial or 0, self.rec and self.rec.base or 0)
-    if v.state.serial < floor or (math.type(v.revision) == "integer" and v.revision < (self.maxRevision or 0)) then
+    if s.serial < floor or v.revision < (self.maxRevision or 0) then
         return nil, "Club ledger went back. Quest paused"
     end
-    self.maxSerial = v.state.serial
-    if math.type(v.revision) == "integer" then self.maxRevision = v.revision end
-    return v.state
+    local ok, why = self:receipts(s)
+    if not ok then return nil, why end
+    if self.rec and self.rec.stage == "done" then
+        ok, why = self:proven(s)
+        if not ok then return nil, why end
+    end
+    self.maxSerial, self.maxRevision = s.serial, v.revision
+    return s
 end
 
--- A supplier sale proven by the ledger: a sell receipt numbered after acceptance, for a
--- retained (non-legacy) entry. Sales exist only on channel "shop", the counter.
-local function delivery(s, base)
-    for _, r in ipairs(s.receipts) do
-        local serial = tonumber(r.id:match("^r:[^:]+:(%d+)$") or "")
-        if r.kind == "sell" and serial and serial > base and r.credit > 0 then
-            for _, id in ipairs(r.items) do
-                if not id:match("^legacy:") then return r end
-            end
+-- The receipt window must be what shop.confirm leaves: one receipt per serial, contiguous up to
+-- the shop serial, from the current or earlier sessions in order. Anything else is ambiguous.
+function Q:receipts(s)
+    local order = {}
+    for i, p in ipairs(s.past) do order[p] = i end
+    order[s.session] = #s.past+1
+    local n, at = #s.receipts, 0
+    if n == 0 and s.serial ~= 0 then
+        -- Receipts are only ever dropped from the front, and 16 are kept.
+        return nil, "Club receipts need review. Quest paused"
+    end
+    for i, r in ipairs(s.receipts) do
+        local session, serial = Q.receiptId(r.id)
+        local o = session and order[session]
+        if not o or o < at or serial ~= s.serial-n+i then return nil, "Club receipts need review. Quest paused" end
+        at = o
+    end
+    return true
+end
+
+-- A supplier sale in the receipt's own terms: sold entries of known sessions, priced from the
+-- catalogue, no debit. Sales exist only on channel "shop", the counter.
+function Q:sale(s, r)
+    if r.kind ~= "sell" or r.debit ~= 0 or type(r.quote) ~= "string" or not r.quote:match("^q:%x+$")
+        or #r.items < 1 or #r.items > 12 then
+        return false
+    end
+    local known = {[s.session]=true}
+    for _, p in ipairs(s.past) do known[p] = true end
+    local lo, hi = math.huge, 0
+    for _, g in pairs(self.cat.guide) do lo, hi = math.min(lo, g.price), math.max(hi, g.price) end
+    for _, id in ipairs(r.items) do
+        local session, landing = tostring(id):match("^([%w_%.%-]+):(%d+)$")
+        landing = landing and math.tointeger(tonumber(landing))
+        if not session or not known[session] or not landing or landing < 1
+            or (session == s.session and landing > s.guard) then
+            return false
         end
+    end
+    return r.credit >= lo*#r.items and r.credit <= hi*#r.items
+end
+
+-- A completed record must agree with the ledger: its receipt not ahead of the shop serial, and
+-- while the receipt is still in the window, the same valid sale. An evicted receipt stays proven.
+function Q:proven(s)
+    local _, serial = Q.receiptId(self.rec.receipt)
+    if not serial or serial <= self.rec.base then return nil, "Quest record needs review" end
+    if serial > s.serial then return nil, "Club ledger went back. Quest paused" end
+    local oldest = s.serial-#s.receipts+1
+    if serial < oldest then return true end
+    for _, r in ipairs(s.receipts) do
+        if r.id == self.rec.receipt then
+            if self:sale(s, r) then return true end
+            break
+        end
+    end
+    return nil, "Quest record needs review"
+end
+
+-- A supplier sale proven by the ledger: a valid sell receipt numbered after acceptance.
+-- The receipt window was checked in trust().
+function Q:delivery(s, base)
+    for _, r in ipairs(s.receipts) do
+        local _, serial = Q.receiptId(r.id)
+        if serial and serial > base and self:sale(s, r) then return r end
     end
 end
 
@@ -133,7 +214,7 @@ local function member(s) return s.total >= 2 or s.level > 0 or legalFish(s) > 0 
 -- Objectives and the reason each is not done, from the ledger only.
 function Q:objectives(s, minute)
     local shop = self.shop
-    local delivered = self.rec and self.rec.stage == "done" or (self.rec and delivery(s, self.rec.base) ~= nil)
+    local delivered = self.rec and self.rec.stage == "done" or (self.rec and self.rec.stage == "active" and self:delivery(s, self.rec.base) ~= nil)
     local kept = delivered or legalFish(s) > 0
     local clock = int(minute)
     local held = clock and s.level >= 1 and s.expiry > minute
@@ -371,8 +452,8 @@ function Q:step(env, inputs)
         if not calm then self:close("Dot will pick this up after your mission", tick, true)
         elseif self.talk.source == "dock" and env.at_dock ~= true then
             self:close("You walked away. Talk to Dot to carry on", tick, true)
-        elseif not state and (self.talk.node == "offer" or self.talk.node == "intro") then
-            self:close(why, tick, true)
+        elseif not state then
+            self:close(nil, tick, true)
         end
     end
 
@@ -404,7 +485,7 @@ function Q:step(env, inputs)
     -- Completion: only from a ledger receipt. Saved before the unlock is shown.
     if not self.pending and state and self.rec and self.rec.stage == "active"
         and (not self.retryAt or tick >= self.retryAt) then
-        local r = delivery(state, self.rec.base)
+        local r = self:delivery(state, self.rec.base)
         if r then
             local rec = copy(self.rec)
             rec.stage, rec.receipt = "done", r.id
@@ -433,6 +514,8 @@ function Q:step(env, inputs)
             if e then
                 if self.talk then
                     self:talkInput(e, state, tick)
+                elseif not state then
+                    -- Nothing opens on an untrusted ledger or for another save.
                 elseif e.key == "use" and env.at_dock == true and calm and not self.pending then
                     self:open("dock", tick)
                 elseif e.key == "pick" and e.id == "phone" and calm and not self.pending then
@@ -447,6 +530,7 @@ end
 -- View ------------------------------------------------------------------------------------
 function Q:view(state, why, env, fault)
     local v = {stage=self:stage(), paused=fault or why, contact=Q.CONTACT}
+    if fault then state = nil end
     local tick = self.lastTick or 0
     if self.notice and tick < self.noticeUntil then v.notice = self.notice end
     local calm = env.mission == false
@@ -477,16 +561,17 @@ function Q:view(state, why, env, fault)
             end
         end
         v.dialogue = d
-    elseif env.at_dock == true and calm and not fault and (v.stage ~= "new" or state) then
+    elseif env.at_dock == true and calm and state then
         v.prompt = "Talk to "..Q.CONTACT.short
     end
     if state and (v.stage == "active" or v.stage == "done") then
         v.objectives = self:objectives(state, env.minute)
     end
     if v.stage == "active" and calm and not v.dialogue then v.tracker = v.objectives end
-    if v.stage == "done" then v.unlock = {name=Q.UNLOCK.name, text=Q.UNLOCK.text, rows=self:chart()} end
+    if v.stage == "done" and state then v.unlock = {name=Q.UNLOCK.name, text=Q.UNLOCK.text, rows=self:chart()} end
     -- Phone card: contact, message and reply.
-    if v.stage ~= "new" and v.stage ~= "hold" then
+    -- Only for a trusted ledger: another save never sees this one's contact, offer or unlock.
+    if state and v.stage ~= "new" and v.stage ~= "hold" then
         local p = {contact=Q.CONTACT.name, role=Q.CONTACT.role}
         if v.stage == "invited" or v.stage == "declined" then
             p.message = self.rec.reason == "member" and Q.SCRIPT.phone_member or Q.SCRIPT.phone
