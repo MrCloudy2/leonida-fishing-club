@@ -56,7 +56,10 @@ void line(int row, const char* text, unsigned colour) {
     float size = .021f;
     float width = getTextWidth(text, size);
     if (width > .412f) size *= .412f / width;
-    drawText(text, .295f, .156f + .031f * row, size, colour, 0);
+    // Wine GDI clipped final glyphs in the trial. Leave spare advance at the end.
+    char padded[512];
+    snprintf(padded, sizeof padded, "%s    ", text);
+    drawText(padded, .295f, .156f + .031f * row, size, colour, 0);
 }
 
 void paint() {
@@ -104,7 +107,8 @@ void run() {
         auto ped = PLAYER::PLAYER_PED_ID();
         if (owner.valid() && (owner != ped || now-last > 5000)) {
             marker.invalidate();
-            logLine("E02g ownership uncertain, retired without touching marker");
+            logLine(owner != ped ? "E02g retired: player changed" : "E02g retired: long tick gap");
+            showNotification("Dock trial ended. Marker ownership uncertain.");
             break;
         }
         if (last && now-last >= 450) suspend = true; // input block expires at 500 ms
@@ -125,7 +129,10 @@ void run() {
                 logLine(marker.show(point) == m02::Status::Shown ?
                     "E02g marker added" : "E02g marker unavailable");
             }
-        } else if (place) logLine("E02g place/resume refused");
+        } else if (place) {
+            logLine("E02g place/resume refused");
+            showNotification("Dock trial unavailable. Close other UI and stand on foot.");
+        }
         if (hide && marker.status() == m02::Status::Shown)
             logLine(marker.hide() == m02::Status::Off ? "E02g marker removed" : "E02g removal uncertain");
         place = hide = suspend = false;
