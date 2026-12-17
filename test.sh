@@ -7,6 +7,7 @@ mkdir -p .build
 "${CXX:-c++}" -std=c++17 -O2 capabilities/markers/test.cpp -o .build/test-marker
 .build/test-marker
 capabilities/keep/test.sh
+capabilities/keep/integration/test.sh
 capabilities/shop/test.sh
 capabilities/shop/ledger/test.sh
 capabilities/counter/test.sh
