@@ -1,0 +1,111 @@
+-- Exercise the actual fixture package, including Club, in one Lua state per launch.
+local dir,widgets=...
+local files={}
+for _,name in ipairs({"main.lua","supplier.lua","shop.lua","ledger.lua","counter.lua","species.txt","guide.txt","club.txt","shop-anchor.txt"}) do
+    local f=assert(io.open(dir.."/"..name))
+    files[name]=f:read("a")
+    f:close()
+end
+local seed=files["club.txt"]
+local now,pad,pressed,frame,display,callbacks,phone,blur,far,fail,removed,focused,writes
+local function launch(session)
+    now,pad,pressed,callbacks,removed,writes=0,{},nil,{},0,0
+    local ui={
+        window=function(title,_,_,_,draw) focused=true; display=title; draw() end,
+        label=function(t) display=display.."/"..t end,
+        focus=function(t) assert(not t); focused=false end,
+    }
+    vh={
+        ui=ui,session=function() return session end,ticks=function() return now end,
+        log=function(...) assert(...~="Counter stopped",table.concat({...}," ")) end,
+        notify=function() end,on_frame=function(fn) frame=fn end,
+        on=function(name,fn) callbacks[name]=fn end,
+        page=function() return {clear=function() end,info=function() end,
+            action=function(_,s) assert(not s:match("Claim")) end} end,
+        read_file=function(name) return files[name] end,
+        write_file=function(name,v)
+            if name=="club.txt" then
+                writes=writes+1
+                assert(v:match("^[^\n]+\n[^\n]+\nidle\n"))
+                if fail then files[name]=v:sub(1,50); error("interrupted") end
+            end
+            files[name]=v
+        end,
+        mouse=function() if not blur then return {x=0,y=0} end end,pad=function() return pad end,
+        key_down=function() return false end,key_pressed=function(k) return k==pressed end,
+        block_input=function() end,
+        marker_add=function(p,style) assert(style=="objective" and p.x==vh.club_supplier.x); return 42 end,
+        marker_remove=function(id) assert(id==42); removed=removed+1; return removed>1 end,
+        native=function(n)
+            if n=="PLAYER::PLAYER_PED_ID" then return 7 end
+            if n=="ENTITY::GET_ENTITY_COORDS" then local at=vh.club_supplier; return {x=at.x+(far and 5 or 0),y=at.y,z=at.z} end
+            if n=="PED::IS_PED_IN_ANY_VEHICLE" then return false end
+            if n=="PED::IS_PED_RUNNING_MOBILE_PHONE_TASK" then return phone==true end
+            local clock={YEAR=2026,MONTH=5,DAY_OF_MONTH=10,HOURS=12,MINUTES=0}
+            return assert(clock[n:match("CLOCK::GET_CLOCK_(.*)")],n)
+        end,
+    }
+    if widgets then
+        vh.draw={rect=function() end,text=function(t) display=display.."/"..t end}
+        dofile(widgets)(vh)
+    end
+    assert(load(files["main.lua"]))()
+end
+local function tick(button,ms,key)
+    pad=button~="disconnect" and {} or nil
+    if button and pad then pad[button]=true end
+    now,display,pressed=now+(ms or 100),"",key
+    frame()
+end
+local function tap(k) tick(k); tick(nil,200) end
+local function see(t) assert(display:find(t,1,true),display.." missing "..t) end
+local function resume()
+    tick(nil,100,"PAGEDOWN");tick(nil,200)
+    see("FIXTURE ONLY");see("D-pad Right")
+    tap("right");see("Buy Shore")
+end
+local function hidden() assert(display=="" and (widgets or not focused),display) end
+launch(133998877665544332)
+tick("a",100,"PAGEDOWN");tick("a");hidden()
+resume()
+tick("a");see("Confirm");tick("a",400);tick("a",400);tick()
+see("Confirm");tap("b");see("Cancelled")
+local before=files["club.txt"]
+for _,reason in ipairs({"phone","focus","menu","distance","disconnect","gap"}) do
+    tap("a");see("Confirm")
+    phone,blur,far=reason=="phone",reason=="focus",reason=="distance"
+    if reason=="menu" then callbacks.menu_opened() end
+    tick(reason=="disconnect" and "disconnect" or "a",reason=="gap" and 500 or 300)
+    hidden()
+    phone,blur,far=false,false,false
+    callbacks.menu_closed()
+    tick("a");hidden()
+    assert(files["club.txt"]==before)
+    resume()
+end
+local function commit(text)
+    local n=writes
+    tap("a");see("Confirm");tick("a",200);tick("a",400)
+    see("Receipt");see(text);assert(writes==n+1)
+    tick();tap("a")
+end
+commit("Pass bought")
+see("Shore");see("left")
+tap("down");tap("down");see("240 XP short");tap("down")
+commit("Cooler upgraded")
+tap("down");tap("a");tap("down");tap("a");tap("down")
+commit("Sold 2 fish")
+see("Cooler empty");see("$245")
+assert(files["phone.txt"]:find("0 OF 9") and files["phone.txt"]:find("$245",1,true))
+tick(nil,100,"PAGEUP");tick();tick();assert(removed==2)
+tap("b");tap("b");hidden()
+local done=files["club.txt"]
+launch(133998877665544332);resume();see("$245");assert(files["club.txt"]==done)
+launch(133998877665544333);resume();see("$245");see("0 of 9");see("Shore")
+tap("down");tap("a");fail=true;tick("a",300)
+local n=writes
+for _=1,20 do tap("a") end
+assert(writes==n and files["phone.txt"]:find("NEEDS REVIEW"))
+files["club.txt"]=seed;files["shop-anchor.txt"]=nil
+assert(not pcall(launch,999))
+print("Supplier fixture: controls, receipts, phone, marker retry, reload and torn write OK")

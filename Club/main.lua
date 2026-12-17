@@ -330,6 +330,8 @@ end
 -- own eligibility, and may show the view. The E02c controller proposes; this Club's view is the
 -- only writer, and it re-checks everything and re-confirms the original quote at commit.
 local binding=rawget(vh,"club_counter")
+local supplier
+local trial=rawget(vh,"club_fixture")==true
 local counterMod,desk,deskAt,deskText
 local function host(name,...)
     local fn=type(binding)=="table" and rawget(binding,name)
@@ -442,7 +444,14 @@ end
 -- Every frame while bound. Closed and inert without a managed, idle, unreviewed ledger.
 local function counterFrame()
     if not desk then
-        if not binding or not view or review or not modules() then return end
+        if not view or review or not modules() then return end
+        if not binding then
+            local at=point(rawget(vh,"club_supplier"))
+            if not at then return end
+            local init=assert(load(assert(vh.read_file("supplier.lua")),"=supplier.lua","t"))()
+            supplier=init(at,shop.supplier.radius,trial)
+            binding=supplier
+        end
         deskAt=point(host("location"))
         if not deskAt then return end
         if not counterMod then
@@ -465,6 +474,7 @@ local function counterFrame()
     -- Without a usable ledger the counter stays closed, but still sees the last adopted state so
     -- an unsettled commit is judged against the ledger instead of being forgotten.
     local usable=view and not review and not view.locked and not view.readonly
+    if supplier then supplier.frame(usable) end
     local ok,why=eligibility()
     local env={tick=counterTick(),minute=minute,owner=id and id.owner,session=run,
         state=view and view.state,position=measured(),mission=proof("mission"),
@@ -477,6 +487,7 @@ local function counterFrame()
         display()
         if desk.screen=="pending" or desk.screen=="result" then shown=desk:render(env,nil) end
     end
+    if supplier then return supplier.paint(shown) end
     local text=counterMod.text(shown)
     if text~=deskText then
         deskText=text
@@ -511,7 +522,7 @@ local function publish()
     if who and modules() then
         button("ledger","Link Club ledger to this save",function() enrol(who.owner) end)
     end
-    add("# ANGLER   /   "..(total*10).." XP")
+    add((trial and "# FIXTURE   /   " or "# ANGLER   /   ")..(total*10).." XP")
     add(total.." landed   /   $"..pending.." pending")
     local nextTier=licences[legalTier()+1]
     add("# FISHING LICENCE"..(nextTier and ("    /    "..nextTier[1].."  "..nextTier[2].." XP") or ""))
@@ -561,6 +572,7 @@ local function publish()
         end
     end
     local upgrade=upgrades[capacity]
+    if trial then add("# FIXTURE ONLY") end
     add("# STORED   /   "..#cooler.." OF "..capacity)
     for i,v in ipairs(cooler) do
         add(i..".  "..(v.legal and "" or "[Illicit] ")..fish[v.key].."   "..weight(v.oz))
@@ -609,7 +621,7 @@ local function publish()
 end
 local page=vh.page("Leonida Fishing Club")
 local function request()
-    if review or claim~="idle" or pending<1 then return end
+    if trial or review or claim~="idle" or pending<1 then return end
     if view and (identity() or {}).owner~=view.owner then
         halt("Club save owner changed")
         return display()
@@ -666,6 +678,7 @@ display=function()
     local who=not view and claim=="idle" and identity()
     if who and modules() then page:action("Link Club ledger to this save",function() enrol(who.owner) end) end
     if claim~="idle" then page:info("Payment awaiting verification")
+    elseif trial then page:info("Fixture only / wallet disabled")
     elseif pending>0 then page:action("Claim $"..pending.." for current character",request) end
 end
 local function landed(id,key,lb)
@@ -721,12 +734,13 @@ local function landed(id,key,lb)
 end
 local nextRead=0
 vh.on_frame(function()
-    if binding then
+    if binding or rawget(vh,"club_supplier") then
         local ok,err=pcall(counterFrame)
         if not ok then
             -- A broken host binding switches the counter off. The ledger itself decides what a
             -- half-finished step left behind: any mismatch stops the next save for review.
-            binding=nil
+            if supplier then pcall(supplier.stop) end
+            supplier,binding,vh.club_supplier=nil,nil,nil
             vh.log("Counter stopped",tostring(err))
         end
     end
