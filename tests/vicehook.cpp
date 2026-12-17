@@ -44,6 +44,8 @@ int main() {
     g_natives[club::weightId] = reinterpret_cast<void*>(&weight);
     assert(MH_Initialize() == MH_OK);
     indexTable();
+    assert(!nativeWatch(club::modelId, watch)); // refused outside the tick thread
+    g_tickThread = GetCurrentThreadId();
     traceTick();
     assert(nativeWatch(club::modelId, watch));
     land(1);

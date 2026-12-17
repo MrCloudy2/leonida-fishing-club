@@ -1,3 +1,27 @@
+# V02 · Club on ViceHook 0.13.0 · 17 December 2026
+
+Compared [0.11.0](https://github.com/0x000NULL/vicehook/releases/tag/v0.11.0), [0.12.0](https://github.com/0x000NULL/vicehook/releases/tag/v0.12.0) and [0.13.0](https://github.com/0x000NULL/vicehook/releases/tag/v0.13.0) against V01. Verified tags, GitHub attestations, archive and binary SHA-256. [Build pins](../scripts/build-release.sh) select source `253970c` and the matching stock menu. [Notices](../NOTICE.md) cover the MIT release and compatibility headers. Keep the Club patches and V01 landing rules. 0.13 adds compatibility hosts, ped kits and archive jobs. Skip installers, loaders, extra plugins and game-file changes.
+
+## What to try next, in order
+
+1. **Shop and controller.** [Lua UI](https://github.com/0x000NULL/vicehook/blob/v0.13.0/docs/lua-api.md) can present the packaged counter. It still needs a host to install `vh.club_counter` and verify eligibility. `vh.pad()` merges pads. Block every active frame (pad covers only D-pad, A/B), release with `vh.ui.focus(nil)` and recheck held buttons on return. Retire on focus loss or tick gaps.
+2. **Marker cleanup.** Use a non-waypoint style explicitly. [Lua ownership](https://github.com/0x000NULL/vicehook/blob/v0.13.0/menu/luahost.cpp#L1166-L1171) helps on disable/reload but forgets the ID before removal succeeds. Keep failed removals pending on the script thread. Verify both maps, existing routes and reload after a gap.
+3. **Phone.** [Tile insertion](https://github.com/0x000NULL/vicehook/blob/v0.13.0/examples/phone-app/src/plugin.cpp) does not prove selection or supply rendering. Keep both local apps. Test close/reopen and focus separately.
+4. **Evidence and quests.** [Mission events](https://github.com/0x000NULL/vicehook/blob/v0.13.0/src/events.cpp) infer a held flow at 500 ms intervals. Unknown reads and manual saves leave gaps. Neither events nor pad input prove owner, pass, Keep or payout. Use events, timers and the new drawing calls for quest hints only.
+
+## V02 checks
+
+The offline suite including phone, historical trials, release package and 16 build checks passed. All 101 stock export names matched. The Windows regression checks off-thread watcher rejection and four rows from five landing sequences. Under Wine both builds failed three duplicate-DLL checks, two import diagnostics, four Direct2D masks and one font check. Upstream Lua also missed one rounding expectation. Verify loaded paths and use the software overlay here.
+
+Two disposable VODKA 0.7.5 launches on PE 1794606036 mapped exactly one Club hook, the official menu and the local phone. ViceMenu opened and closed. The owner confirmed controller play and both phone apps. One released Stoplight Parrotfish (1 lb 13 oz) produced one landing and 10 XP. A fresh session regenerated phone actions with identical journal, ledger and logbook. Both services exited successfully with the existing one-second suspension timeout. ViceMenu read every setting and moved time defaults into the built-in Time mod.
+
+Local SHA-256 for `bbc4451` (menu digest in the build pins)
+
+* Club ViceHook.dll `9f8b40fcea63cdd05740ac8aa1097762ff52a0b71d55891a637d2b348c7c7a44`
+* club_phone.dll `a40c5bf640caf01a6a07bbde1d04121cf184a91e614200a732860a9fd1357c6e`
+
+Original runtime, data, prefix, cache and launcher package matched their file lists, hashes and links after restoration. Rehearsed 0.10.1 → 0.13.0 → 0.10.1 on copies before promoting the tested package. The isolated default retains the original ledger and INI. Use the private V02 checkpoint for downgrade, swapping both runtime and package while idle. Preserve later progress before any downgrade.
+
 # V01 · Club on ViceHook 0.10.1
 
 Offline story mode, Xbox Series 1.0.2.1 (PE 1794606036). The [release](https://github.com/0x000NULL/vicehook/releases/tag/v0.10.1) targets that same build. See [notices](../NOTICE.md). No installer, optional packs or other mods are needed.

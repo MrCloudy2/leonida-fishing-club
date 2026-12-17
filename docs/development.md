@@ -26,9 +26,9 @@ export CLUB_ENV="$HOME/.config/fishing-club/env.sh"
 unzip -t .build/release/FishingClub-0.3.1-test.zip
 ```
 
-CLUB_ENV is a trusted Bash script. The default local fallback is ../larp-build/env.sh. The release script fetches pinned ViceHook, MinHook and larp-phone-mod revisions into .build/release, checks for local edits, builds both DLLs and checks the package hashes. It extracts only ViceMenu.asi from the SHA-256 checked official 0.10.1 Windows archive. Set VICEHOOK_ZIP to the archive path to use a local copy. Start with a fresh .build/release when changing revisions. The script does not install or launch anything. Follow the [test profile instructions](../README.md#install-on-a-test-profile) for installation and rollback.
+CLUB_ENV is a trusted Bash script. The default local fallback is ../larp-build/env.sh. The release script fetches pinned ViceHook, MinHook and larp-phone-mod revisions into .build/release, checks for local edits, builds both DLLs and checks the package hashes. It extracts only ViceMenu.asi from the SHA-256 checked official 0.13.0 Windows archive. Set VICEHOOK_ZIP to the archive path to use a local copy. Start with a fresh .build/release when changing revisions. The script does not install or launch anything. Follow the [test profile instructions](../README.md#install-on-a-test-profile) for installation and rollback.
 
-For the Windows observer regression test, run `.build/release/out/observer-test.exe` on Windows or with Wine in a disposable prefix. It uses synthetic handlers and a temporary Club directory. It checks the landing journal through shared nativeWatch, plugin watcher removal and both trace stop paths. The executable stays outside the package. See [V01](../research/vicehook.md) for fingerprints, SDK limitations and live evidence.
+For the Windows observer regression test, run `.build/release/out/observer-test.exe` on Windows or with Wine in a disposable prefix. It uses synthetic handlers and a temporary Club directory. It checks the landing journal through shared nativeWatch, plugin watcher removal and both trace stop paths. The executable stays outside the package. See [ViceHook verification](../research/vicehook.md) for fingerprints, SDK limitations and live evidence.
 
 ## Code map
 

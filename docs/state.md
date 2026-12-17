@@ -148,3 +148,7 @@ The packaged counter and phone passed shared-ledger tests with injected evidence
 Key Lento trial verified controller navigation, cancellation, one synthetic upgrade and marker removal. A focus interruption left a dot until reload. Keep this isolated until cleanup and input ownership are resolved. V02 reuses the V01 worker because it already knows the custom patches and reversible deployment. Assess new Lua APIs before choosing the integrated host.
 
 Prefer one worker per playable outcome across implementation, tests and a guarded trial. Split work where shared writers, live access or unresolved evidence require it. Keep reports brief. Next target is a walk-up shop that shares pass, cooler, sale and reload state with the phone on a disposable profile. Keep test evidence separate from production eligibility.
+
+### V02 · 2026-12-17
+
+The isolated runtime and launcher package now use Club ViceHook 0.13.0 and the matching menu. [Verification](../research/vicehook.md) covers a landing, both apps and a warm restart. The counter ships dormant. Keep native landing detection and phone rendering. Test the Lua shop UI with the software overlay and verify focus, marker cleanup and receipts before enabling it. Live slot released.
