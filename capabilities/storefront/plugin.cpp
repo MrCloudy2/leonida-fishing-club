@@ -46,10 +46,10 @@ struct Alerts {
             owner=get();
             uint32_t count=0;
             if (!owner || !memRead(static_cast<char*>(owner)+20,&count,sizeof count) || count) return 0;
-            // Stock default heading, no title button actions. Supplier owns A/B and D-pad.
+            // Body carries the shop title, no title button actions. Supplier owns A/B and D-pad.
             static const uint32_t buttons[6]{};
             using Push=uint64_t(*)(void*,uint32_t,const char*,const void*,uint8_t,uint32_t);
-            auto h=reinterpret_cast<Push>(image+push)(owner,0x7f7a6ad6,body,buttons,0,0);
+            auto h=reinterpret_cast<Push>(image+push)(owner,0,body,buttons,0,0x750cba04);
             if (h) logLine("Club page: native alert requested");
             return h;
         } __except(EXCEPTION_EXECUTE_HANDLER) { fault=true; logLine("Club page: push fault"); return 0; }
@@ -57,7 +57,7 @@ struct Alerts {
     bool update(uint64_t h,const char* body) {
         __try {
             using Update=void(*)(void*,uint64_t,uint32_t,const char*);
-            reinterpret_cast<Update>(image+replace)(owner,h,0x7f7a6ad6,body);
+            reinterpret_cast<Update>(image+replace)(owner,h,0,body);
             return true;
         } __except(EXCEPTION_EXECUTE_HANDLER) { fault=true; logLine("Club page: update fault"); return false; }
     }

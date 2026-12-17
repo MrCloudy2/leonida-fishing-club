@@ -1,5 +1,5 @@
 -- Optional view of the existing supplier. Only the fixture package installs this file.
-local function body(v,title)
+local function body(v,title,keyboard)
     local lines={title}
     local function add(s) if s and s~="" then lines[#lines+1]=s end end
     if v.screen=="list" then
@@ -8,7 +8,7 @@ local function body(v,title)
         add(v.info[1].."     "..v.info[3])
         add(v.info[2])
         local row=v.rows[at]
-        add(("Up / Down     %d of %d"):format(at,#v.rows))
+        add(("%s     %d of %d"):format(keyboard and "U / O" or "Up / Down",at,#v.rows))
         add(row.label)
         add(v.notice or row.reason)
     else
@@ -23,11 +23,11 @@ local function body(v,title)
         details(v.receiptLines)
         add(v.notice)
     end
-    add(v.hint)
+    add(keyboard and v.hint and v.hint:gsub("^A ", "P ") or v.hint)
     return (table.concat(lines,"|"):gsub('[^ -~]',' '):gsub('[~"\\]',' '))
 end
 
-return function(bus,id,title)
+return function(bus,id,title,keyboard)
     assert(id:match("^[a-z0-9_]+$") and #id<=32)
     local generation,revision,text,last,ack,started,blocked
     local function prefix() return id..":"..generation..":"..revision..":" end
@@ -51,7 +51,7 @@ return function(bus,id,title)
     end
     local function paint(v)
         local now=bus.ticks()
-        local nextText=body(v,title)
+        local nextText=body(v,title,keyboard)
         if not generation then
             generation,revision,blocked=now,0,false
             bus.ui.focus(nil)
