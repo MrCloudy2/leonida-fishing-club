@@ -15,7 +15,8 @@
 local M = {}
 
 M.STYLES = {objective=true, friendly=true, safehouse=true, fishing=true}   -- never "waypoint"
--- N05 · "fishing" asks for the game's fishing activity icon and falls back to the objective dot.
+-- N05 · "fishing": an objective dot with the game's fishing activity style added. Live on VODKA
+-- 0.7.5 the fish drew on the minimap only, so the Club uses "objective" (both maps).
 M.FISHING = "blip_style_activity_fishing"
 M.WAYPOINT = 0x85C4987B
 M.RETRIES = 3            -- removal attempts per id, then the id is stranded and left alone

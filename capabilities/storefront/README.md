@@ -1,5 +1,7 @@
 # Tackle & Supply storefront · N04
 
+**N05** moved the fixture's counter onto the [location registry](../locations/README.md#n05--physical-counter-and-live-trial) and a measured door. On a pad the approach card now always shows at the counter: focus loss no longer pauses it and B no longer hides it. `sites.lua` tests the packaged fixture with a private `locations.txt`.
+
 ## N04b · live controller trial
 
 One owner-played pad session on VODKA 0.7.5 with ViceHook 0.13.0 (V02), from a guarded

@@ -358,7 +358,8 @@ local function locations(at)
     end
     for _,e in ipairs(r.errors) do vh.log("Location error",e) end
     local adapter=M.vh(vh)
-    local marks=adapter and M.new(adapter,{style="fishing",session=vh.session and vh.session()})
+    -- N05 live: the fishing style draws on the minimap only; the objective dot shows on both maps.
+    local marks=adapter and M.new(adapter,{style="objective",session=vh.session and vh.session()})
     local glue=module("sitehooks.lua")(vh,r,marks)
     return {reg=r,glue=glue,marks=marks,points=function() return M.wanted(r) end,cap=shop.supplier.radius}
 end

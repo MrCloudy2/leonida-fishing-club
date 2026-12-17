@@ -1,13 +1,34 @@
 # N03 · Multiple suppliers on one map
 
-Offline only. Lua 5.4, no I/O, no game calls, no money handling. Nothing here is wired into the Club yet, and no site ships enabled. Run `capabilities/locations/test.sh` (33 cases plus the walkthrough).
+Lua 5.4, no I/O, no game calls, no money handling. No site ships enabled. Run `capabilities/locations/test.sh` (45 cases plus the walkthrough).
+
+## N05 · Physical counter and live trial
+
+The opt-in walk-up fixture now picks its counter from this registry. `package.sh` ships `registry.lua`, `sites.lua`, `desk.lua`, `markers.lua` and `vh.lua` (as `sitehooks.lua`) beside `main.lua`. Key Lento starts at the host's `vh.club_supplier`. A private `locations.txt` in the Club folder can move or enable sites. A file with any error is ignored whole. The Club `counterCommit` calls `desk:authorize` and then `reg:proximity` before the ledger. Markers come only from `markers.lua`: one objective dot per enabled, measured site. Page Up hides them.
+
+**Natural approach.** Override keys `facing=` (heading from the counter toward customers, game convention), `arc=` (half-angle of the front sector), `look=` (how far the player may face away on entry), `pin=` (hovering point height) and `name=` (underscores become spaces). Entry needs the front sector, the vertical limit and, with `look`, the player turned toward the counter. Water, swimming or a vehicle never enter and drop an active site. An active site keeps 20° of arc margin. `proximity` refuses a commit from behind the counter.
+
+**Live, VODKA 0.7.5 with V02, guarded disposable sibling, five launches.** The owner chose a public clubhouse door by the water at Isla, standing at it facing the door. The measurement and name stay in the private override. Measured on `radius=3 vertical=1.2 arc=60 look=75 pin=1.9`. Verified with a pad: approach card at the door only, one sale (+$20), B cancel, walk-away mid-confirm with nothing bought, re-entry, Shore $75, cooler 9 ($100) and 12 ($200), Dot accepted, phone matching ($45 after four receipts), and ledger persistence across three restarts. Supplier draw averaged 0.40–0.47 ms (max 6 ms) and the game about 26 fps. There was no GPU device removal. Launch 1 ended in VODKA's known title assert at `+0x8f67e7` ([skuza-oss/vodka#1237](https://github.com/skuza-oss/vodka/issues/1237), open; fixes [#3402](https://github.com/skuza-oss/vodka/pull/3402) and [#3112](https://github.com/skuza-oss/vodka/pull/3112) unmerged, not in 0.7.7). The same signature appeared in 4 of 51 pre-N05 sessions. The originals were verified after every launch, and the sibling was removed.
+
+Findings fixed during the trial:
+- `GET_ENTITY_HEADING` returns radians on this title (three surveyed walks).
+- A 2 m radius flickered at the door's edge, so it was widened to 3 m.
+- The game reads the pad without window focus, so on a pad focus loss no longer pauses the counter. B at the approach card no longer hides it. The card shows whenever the player stands at the counter.
+- `blip_style_activity_fishing` draws on the minimap only, in either order with the objective style. The Club therefore uses the objective dot, which shows on both maps. The plain-objective build was not relaunched. Launch 4's dot reached both maps.
+
+**Open.**
+- Coastal Auto Care (a vehicle mod shop icon) sits on the neighbouring building. Our counter is foot-only and showed no shared prompt, but its prompt distance was not measured.
+- The site was measured in one session from the logged stand point. The spread across sessions is unmeasured.
+- No second site was measured live. Lake Leonida, Port Gellhorn and Vice Beach stay disabled and are validated only offline (`capabilities/storefront/sites.lua`).
+- Route and GPS coexistence were not exercised. No waypoint calls are made.
+- The fixture still logs a `Site survey` line after 1.5 s standing still. It is fixture-only, for choosing sites.
 
 | File | Role |
 |---|---|
 | [registry.lua](registry.lua) | Sites, private overrides, choosing the active site, generations, stamps, ledger proximity, N02 intents |
 | [markers.lua](markers.lua) | One map marker per enabled, measured site on the V02 `vh.marker_*` API, with cleanup |
 | [desk.lua](desk.lua) | One E02c counter bound to the active site. Stamps commits and allows Talk (Dot) only at `key_lento` |
-| [vh.lua](vh.lua) | ViceHook glue: `attach(vh, reg, markers)` invalidates on `player_spawned`, `player_died` and `mission_started`, and reports removals left unfinished before *Reload Lua mods* (`vh.keep`) without retrying them |
+| [vh.lua](vh.lua) | ViceHook glue (ships as `sitehooks.lua`): `attach(vh, reg, markers)` invalidates on `player_spawned`, `player_died` and `mission_started`, and reports removals left unfinished before *Reload Lua mods* (`vh.keep`) without retrying them |
 | [sites.lua](sites.lua) | Catalogue: four stable ids, all disabled and unmeasured |
 | [examples.lua](examples.lua) | **Synthetic** coordinates for tests only. They need `allow_synthetic=true` |
 | [world.lua](world.lua), [walkthrough.lua](walkthrough.lua), [fake_vh.lua](fake_vh.lua), [test.lua](test.lua) | Offline walkthrough on the real shop, E02b ledger and E02c counter, plus a fake ViceHook marker host |

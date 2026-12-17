@@ -91,7 +91,7 @@ settle(12)
 assert(logged("Locations 2"),table.concat(logs,"\n"))
 assert(#adds==2,"one marker per enabled, measured site: "..#adds)
 assert(adds[1].x==100 and adds[1].y==200 and adds[2].x==900,"markers at the door and the jetty")
-assert(styles[1]=="objective" and styles[2]=="objective" and #natives==2,"objective marker plus the fishing style")
+assert(styles[1]=="objective" and styles[2]=="objective" and #natives==0,"objective dots only")
 -- Pin over the door from 40 m, no card.
 see("TACKLE & SUPPLY");absent("Browse Tackle & Supply")
 -- Behind the door (through the wall), beside it, and in the water in front: nothing opens.
