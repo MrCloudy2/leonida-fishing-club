@@ -236,7 +236,16 @@ function M.vh(vh)
                 local hash = type(vh.joaat) == "function" and vh.joaat(M.FISHING)
                 local ok, id = false, nil
                 if math.type(hash) == "integer" then ok, id = pcall(vh.marker_add, at, hash) end
-                if ok and math.type(id) == "integer" and id ~= 0 then return id end
+                if ok and math.type(id) == "integer" and id ~= 0 then
+                    -- Live (N05): the fishing style drew on the minimap only. Ask the game to add the
+                    -- objective style to the same marker so the pause map shows it too. Still one marker.
+                    local obj = vh.joaat("blip_style_objective")
+                    if type(vh.native) == "function" and math.type(obj) == "integer" then
+                        local done, added = pcall(vh.native, "MAP::_BLIP_ADD_STYLE", id, obj)
+                        if vh.log then vh.log("Supplier marker", id, "objective style added", tostring(done), tostring(added)) end
+                    end
+                    return id
+                end
                 style = "objective"
             end
             local id = vh.marker_add(at, style)
