@@ -30,6 +30,8 @@ cp phone/{README.md,LICENSE,club.svg} "$dest/phone/"
 cp -r "$build"/phone/{club.rgba,log.rgba,club.svg,log.svg,Cargo.lock,Cargo.toml,src,LICENSE,FONT-LICENSE,DejaVuSans-Bold.ttf} "$dest/phone-source/"
 cp Kerosene-LICENSE "$build"/vicehook/{LICENSE,NOTICE.md,data/LICENSE-nativedb} "$dest/notices/"
 cp "$build/minhook/LICENSE.txt" "$dest/notices/MinHook.txt"
+cp "$build/vicehook/sdk/compat/vise/LICENSE" "$dest/notices/VISE-LICENSE"
+cp "$build/vicehook/sdk/compat/shvi/LICENSE" "$dest/notices/SHVI-headers-LICENSE"
 (cd "$dest" && sha256sum mods/ViceHook.dll mods/club_phone.dll mods/ViceMenu.asi mods/scripts/Club/{main.lua,manifest.ini,species.txt,guide.txt,shop.lua,ledger.lua,counter.lua} > SHA256SUMS)
 python3 - "$dest" <<'PY'
 from pathlib import Path

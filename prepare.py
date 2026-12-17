@@ -1,4 +1,4 @@
-"""Apply the Club changes to pinned ViceHook 0.10.1 in the build directory."""
+"""Apply the Club changes to pinned ViceHook 0.13.0 in the build directory."""
 from pathlib import Path
 
 
