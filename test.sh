@@ -14,6 +14,7 @@ capabilities/counter/test.sh
 capabilities/counter/trial/test.sh
 capabilities/counter/host/test.sh
 capabilities/quest/test.sh
+capabilities/interaction/test.sh
 capabilities/counter/supplier/test.sh
 capabilities/locations/test.sh
 lua5.4 test.lua
