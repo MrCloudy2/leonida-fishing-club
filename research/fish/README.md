@@ -144,7 +144,18 @@ What a hotspot does not change in the script:
 | Yellowtail hotspot, small lure (18 Dec 18:30–18:37) | 31 of 31 logged were Yellowtail Snapper. One Bluestriped Grunt was still caught, so other small-lure fish are not fully excluded. The island zone at that point allows 19 species |
 | Yellowtail hotspot, medium lure (earlier sessions) | A mix of reef species with few or no Yellowtail |
 
-So the fish placed around the lure follow the lure size. Inside a hotspot with the matching lure, they appear to be the hotspot species only. No script function does this, so it is engine-side (native code), and its exact rule is not decoded. A control cast just outside the hotspot on the same reef is the next check. The first attempt ended in a VODKA GPU crash (Xid 13) on the way.
+So the fish placed around the lure follow the lure size. Inside a hotspot with the matching lure they are the hotspot species only: Yellowtail 31/31 spawns at its hotspot, and Hogfish 5/5 plus 1 more at its hotspot (the Hogfish catch there also showed "map updated" with a fish icon, so discovery works).
+
+What decides it, from the fishing program's bytecode (static):
+
+| Step | Where | What it does |
+|---|---|---|
+| Lure size to the engine | `_SET_FISHING_BAIT(ped, int, bool)`, fed by a six-way switch on the equipped lure | Only the bait size goes to the engine. No species. |
+| Hotspot species lookup | `0x8C675` in the session function `0x8BDF5`, and callback `0x94EFB` (registered through base `0x3B06B6`) | Loops over all 40 species, asks "is the player in this species' hotspot" (base `0x72320E`, no discovery gate). |
+| Override | same two places, on a match | Clears two flags on the session object at state field `0x40` and hands it the hotspot species index (program-type method 6, opcode 136, type `0x0090`). Outside any hotspot this does nothing, so the normal zone list applies. |
+| Discovery | `0x93201` / `0x9324D`, on landing a fish in its own hotspot | Sets the same two flags, marks the hotspot discovered, and the map icon appears. |
+
+The hotspot records (all 35) carry no species. They are identical except for name and shape, and their components (`0x1B45399A`, `0x7E02E44B`) are generic map-location parts that base-jump records share too. The 100 m volume lock (`0x9A1E03AC`) only keeps other scripted activities out. So the species override is the script, through that session object. What the object's method 6 does inside the engine is not decoded. A Bluestriped Grunt was still caught once inside the Yellowtail hotspot, so the override is not airtight.
 
 So undiscovered hotspots already give heavy fish. Catching each species once inside its hotspot discovers it.
 
