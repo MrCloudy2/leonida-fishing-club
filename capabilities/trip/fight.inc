@@ -11,7 +11,9 @@ namespace {
 namespace fight {
 using Bytes=const unsigned char*;
 Bytes image;
-std::wstring output,journal,lurePath;
+std::wstring output,journal,lurePath,spawnPath,spawnLog;
+std::string recent[24]; unsigned recentAt;
+uint64_t spawnRows;
 uint64_t lureNext,lureSeen;
 bool fault,traceArmed;
 uint64_t next,lastFight,rows;
@@ -124,9 +126,91 @@ void probe(const Row& r,uint64_t now) {
         strain.phase=r.phase;
     }
 }
+// Species research: one background pass over the game's readable memory for the Club fish model
+// keys. Groups of keys within 1 KB are dumped (hex, region-relative offsets) to memscan.txt, to
+// find the tables the fishing script picks species from. Read only, private file, once per run.
+std::wstring scanPath;
+bool scanArmed;
+struct ScanState { const uint64_t* keys; size_t count; FILE* out; uintptr_t base; size_t hits,groups; };
+bool isKey(const ScanState& st,uint64_t v) { return std::binary_search(st.keys,st.keys+st.count,v); }
+// No C++ objects here: __try needs a frame without unwinding.
+void scanRegion(ScanState& st,const unsigned char* p,size_t n,DWORD prot,DWORD type) {
+    __try {
+        size_t last=SIZE_MAX;
+        for(size_t i=0;i+8<=n && st.groups<400;i+=8) {
+            uint64_t v; std::memcpy(&v,p+i,8);
+            if(!isKey(st,v)) continue;
+            ++st.hits;
+            if(last!=SIZE_MAX && i-last<1024) continue;   // one dump per cluster
+            // Distinct keys in the next 1 KB; a lone key is usually a ped instance.
+            uint64_t seen[64]; size_t distinct=0;
+            for(size_t j=i;j+8<=n && j<i+1024;j+=8) {
+                uint64_t w; std::memcpy(&w,p+j,8);
+                if(!isKey(st,w)) continue;
+                bool dup=false;
+                for(size_t k=0;k<distinct;k++) if(seen[k]==w) { dup=true; break; }
+                if(!dup && distinct<64) seen[distinct++]=w;
+            }
+            if(distinct<3) continue;
+            last=i; ++st.groups;
+            const uintptr_t addr=uintptr_t(p+i);
+            const bool inImage=addr>=st.base && addr<st.base+0xb06d000;
+            fprintf(st.out,"group %zu keys %zu %s+0x%llx prot %lx type %lx\n",st.groups,distinct,inImage?"image":"region",
+                (unsigned long long)(inImage?addr-st.base:i),prot,type);
+            const size_t from=i>=256?i-256:0, to=n<i+1280?n:i+1280;
+            for(size_t j=from;j<to;j+=16) {
+                fprintf(st.out,"%+6lld ",(long long)j-(long long)i);
+                for(size_t k=j;k<j+16 && k<to;k++) fprintf(st.out,"%02x",p[k]);
+                fputc('\n',st.out);
+            }
+        }
+    } __except(EXCEPTION_EXECUTE_HANDLER) {}
+}
+DWORD WINAPI memscan(void*) {
+    std::vector<uint64_t> keys(sonar::species.begin(),sonar::species.end());
+    std::sort(keys.begin(),keys.end());
+    FILE* out=nullptr;
+    if(_wfopen_s(&out,scanPath.c_str(),L"wb") || !out) return 0;
+    const auto start=GetTickCount64();
+    ScanState st{keys.data(),keys.size(),out,uintptr_t(image),0,0};
+    MEMORY_BASIC_INFORMATION mbi{};
+    size_t regions=0;
+    const DWORD rw=PAGE_READONLY|PAGE_READWRITE|PAGE_WRITECOPY|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE;
+    for(uintptr_t at=0x10000; at<0x7FFFFFFF0000ull && st.groups<400 && VirtualQuery((void*)at,&mbi,sizeof mbi);
+        at=uintptr_t(mbi.BaseAddress)+mbi.RegionSize) {
+        if(mbi.State!=MEM_COMMIT || !(mbi.Protect&rw) || (mbi.Protect&PAGE_GUARD) || mbi.RegionSize>(1ull<<31)) continue;
+        ++regions;
+        scanRegion(st,reinterpret_cast<const unsigned char*>(mbi.BaseAddress),mbi.RegionSize,mbi.Protect,mbi.Type);
+    }
+    fprintf(out,"end regions %zu hits %zu groups %zu ms %llu\n",regions,st.hits,st.groups,(unsigned long long)(GetTickCount64()-start));
+    fclose(out);
+    vhLog("Trip memscan: %zu groups, %zu key hits, %zu regions",st.groups,st.hits,regions);
+    return 0;
+}
+// Fish the script spawned around the lure: the 24 latest for the Lua readout, and a bounded
+// private journal for the spawn map ("session ms model x y z").
+void drainSpawns() {
+    bool fresh=false;
+    std::string log;
+    for(uint32_t t=snap::spawnTail.load();t!=snap::spawnHead.load();snap::spawnTail=++t) {
+        const auto& e=snap::spawns[t%64];
+        char line[128];
+        snprintf(line,sizeof line,"%llu %llu %016llX %.1f %.1f %.1f\n",tripClose::session,e.ms,e.model,e.x,e.y,e.z);
+        recent[recentAt++%24]=line;
+        if(spawnRows<200000) { log+=line; ++spawnRows; }
+        fresh=true;
+    }
+    if(!fresh) return;
+    std::string all;
+    for(unsigned i=0;i<24;i++) all+=recent[(recentAt+i)%24];
+    write(spawnPath,all.c_str());
+    FILE* f=nullptr;
+    if(!log.empty() && !_wfopen_s(&f,spawnLog.c_str(),L"ab") && f) { fputs(log.c_str(),f); fclose(f); }
+}
 void tick() {
     const auto now=GetTickCount64();
     lure(now);
+    drainSpawns();
     if(fault || now<next) return;
     next=now+50;   // 20 Hz: the readout follows a 12 s struggle cycle and 0.5 s tension releases
     Row r;
@@ -134,6 +218,10 @@ void tick() {
     // Species research: with a private trace-find.txt (fish model ids) beside the Club, start
     // ViceHook's "trace find" once, when the first lure goes out, so the bite and spawn natives
     // that touch a fish model are logged to ViceTrace.log. It stays on until exit (6,000 lines).
+    if(scanArmed && r.phase==8) {
+        scanArmed=false;
+        if(HANDLE h=CreateThread(nullptr,0,memscan,nullptr,0,nullptr)) CloseHandle(h);
+    }
     if(traceArmed && r.phase==8) {
         traceArmed=false;
         vhLog("Trip species trace: %s",::traceFindStart({"@scripts\\Club\\trace-find.txt"}).c_str());
@@ -164,6 +252,14 @@ void start(const std::wstring& dir) {
     journal=dir+L"fight-log.txt";
     lurePath=dir+L"lure-request.txt";
     traceArmed=GetFileAttributesW((dir+L"trace-find.txt").c_str())!=INVALID_FILE_ATTRIBUTES;
+    scanPath=dir+L"memscan.txt";
+    scanArmed=GetFileAttributesW((dir+L"memscan.on").c_str())!=INVALID_FILE_ATTRIBUTES;
+    spawnPath=dir+L"spawns.txt";
+    spawnLog=dir+L"spawn-log.txt";
+    snap::fishModels=sonar::species;
+    if(auto create=slotOf(snap::createPed); create && !snap::fishModels.empty())
+        snap::spawnOn=MH_QueueEnableHook(create->target)==MH_OK;
+    vhLog("Trip spawn watch %s, %zu species",snap::spawnOn?"on":"unavailable",snap::fishModels.size());
     auto slot=slotOf(snap::tension);
     snap::enabled=slot && MH_QueueEnableHook(slot->target)==MH_OK;
     vhLog("Trip fight readout ready, snap probe %s",snap::enabled?"on":"unavailable");

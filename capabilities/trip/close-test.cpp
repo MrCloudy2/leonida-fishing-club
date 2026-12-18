@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <unordered_set>
 using HMODULE=void*;
 using DWORD=unsigned;
 using IMAGE_DOS_HEADER=int;

@@ -315,6 +315,43 @@ local function bar(x,y,w,h,v,color,mark)
     vh.draw.rect(x,y,w*math.max(0,math.min(1,v)),h,color)
     if mark then vh.draw.rect(x+w*mark-0.001,y-0.003,0.002,h+0.006,0xFFFFFFFF) end
 end
+-- Fish the fishing script spawned around the cast (spawns.txt, fight.inc). The bite comes from
+-- these, so this is what can be caught here right now. Shown only while the lure is out.
+local A={next=0,list={}}
+function T.around(now)
+    if now>=A.next then
+        A.next=now+1000
+        local counts,order={},{}
+        for run,ms,key,x,y in (vh.read_file("spawns.txt") or ""):gmatch("(%d+) (%d+) (%x+) ([%d.-]+) ([%d.-]+)") do
+            local name=cat.fish[key]
+            if run==session and name and now-tonumber(ms)<=120000 and pos
+               and (tonumber(x)-pos.x)^2+(tonumber(y)-pos.y)^2<=100^2 then
+                if not counts[key] then counts[key]=0; order[#order+1]=key end
+                counts[key]=counts[key]+1
+            end
+        end
+        table.sort(order,function(a,b) return counts[a]>counts[b] end)
+        A.list={}
+        for i=1,math.min(6,#order) do
+            local key=order[i]
+            local g=cat.guide[key]
+            A.list[i]={name=cat.fish[key],count=counts[key],lure=g and g.lure or "?"}
+        end
+    end
+    local x,y,w=0.715,0.60,0.25
+    local h=0.05+0.03*math.max(1,#A.list)
+    vh.draw.rect(x-0.01,y-0.01,w+0.02,h,0x0B1A24CC)
+    vh.draw.text("AROUND YOUR LURE",x,y,0.02,0x6EE7A0FF,0,2)
+    if #A.list==0 then
+        vh.draw.text("No fish spawned yet, wait a few seconds",x,y+0.035,0.016,0xD7E3EAFF,0,3)
+        return
+    end
+    for i,e in ipairs(A.list) do
+        local ty=y+0.005+0.03*i
+        vh.draw.text(("%dx  %s"):format(e.count,e.name),x,ty,0.017,0xFFFFFFFF,0,3)
+        vh.draw.text(e.lure,x+w,ty,0.015,0xA9BAC4FF,2,3)
+    end
+end
 function T.frame()
     local now=vh.ticks()
     if now>=F.next then
@@ -360,6 +397,7 @@ function T.frame()
         end
     end
     local r,f=F.r,F.fight
+    if r and r.phase==8 and not f then T.around(now) end
     if F.done and now<F.done.until_ and not f then
         local o=F.done.outcome
         vh.draw.text(o=="landed" and "LANDED" or o=="snapped" and "LINE SNAPPED" or "FISH GOT AWAY",0.84,0.70,0.04,
