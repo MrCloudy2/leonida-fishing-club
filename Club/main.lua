@@ -220,6 +220,8 @@ restore()
 for _,r in pairs(records) do r.order=r.order or r.seed or 0 end
 if last~=run then seq=0 end
 local adopt,hold,enrol,transact,display
+-- LOOP1 trip: every sale pays story cash through the same one-claim wallet bridge.
+local request,payoutDue
 local function clubLines()
     local lines={string.format("v1 %s %d %d %d %d %d %s %d",run,seq,total,pending,stage,progress,first,best),
         lastCatch,claim,"serial "..serial,
@@ -568,7 +570,7 @@ local function counterFrame()
     for _,e in ipairs(effects) do
         local stored=counterCommit(e)
         if stored=="refused" then desk:acknowledge(e.token,nil)
-        elseif stored then desk:acknowledge(e.token,stored) end
+        elseif stored then desk:acknowledge(e.token,stored); payoutDue=trip~=nil and trip.cash==true end
         display()
         local c=reg and desk.desk or desk
         if c and (c.screen=="pending" or c.screen=="result") then
@@ -624,7 +626,7 @@ local function publish()
             elseif view.locked or why=="stale snapshot" or tostring(why):match("^uncertain") then hold(why)
             else vh.notify(tostring(why)) end
         end
-        trip.phone(view,offer,minute,add,button,change,function() offer=nil end)
+        trip.phone(view,offer,minute,add,button,change,function() offer=nil end,request)
         vh.write_file("phone.txt",table.concat(body,"\n").."\n")
         vh.write_file("logbook.txt",#history>0 and table.concat(history,"\n") or "No club catches yet")
         return
@@ -733,8 +735,8 @@ local function publish()
     vh.write_file("logbook.txt",#history>0 and table.concat(history,"\n") or "No club catches yet")
 end
 local page=vh.page("Leonida Fishing Club")
-local function request()
-    if trial or review or claim~="idle" or pending<1 then return end
+request=function()
+    if (trial and not trip) or review or claim~="idle" or pending<1 then return end
     if view and (identity() or {}).owner~=view.owner then
         halt("Club save owner changed")
         return display()
@@ -898,6 +900,10 @@ vh.on_frame(function()
     end
     if trip and trip.poll() then refresh=true end
     reconcile()
+    if payoutDue and claim=="idle" and view then
+        payoutDue=false
+        request()
+    end
     local input=vh.read_file("action.txt")
     if input and actions[input] then
         local fn=actions[input]

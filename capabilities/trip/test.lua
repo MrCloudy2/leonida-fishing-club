@@ -9,6 +9,7 @@ end
 local files,now,pad,frame,callbacks,texts,logs,writes,adds,removes,styles,natives
 local pos   -- {x,y,z,h (degrees), water}
 local mission,spawns=false,0
+local cash,lures,claims=1000,0,0
 local function launch(session)
     files={}
     for k,v in pairs(pristine) do files[k]=v end
@@ -26,8 +27,10 @@ local function launch(session)
             mouse=function() return {x=0,y=0} end,pad=function() return pad end,
             key_down=function() return false end,key_pressed=function() return false end,block_input=function() end,
             text_width=function(t,size) return #t*size*0.3 end,
-            spawn_vehicle=function(key) assert(key==0x1894B0C683E7E218); spawns=spawns+1; return 1001 end,
-            model_key=function() return 0x1894B0C683E7E218 end,
+            spawn_vehicle=function(key) assert(key==0x1894B0C683E7E218 or key==0x5D1); spawns=spawns+1; return key==0x5D1 and 1002 or 1001 end,
+            model_key=function(e) return e==1002 and 0x5D1 or 0x1894B0C683E7E218 end,
+            find_model=function(n) assert(n=="dinghy"); return 0x5D1,"vehicle" end,
+            give_weapon=function(ped,item) assert(ped==7 and item==0x4F815757); lures=lures+1; return true end,
             buffer=function() return {v=0,set_i32=function(b,_,v) b.v=v end,i32=function(b) return b.v end,set_f32=function(b,_,v) b.v=v end,f32=function(b) return b.v end} end,
             joaat=function(n) return #n end,
             marker_add=function(p,style)
@@ -48,6 +51,12 @@ local function launch(session)
                 if n=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then return nil end
                 if n=="ENTITY::SET_ENTITY_COORDS" then return end
                 if n=="PLAYER::PLAYER_PED_ID" then return 7 end
+                if n=="INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED" then assert(a==7); return 9 end
+                if n=="INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID" then
+                    assert(a==9 and c==true)
+                    if b==0x7C407083 then return cash end
+                    assert(b==0x4F815757); return lures
+                end
                 if n=="ENTITY::GET_ENTITY_COORDS" then return {x=pos.x,y=pos.y,z=pos.z} end
                 if n=="ENTITY::GET_ENTITY_HEADING" then return pos.h and math.rad(pos.h) end
                 if n=="ENTITY::IS_ENTITY_IN_WATER" or n=="PED::IS_PED_SWIMMING" then return pos.water==true end
@@ -63,7 +72,17 @@ local function launch(session)
         assert(load(files["main.lua"]))()
     end
 end
+-- wallet.inc: one claim on line 3 of club.txt, paid by the game's credit, answered in receipt.txt.
+local function bridge()
+    local club=files["club.txt"] or ""
+    local run,id,amount,before=club:match("^[^\n]+\n[^\n]+\nclaim (%d+) (%d+) (%d+) (%d+) %d+\n")
+    if not run or (files["receipt.txt"] or ""):match("^"..run.." "..id.." ") then return end
+    assert(tonumber(before)==cash)
+    cash=cash+tonumber(amount); claims=claims+1
+    files["receipt.txt"]=run.." "..id.." "..amount.." "..before.." paid\n"
+end
 local function tick(button,ms)
+    bridge()
     texts,pad={},{}
     if button then pad[button]=true end
     now=now+(ms or 100)
@@ -104,15 +123,28 @@ if files["phone.txt"]:find("@Catalogue") then
     press("area_1");assert(logged("Trip radius area_1"))
     press("area_2");assert(logged("Trip radius area_2"))
     press("hide")
-    assert(vh.club_trip.price("55583DCC6F7F4F4D",32,true)==87)
-    assert(vh.club_trip.price("55583DCC6F7F4F4D",33,true)==112)
+    -- Guide $12 x 6 = $72, +$2 per whole pound, +$18 above the 2 lb challenge, dealer +25%.
+    assert(vh.club_trip.price("55583DCC6F7F4F4D",32,true)==76)
+    assert(vh.club_trip.price("55583DCC6F7F4F4D",33,true)==94)
+    assert(vh.club_trip.price("55583DCC6F7F4F4D",24,false)==92)
+    assert(files["phone.txt"]:find("$72 legal / $90 dealer",1,true) and files["phone.txt"]:find("WALLET   $1000",1,true))
+    local loaners=spawns;press("fast");assert(spawns==loaners+1 and logged("Trip fast boat Dinghy 1002"))
+    press("fast");assert(spawns==loaners+1)   -- an empty fast boat is moved, never duplicated
+    press("lure");settle(12);assert(lures==1 and logged("Trip lure count 0 1"))
     for n=1,6 do land(n);press("legal") end
-    walk(99,200,3,270);settle();tap("right");tap("a");tap("up");tap("a");see("CONFIRM")
+    walk(99,200,3,270);settle();tap("right");tap("a");tap("up");tap("a");see("CONFIRM");see("UNPAID CASH");see("Sell 6 fish for $444")
     tick(nil,400);tap("a");see("RECEIPT");tap("a");tap("b");settle()
-    assert(files["phone.txt"]:find("$516",1,true) and files["phone.txt"]:find("0 of 6"))
+    -- Six 1 lb 8 oz fish at $74: one claim pays $444 into the wallet and clears the balance.
+    assert(claims==1 and cash==1444,cash)
+    assert(files["phone.txt"]:find("SOLD  $444   /   UNPAID  $0",1,true) and files["phone.txt"]:find("0 of 6"))
+    assert(files["club.txt"]:match("^[^\n]+\n[^\n]+\nidle\n") and logged("Club paid $444 into your wallet"))
+    -- One off-book fish at the dealer: $74 x 1.25 = $92, paid by a second claim.
+    land(7);press("dealer")
+    walk(898,200,10,0);settle(8);tap("right");tap("a");tap("up");tap("a");tick(nil,400);tap("a");see("RECEIPT");tap("a");tap("b");settle()
+    assert(claims==2 and cash==1536,cash)
     local saved=files; launch(4243)(saved);settle()
-    assert(files["phone.txt"]:find("$516",1,true) and files["phone.txt"]:find("0 of 6"))
-    print("Catalogue and six-fish sale passed");return
+    assert(claims==2 and cash==1536 and files["phone.txt"]:find("SOLD  $536   /   UNPAID  $0",1,true) and files["phone.txt"]:find("0 of 6"))
+    print("Catalogue, fast boat, lure and six-fish cash sale passed");return
 end
 assert(spawns==1)
 assert(files["phone.txt"]:find(" boat|") and files["phone.txt"]:find(" home|"))
@@ -125,7 +157,7 @@ settle(20);assert(removes>before);press("scan")
 press("free")
 walk(1,2,3,0);settle();absent("CAST");absent("Parrotfish");press("hide")
 land(1);press("release")
-land(2);absent("SIMULATED KEEP")
+land(2);absent("KEEP /")
 files["trip-input.txt"]="4242 2 "..now.." 1"
 tick()
 assert(not files["trip-close.txt"])
@@ -152,7 +184,8 @@ land(4);press("legal")
 local saved=files; launch(4243)(saved);settle(8)
 assert(files["phone.txt"]:find("$316",1,true),files["phone.txt"])
 press("paid")
-assert(files["phone.txt"]:find("1 of 6") and files["phone.txt"]:find("SALES  $391",1,true))
+assert(files["phone.txt"]:find("1 of 6") and files["phone.txt"]:find("SOLD  $391",1,true))
+assert(claims==0 and cash==1000)   -- the legacy paid-lead replay keeps Club credit
 files["landings.txt"]="4243\n"
 mission=true; land(1); mission=false; settle()
 assert(not files["phone.txt"]:find(" legal|",1,true))

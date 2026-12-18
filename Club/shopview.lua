@@ -9,6 +9,7 @@
 --      measure=function(text, size, font) -> width in height units or nil, tick=,
 --      shop="Tackle & Supply", site="Key Lento landing", fixture=true|nil, marker=true|nil,
 --      wide=true when fonts 2-4 may be drawn in a wider fallback (measure then includes it too)}
+local CREDIT = type(rawget(_G, "vh")) == "table" and rawget(vh, "club_trip") and "UNPAID CASH" or "CLUB CREDIT"
 local V = {VERSION=1}
 
 -- Palette from the Club phone icon: deep teal night, sunset coral, gold and mint.
@@ -282,7 +283,7 @@ local function status(cv, v, y)
     for i = 0, 2 do cv.rect(G.x+i*(w+gap), y, w, h, C.chip) end
     local function label(i, s) cv.text(s, G.x+i*(w+gap)+0.016, y+0.008, 0.0165, C.muted, 0, F.semi, w-0.03) end
     local vy = y+0.029
-    label(0, "CLUB CREDIT")
+    label(0, CREDIT)
     cv.text("$"..st.credit, G.x+0.016, vy, 0.031, C.gold, 0, F.bold, w-0.03)
     if st.claim then cv.text("claim pending", G.x+w-0.014, y+0.008, 0.0165, C.warn, 2, F.semi) end
     label(1, "PASS  ·  "..st.xp.." XP")
@@ -586,7 +587,7 @@ local function confirmScreen(cv, o, v, y, listBottom)
         return {{glyph="a", label=v.ready == false and "Confirm (release first)" or "Confirm", dim=v.ready == false},
             {glyph="b", label="Cancel"}}
     end
-    cv.text("CLUB CREDIT", x+0.025, ly+0.02, 0.0165, C.muted, 0, F.semi)
+    cv.text(CREDIT, x+0.025, ly+0.02, 0.0165, C.muted, 0, F.semi)
     local cy = ly+0.06
     local bw = cv.text("$"..of.before, x+0.025, cy-0.02, 0.032, C.text, 0, F.bold)
     arrow(cv, x+0.025+bw+0.016, cy, 0.05, C.muted)

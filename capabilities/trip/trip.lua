@@ -1,7 +1,8 @@
 -- Only prepended by the disposable builder. No production evidence provider or stow.
 local points=...
 assert((vh.read_file("shop-anchor.txt") or ""):match("^anchor v1 loop1 "))
-assert((vh.read_file("club.txt") or ""):match("^[^\n]+\n[^\n]+\nidle\n"))
+-- Line 3 may hold an unsettled wallet claim. main.lua settles it or stops for review.
+assert((vh.read_file("club.txt") or ""):match("^[^\n]+\n[^\n]+\n[^\n]+\n"))
 local T={cost=75}
 local session=tostring(vh.session())
 local cat,site,pos,boat
@@ -66,11 +67,21 @@ end
 -- Game challenge targets in whole ounces. The premium is a Club trial rule.
 local targets={["Stoplight Parrotfish"]=32,["Channel Catfish"]=98,
     ["Atlantic Spadefish"]=96,Permit=322,Cobia=337}
+-- Cash prices. Keep in step with capabilities/trip/balance.py (MULT, PER_LB, DEALER, TROPHY).
+-- Guide prices rank the species from $10 to $150. A sale pays guide x 6, $2 per whole pound,
+-- a quarter of the base above the game's challenge weight, and the dealer 25% more off-book.
+T.base={}
+T.cash=#points.areas>0   -- open catalogue: every sale is paid into story cash
+local MULT,PER_LB=6,2
+function T.listed(key)
+    return (T.base[key] or 0)*MULT
+end
 function T.price(key,oz,legal)
-    local base=legal and 85 or 306
-    if #points.areas==0 then return base end
+    if #points.areas==0 then return legal and 85 or 306 end
+    local list=T.listed(key)
     local threshold=targets[cat.fish[key]]
-    return base+oz//16+(threshold and oz>threshold and 25 or 0)
+    local cash=list+(oz//16)*PER_LB+(threshold and oz>threshold and (list+2)//4 or 0)
+    return legal and cash or cash*5//4
 end
 function T.configure(c)
     cat=c
@@ -83,12 +94,18 @@ function T.configure(c)
         if cat.fish[p.key]=="Stoplight Parrotfish" then points.free=p end
         if cat.fish[p.key]=="Atlantic Spanish Mackerel" then points.paid=p end
     end
-    for _,g in pairs(cat.guide) do g.tier=1; g.price=85 end
+    for key,g in pairs(cat.guide) do
+        T.base[key]=T.base[key] or g.price
+        g.tier=1
+        g.price=#points.areas>0 and T.listed(key) or 85
+    end
 end
 function T.buyer(id)
     if site==id then return end
     site=id
-    for _,g in pairs(cat.guide) do g.price=id=="port_gellhorn" and 306 or 85 end
+    if #points.areas==0 then
+        for _,g in pairs(cat.guide) do g.price=id=="port_gellhorn" and 306 or 85 end
+    end
 end
 function T.accept(e)
     return not e.id:match("^legacy:") and
@@ -151,6 +168,63 @@ local function moor()
         track("boat")
     end
 end
+-- Fast boat: one trial spawn at a time, in open water ahead of the player. Never a story vehicle.
+local fastModels={{"dinghy","Dinghy"},{"speeder700gt","Speeder 700 GT"}}
+local fast,fastPick=nil,1
+local function wallet()
+    local ped=vh.native("PLAYER::PLAYER_PED_ID")
+    local inv=ped and vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED",ped)
+    if not inv or inv==0 then return nil end
+    return vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID",inv,0x7C407083,true)
+end
+T.wallet=wallet
+local function spawnFast()
+    local ped=vh.native("PLAYER::PLAYER_PED_ID")
+    if not ped or not pos or not clear or not freeRoam() then return vh.notify("Free roam required") end
+    if vh.native("PED::IS_PED_IN_ANY_VEHICLE",ped,false,false,false) then return vh.notify("Step out of the vehicle first") end
+    local h=math.rad(vh.native("ENTITY::GET_ENTITY_HEADING",ped) or 0)
+    local at
+    for _,d in ipairs({12,18,25}) do
+        local p={x=pos.x-math.sin(h)*d,y=pos.y+math.cos(h)*d,z=pos.z}
+        local buf=vh.buffer(32)
+        buf:set_f32(0,-999)
+        if vh.native("WATER::GET_WATER_HEIGHT_NO_WAVES",p,buf) and buf:f32(0)>-50 and math.abs(buf:f32(0)-pos.z)<6 then
+            p.z=buf:f32(0)+0.5; at=p; break
+        end
+    end
+    if not at then return vh.notify("Face open water within 25 m") end
+    local name,label=table.unpack(fastModels[fastPick])
+    local key=vh.find_model(name)
+    if not key then return vh.log("Trip fast boat model missing",name) end
+    if fast and vh.native("ENTITY::DOES_ENTITY_EXIST",fast) and vh.model_key(fast)==key then
+        for seat=-1,6 do
+            if vh.native("VEHICLE::GET_PED_IN_VEHICLE_SEAT",fast,seat) then return vh.notify("Boat occupied") end
+        end
+        vh.native("ENTITY::SET_ENTITY_COORDS",fast,at,false,false,false,false,0.0)
+    else
+        fast=vh.spawn_vehicle(key,at,h)
+    end
+    vh.log("Trip fast boat",label,tostring(fast))
+    vh.notify(fast and (label.." ready ahead") or "Boat unavailable")
+end
+-- Large saltwater lure, item_lure_l_salt_water in the game's item catalogue. The grant uses the
+-- game's own give-item task. The count is read before and again two seconds later.
+local LURE=0x4F815757
+local lureCheck
+local function lureCount()
+    local ped=vh.native("PLAYER::PLAYER_PED_ID")
+    local inv=ped and vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED",ped)
+    if not inv or inv==0 then return nil end
+    return vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID",inv,LURE,true)
+end
+local function giveLure()
+    if not clear or not freeRoam() then return vh.notify("Free roam required") end
+    local before=lureCount()
+    local ped=vh.native("PLAYER::PLAYER_PED_ID")
+    local ok=vh.give_weapon(ped,LURE)
+    vh.log("Trip lure give",tostring(before),tostring(ok))
+    lureCheck={before=before,at=vh.ticks()+2000}
+end
 local nextUpdate,lastFlow,nextFlow=0,nil,0
 local nextScan=0
 local function scan(now)
@@ -179,6 +253,13 @@ function T.poll()
     pos=ped and vh.native("ENTITY::GET_ENTITY_COORDS",ped,true)
     if not pos or (pos.x==0 and pos.y==0) then return end
     scan(vh.ticks())
+    if lureCheck and vh.ticks()>=lureCheck.at then
+        local after=lureCount()
+        vh.log("Trip lure count",tostring(lureCheck.before),tostring(after))
+        vh.notify(after and after>(lureCheck.before or 0) and "Large saltwater lure added. Check the lure wheel"
+            or "Lure count unchanged ("..tostring(after)..")")
+        lureCheck=nil
+    end
     if not attempted and clear and distance(points.dock)<65 and distance(points.dock)>9 then
         attempted=true
         local ok,err=pcall(moor)
@@ -223,12 +304,17 @@ function T.choice(offer,blocked)
     local commit=legal=="1" and q.legal or q.dealer
     return function() commit(input) end
 end
-function T.phone(view,offer,minute,add,button,change,consume)
+function T.phone(view,offer,minute,add,button,change,consume,payout)
     local s=view.state
     local paid=T.owned(view.club)
-    add("# PRACTICE   $"..s.pending.."   /   "..#s.cooler.." of 6")
+    local cash=wallet()
+    add("# WALLET   $"..tostring(cash or "?").."   /   "..#s.cooler.." of 6")
+    if s.claim~="idle" then add("Paying sale into wallet...")
+    elseif s.pending>0 and #points.areas>0 then
+        button("payout","Pay $"..s.pending.." into wallet",payout)
+    end
     if offer then
-        add("# SIMULATED KEEP / "..cat.fish[offer.key])
+        add("# KEEP / "..cat.fish[offer.key])
         add("Release in game first")
         button("release","Release / no stock",function() consume(); vh.log("Trip release",offer.landing) end)
         local function keep(legal,close)
@@ -274,9 +360,9 @@ function T.phone(view,offer,minute,add,button,change,consume)
         add("A Store / X Off-book")
         add("Right for navigation")
     end
-    add("Starter pass / all fish")
-    add("Sport tax / $340 gross")
-    add("From $85 / dealer $306")
+    add("Sales pay story cash")
+    add("Clubhouse legal / Dealer off-book")
+    add("Off-book pays 25% more")
     add("@Navigate")
     add("# DIRECT BEARING / NO GPS")
     route("free","Parrotfish")
@@ -286,6 +372,11 @@ function T.phone(view,offer,minute,add,button,change,consume)
     if points.boat then route("boat","Squalo") end
     route("dock","Isla pier")
     if target then button("hide","Hide marker",function() track(nil) end) end
+    add("# FAST BOAT")
+    button("fast","Spawn "..fastModels[fastPick][2].." ahead",function() local ok,err=pcall(spawnFast); if not ok then vh.log("Trip fast boat failed",tostring(err)) end end)
+    button("fastpick","Switch to "..fastModels[fastPick%#fastModels+1][2],function() fastPick=fastPick%#fastModels+1 end)
+    add("# LARGE LURE TEST")
+    button("lure","Get Large saltwater lure",function() local ok,err=pcall(giveLure); if not ok then vh.log("Trip lure failed",tostring(err)) end end)
     if pos and distance(points.dock)<85 then
         button("recover",boat and "Recall empty loaner" or "Borrow Squalo",function()
             local ok,err=pcall(moor)
@@ -301,10 +392,11 @@ function T.phone(view,offer,minute,add,button,change,consume)
         add("# FISHING HOTSPOT")
         add(p.guide)
         add(("%.0f m radius"):format(p.radius)..nav(id))
-        add("# NET CLUB CREDIT")
-        add("$85 / $306 + $1 per lb")
+        add("# CASH PRICE")
+        local list=T.listed(p.key)
+        add(("$%d legal / $%d dealer"):format(list,list*5//4))
         local limit=targets[cat.fish[p.key]]
-        add(limit and ("+$25 over %d lb %d oz"):format(limit//16,limit%16) or "Club / dealer")
+        add("+$2 per lb"..(limit and (" / +$%d over %d lb %d oz"):format((list+2)//4,limit//16,limit%16) or ""))
         button(id,areaTarget==id and "Clear area" or "Mark location",function()
             if areaTarget==id then track(nil) else track(id) end
         end)
@@ -316,10 +408,12 @@ function T.phone(view,offer,minute,add,button,change,consume)
         elseif s.pending>=T.cost then button("buy","Buy Mackerel lead / $"..T.cost,function() change{kind="lead"} end) end
     end
     add("@Stock")
-    add("# SALES  $"..(s.pending+(paid and T.cost or 0)))
+    local sold=0
+    for _,r in ipairs(s.receipts) do sold=sold+r.credit end
+    add("# SOLD  $"..sold.."   /   UNPAID  $"..s.pending)
     for i=#s.receipts,math.max(1,#s.receipts-2),-1 do
         local r=s.receipts[i]
-        add("Sale "..r.id:match("(%d+)$").."  +"..r.credit.."  /  "..#r.items.." fish")
+        add("Sale "..r.id:match("(%d+)$").."  +$"..r.credit.."  /  "..#r.items.." fish")
     end
     for _,e in ipairs(s.cooler) do add((e.legal and "Legal " or "Off-book ")..cat.fish[e.key]) end
     if vh.read_file("trip.on") then

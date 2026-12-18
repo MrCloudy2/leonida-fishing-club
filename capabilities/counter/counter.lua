@@ -5,6 +5,8 @@
 -- host. It never keeps a balance of its own, never saves and never touches the wallet.
 -- Success is shown only after the host acknowledges the commit with its new state.
 local M = {}
+-- The LOOP1 trip pays every sale into story cash, so its balance is cash still to be paid.
+local CREDIT = type(rawget(_G, "vh")) == "table" and rawget(vh, "club_trip") and "Unpaid cash" or "Club credit"
 
 M.CONFIRM_DELAY_MS = 300   -- a confirm press this soon after the offer appeared is ignored
 M.NOTICE_MS = 4000         -- how long a closing notice stays on the prompt line
@@ -166,7 +168,7 @@ function M:rows(env, metres)
     local ctx = self:context(env, metres)
     local rows, info = {}, {}
     local status = self:summary(s, env.minute)
-    info[#info+1] = "Club credit   $"..s.pending
+    info[#info+1] = CREDIT.."   $"..s.pending
     local held = env.minute and (s.expiry > env.minute and s.level or 0)
     local pname = s.level > 0 and shop.licences[s.level].name or nil
     local p = status.pass
@@ -248,7 +250,7 @@ function M:rows(env, metres)
         end
         rows[#rows+1] = {id="sell", label="Sell "..count.." fish   $"..total, enabled=reason == nil,
             reason=reason, request={kind="sell", ids=ids}, tab="sell", name="Sell "..count.." marked fish",
-            detail=count == 0 and "Mark fish above first" or "Club credit after   $"..(s.pending+total),
+            detail=count == 0 and "Mark fish above first" or CREDIT.." after   $"..(s.pending+total),
             price="+$"..total, verb="Sell", action=true}
     else
         info[#info+1] = "Cooler empty"
@@ -491,7 +493,7 @@ function M:remember(token, base, new, receipt, tick)
         items={}}
     p.lines=offerLines(self,self.offer,true)
     if (receipt.payout or 0) > 0 then p.lines[#p.lines+1] = "Cash owed   $"..receipt.payout.."   wallet payment not yet confirmed" end
-    p.lines[#p.lines+1]="Club credit   $"..new.pending
+    p.lines[#p.lines+1]=CREDIT.."   $"..new.pending
     for i, id in ipairs(receipt.items) do p.items[i] = id end
     for i, r in ipairs(base.receipts) do p.receipts[i] = rtext(r) end
     for i, s in ipairs(base.past) do p.past[i] = s end
@@ -648,7 +650,7 @@ function M:render(env, why, rows, info, metres)
         v.info = offerLines(self, self.offer)
         local cash = self.offer.payout or 0
         if cash > 0 then v.info[#v.info+1] = "Cash to you   +$"..cash.."   paid by your wallet after saving" end
-        v.info[#v.info+1] = "Club credit   $"..env.state.pending.." -> $"
+        v.info[#v.info+1] = CREDIT.."   $"..env.state.pending.." -> $"
             ..(env.state.pending+self.offer.credit-self.offer.debit)
         v.rows = {{id="confirm", label="Confirm", enabled=true}, {id="cancel", label="Cancel", enabled=true}}
         v.focus = "confirm"
