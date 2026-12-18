@@ -1,6 +1,6 @@
 # Task board
 
-**Current work** · VODKA 0.7.5 is the verified test default. Prioritize [one complete trip](docs/fishing-progression.md#first-playtest--the-sport-tax) with temporary shops before expanding individual features. The shared ledger passed offline tests. The supplier counter passed offline tests. The Club build of ViceHook 0.13.0 passed the V02 live trial. The live slot is free. N01 verified the native alert page with keyboard controls on a disposable profile. QUEST02 verified Dot’s first delivery on a disposable supplier profile. E02h verified the dock loop with disposable inventory. E02d verified a sale with synthetic credit in game. The shared Club save path passed offline tests. M02 passed offline tests. E01b observed two releases and no verified stow. Save ownership remains unverified. Automate routine testing and request owner input only for actual gameplay.
+**Next up · [LOOP1](tasks/LOOP.md)** · Ready, unassigned. One implementer owns the complete first trip. The live slot is free. Use the existing isolated VODKA 0.7.5 and Club ViceHook 0.13.0 baseline. Keep LOOP2–4 queued until the preceding build is playable. The earlier component trials below are inputs, not additional parallel assignments.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -16,25 +16,20 @@ Checked items describe implementation. See [evidence by branch](docs/state.md) f
 - [x] Experimental exact wallet claims with receipt checks.
 - [ ] Verify a purchase, expiry, full and blocked claims, and save/reload in live gameplay. Verify mission exclusions before broadly enabling rewards.
 
-## 0.4 · First playable dock loop
+## 0.4 · First playable career
 
-This is the next owner playtest. Use the existing fish, one supplier and the Club app. The checklist describes the target build.
+Follow the [sequential implementation briefs](tasks/LOOP.md) and [buyer economics](docs/fishing-progression.md#two-repeatable-order-tracks). Each step inherits the previous playable build.
 
-- [ ] Start with an empty ledger. Earn XP and Club credit through contracts while releasing every fish. Show the cost and remaining requirements for the first pass.
-- [ ] Buy a seven-day pass at the shop or in the app. Both must show the same balance, coverage and expiry. Upgrade the cooler from six to nine to twelve slots.
-- [ ] At landing, enable Keep only with confirmed permission for that catch and space in the cooler. Explain a locked Keep. Preserve Release and story interactions. An expired or insufficient pass, unknown eligibility or a full cooler must never add a fish. Verify actual stow before recording it.
-- [ ] Inspect the catch in the app, visit the supplier, review the offer and sell it once. Cancelling leaves the fish untouched. Confirming removes exactly the sold fish and credits the Club balance once.
-- [ ] Claim earnings into the current character's wallet once. Verify balances, passes and inventory after save and reload. Test interrupted claims, another slot and a character switch. Block uncertain payments and prevent cross-save progress.
+- [ ] LOOP1. Start empty, borrow a quick boat, track water, land a real fish, decide how to keep it, sell to a temporary buyer and go again. Disposable trials may simulate retention and balances with explicit labels.
+- [ ] LOOP2. Play one legal and one dealer order, skip or repeat indefinitely, and earn strong dealer income without doing orders. Add purchased leads, harvest tags and dealer-only catches.
+- [ ] LOOP3. Verify ownership, mission state, genuine keeps, licences, payment and restart behaviour. The trial does not qualify as a production build until these pass.
 
-Build [the shop rules](tasks/E02a.md) and [phone controls](tasks/P02.md) in parallel. Then connect the Club ledger, native Keep and dock interaction. Verify save ownership, mission exclusions and stow evidence before enabling real transactions. Use disposable profiles for integration tests. A simulated Keep or a test balance alone does not pass this milestone.
+## 0.5 · Upgrades and locations
 
-## 0.5 · First Club quest
+- [ ] LOOP4. Tune faster boats, lure access, cooler upgrades and fishing assistance. Refine the temporary sites and expand the waterfront network. Reuse Dot and buyer orders for introductions and dealer meetups.
 
-After the dock loop passes, introduce a Club contact and a short first-delivery quest using the same supplier. Test accepting, declining, interruption, resuming and receiving the reward once. Prefer a short skippable introduction at the dock if the engine supports reliable cleanup. Complete the story introduction before expanding the catalogue or importing models.
+## Later expansion ideas
 
-## 0.6 · Later expansion ideas
-
-- [ ] After a high-tier licence becomes relevant, introduce a black-market fish dealer by phone. Unlicensed keeping remains disabled unless the owner explicitly revisits that rule. Mark those fish permanently and offer 60% of the legal price at a separate dock.
 - [ ] Prototype infrequent witnessed poaching reports. Log simulated reports first. No report without an actual observer, no repeat rolls and no interference with missions.
 - [ ] Add species and area competitions, personal records, entry rules and payouts. Keep the existing solo cup available.
 - [ ] Validate an additional species against a known catchable fish. Expand the guide only after selection, rendering, fighting, releasing and saving work. Consider original models later.

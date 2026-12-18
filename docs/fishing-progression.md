@@ -1,4 +1,4 @@
-# Possible design · From first catch to trophy supplier
+# Fishing career · From sport fishing to dealer runs
 
 A player should always have a short profitable trip available. Exploring earns permanent advantages. Returning to a favourite spot should be worthwhile even after completing the collection. All prices and thresholds below are tuning proposals.
 
@@ -6,35 +6,42 @@ A player should always have a short profitable trip available. Exploring earns p
 
 Leonida promotes catch-and-release fishing as a prestige sport. The city sells scarce harvest rights to fund conservation and collect revenue. A wealthy angler can afford a trophy. A working angler can make more money supplying a dealer who skips the paperwork.
 
-Start with two temporary stops, tackle shop 1 and dealer 9. Try the same Great Barracuda trip twice, once per buyer. No permanent shop placement, NPCs or spawn changes needed. The [browser prototype](../design/first-trip/build.py) uses the private atlas and planning pins. Run the builder locally and open the resulting First-trip.html. Travel and landings are shortcuts. Restart or reload clears the session.
+Start with two temporary stops, tackle shop 1 and dealer 9. The browser example uses Great Barracuda. For the first in-game comparison use an available small-lure species twice, once per buyer. No permanent shop placement, NPCs or spawn changes needed. The [browser prototype](../design/first-trip/build.py) uses the private atlas and planning pins. Run the builder locally and open the resulting First-trip.html. Travel and landings are shortcuts. Restart or reload clears the session.
 
 1. Give the player a basic pass and a free Stoplight Parrotfish lead so they can earn from zero. The phone sells each other species' exact area once. Show rough habitat, lure requirements and both bids before purchase. Exact coordinates belong behind the purchase in Club views. Never hide discoveries the player already has in the base game.
 2. Allow tracking and hiding purchased areas without paying again. The glasses will use the same entitlement. Offer a compass bearing and distance for each area and all 13 shop candidates. A direct line can cross land. Keep actual boat routing for later.
-3. For the trial, loan the large saltwater lure at a tackle shop. Explore an earned early unlock later if it can avoid changing story flags. Keep a small-lure order available.
-4. Release for free. For protected species, spend one species-specific tag per confirmed legal keep. Allow prepaid tags or purchase at landing. Misses, releases, rejected keeps and duplicate events consume nothing. A licence bought later cannot legalise illicit stock. An explicit off-book keep still requires a genuine catch and available cooler space. No mission fish.
-5. The legal shop pays the posted price. A dealer pays less gross but requires no tag. The prototype uses 75% tax and a dealer bid of 90% of gross for the comparison. A $340 barracuda nets $85 legally or $306 off book before the one-time $200 lead. These are deliberately steep trial values. Try a legal collection premium for varied deliveries so that a full legal order can beat repeated single-species smuggling. Keep common fish profitable.
+3. The browser trial lends the large saltwater lure. The first live trip must work without it. Explore an earned early unlock later if it can avoid changing story flags. Keep a small-lure order available.
+4. Release for free. For tag-regulated species, spend one species-specific tag per confirmed legal keep. Allow prepaid tags or purchase at landing. Misses, releases, rejected keeps and duplicate events consume nothing. A licence bought later cannot legalise illicit stock. An explicit off-book keep still requires a genuine catch and available cooler space. No mission fish.
+5. The legal shop pays the posted price. A dealer pays less gross but requires no tag. The prototype uses 75% tax and a dealer bid of 90% of gross for the comparison. A $340 barracuda nets $85 legally or $306 off book before the one-time $200 lead. These are deliberately steep trial values. Legal contracts teach the loop and help finance the first upgrades. By midgame, a player seeking money should move to a dealer.
 6. Ask whether the player wants a second trip, whether the dealer detour justifies the extra money, and whether paying for the lead felt worthwhile. Tune those answers before expanding the system.
 
-## Escalating variety and generous repeat income
+## Two repeatable order tracks
 
-Use distinct verified species caught for permanent ranks. Use different species within a single order for bonuses. Keep partial orders saved across trips, count each sold item once, and offer alternatives for unavailable gear. Example values use the simulated E04 fish prices.
+Fishing is always available without an order. Keep **one legal offer and one dealer offer** side by side. The player can work both at once, decline either, or ignore them indefinitely. No daily quota. Prices, species assignments and timings below are initial playtest values.
 
-| Collection | Order choice | Proposed payout on qualifying fish |
-|---|---|---|
-| 0–2 | Any legal fish | Base |
-| 3–7 | Two different species from five | 1.5× |
-| 8–14 | Three from seven | 2× |
-| 15–24 | Four from eight, including one trophy target | 3× |
-| 25–34 | Five from ten, including two trophy targets | 5× |
-| 35 | Repeat any completed trophy order | 5× plus a permanent 2× floor on ordinary sales |
+| Stage | Legal desk | Dealer | Repeat sales without orders |
+|---|---|---|---|
+| Starter | Local pairs on free lures, basic pass included | Simple two-species bundles | Common fish fund leads and supplies |
+| Regular | Modest fixed premiums, costly species tags | Higher bids for three-species bundles | Farming one favourite regulated fish beats routine legal work |
+| Specialist | Sport fishing and optional collection goals | Four or five specific species with a trophy component | Targeted rare catches pay well every delivery |
+| Endgame | No legal buyer for prohibited catches | Repeatable premium lists, including restricted species | Individual dealer-only catches remain lucrative |
 
-Use the higher multiplier only. Five distinct fish worth $2,000 combined would pay $10,000 at 5×. A second identical tuna is always saleable at the ordinary rate. No random reset of rank or compulsory daily streak. Pair each unlock with a better lead, a cooler option or easier reeling once validated. Keep the final collection reward optional until all 35 are demonstrably obtainable.
+- **Example legal order.** Two Stoplight Parrotfish and one Atlantic Spanish Mackerel. Pay normal proceeds on delivery and a small fixed completion reward. Start a five-minute cooldown for this desk alone.
+- **Example dealer order.** Two off-book Spanish Mackerel and one off-book Bluestriped Grunt. Pay each dealer bid at handoff and a 30% bonus on the required fish at completion. Try a three-minute initial cooldown. Later orders can ask for Great Barracuda and Yellowfin Tuna once their gear and availability are confirmed.
+- **Advance by variety.** Try ranks at 0, 3, 8 and 15 distinct landed species. Release counts for discovery. A player can unlock better bids without finishing a quest. Increase rarity and the number of named species with rank. Halve cooldowns at Regular and remove them at Specialist. Use active play time and preserve remaining time on reload. When ready, replace the offer forever, avoiding an immediate repeat where possible.
+- **Skip freely.** Show an alternative immediately without paying or waiting. Never claw back cash for prior sales. Confirm before abandoning partial bonus progress. A skip cannot reset a completed order's cooldown. If there is no other feasible recipe, allow ordinary sales and show what would unlock the next choice.
+- **Deliver deliberately.** A marked order delivery advances only that buyer's list. Remaining fish can be sold normally. Show partial counts before confirmation. Pay one completion bonus per order ID and cap it at the requested quantities. Keep progress between sessions. No timers on accepted orders.
+- **Protect the farming route.** Keep a permanent per-fish dealer bid independent of missions, cooldowns and repeats. Target late solo farming at least four times early legal income per hour after expenses. Measure against the best repeatable legal bundle. A good dealer bundle should add roughly 25–50% over comparable solo fishing after travel. Adjust bids before adding new chores.
 
-Test income per hour including travel, licence renewal and empty casts. Aim for an endgame trophy route paying at least four times the early hourly rate after expenses. Tune against real story purchases once safe game-money transactions exist. Simulated balances cannot establish that pace.
+## What the city regulates
+
+Ordinary fish need the basic permission. A regulated species requires its own expensive harvest tag per legal keep. A future multi-use book could cover several fish of the same species. Consume a use only on confirmed retention. An explicit off-book keep skips the levy and permanently restricts that fish to a dealer.
+
+For the fictional endangered list, the city refuses all harvest permits. Offer release or an explicit illicit keep, never a legal sale. The Club designates these species for gameplay. This is separate from real conservation status and from the game's underlying population rules. No purchase makes earlier catches legal. Never require prohibited fish for the starter path.
 
 ## Later experiments
 
-Try rotating buyer premiums before depleting fish. After three premium deliveries from one area, offer an extra premium elsewhere. Keep the first area's ordinary sales open. If players enjoy travelling, test optional local stock and a visible recovery clock. Keep it Club-side until the game's population rules are understood. Never advertise empty water based on a Club counter. Consider better lures and independent illicit shops after the ordinary loop works.
+Try optional rotating bonuses for other areas while preserving the standing dealer bid. Keep the first area's ordinary sales open. If players enjoy travelling, test optional local stock and a visible recovery clock. Keep it Club-side until the game's population rules are understood. Never advertise empty water based on a Club counter. Consider better lures and independent illicit shops after the ordinary loop works.
 
 ## Planning future species and shops
 
