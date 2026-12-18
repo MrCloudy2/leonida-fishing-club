@@ -28,7 +28,7 @@ The core loop works end to end in the `CLUB_TRIP` trial build: find a fish, figh
 
 A Monte Carlo model (`capabilities/trip/balance.py`) puts a six-fish trip at about $400 for small fish and $2,000–2,800 for large ones, or roughly $0.5–5k per hour.
 
-**Known issues.** On Wine the overlay draws over other windows placed on top of the game (ViceHook overlay design). Big fish still play their own hold-and-throw animation after Store. The large lure grant has not been confirmed in game yet. VODKA 0.7.x can crash mid-play with a GPU "device removed" error (VODKA issues #1050/#4086/#3923). Fixes are open upstream but not merged. The line snaps when tension reaches 100 %. Live tests confirmed it, and the readout counts down to that point.
+**Known issues.** On Wine the overlay draws over other windows placed on top of the game (ViceHook overlay design). Big fish still play their own hold-and-throw animation after Store. The large lure grant targeted the wrong catalogue hash in the first trial. It is fixed (0x145128D1) but not yet confirmed in game. VODKA 0.7.x can crash mid-play with a GPU "device removed" error (VODKA issues #1050/#4086/#3923). Fixes are open upstream but not merged. The line snaps when tension reaches 100 %. Live tests confirmed it, and the readout counts down to that point.
 
 ## Your first trip
 

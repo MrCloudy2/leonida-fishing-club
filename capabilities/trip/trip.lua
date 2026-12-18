@@ -207,22 +207,31 @@ local function spawnFast()
     vh.log("Trip fast boat",label,tostring(fast))
     vh.notify(fast and (label.." ready ahead") or "Boat unavailable")
 end
--- Large saltwater lure, item_lure_l_salt_water in the game's item catalogue. The grant uses the
--- game's own give-item task. The count is read before and again two seconds later.
-local LURE=0x4F815757
+-- Large saltwater lure. The catalogue item, its unlock and the fishing script's lure wheel all use
+-- 0x145128D1 (catalog_sp item, catalog_unlocks_sp, award 0xE4F1B0A5 that grants it, quantity 1).
+-- 0x4F815757 (joaat of item_lure_l_salt_water) is only a category tag on another item: granting
+-- it changed nothing. The count of every lure is logged before and two seconds after a grant.
+local LURE=0x145128D1
+local LURES={{0xFDFF976A,"small fresh"},{0xD6BB7C59,"medium fresh"},{0x0FD29421,"small salt"},
+    {0x7ADE4A3F,"medium salt"},{0x145128D1,"large salt"},{0x4FFA2A05,"candy cane"}}
 local lureCheck
-local function lureCount()
+local function lureCount(item)
     local ped=vh.native("PLAYER::PLAYER_PED_ID")
     local inv=ped and vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED",ped)
     if not inv or inv==0 then return nil end
-    return vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID",inv,LURE,true)
+    return vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID",inv,item or LURE,true)
+end
+local function lureCounts()
+    local out={}
+    for _,l in ipairs(LURES) do out[#out+1]=l[2].."="..tostring(lureCount(l[1])) end
+    return table.concat(out," ")
 end
 local function giveLure()
     if not clear or not freeRoam() then return vh.notify("Free roam required") end
     local before=lureCount()
     -- The trial DLL gives one with an explicit count (fight.inc). give_weapon's usual quantity gave none.
     vh.write_file("lure-request.txt",session.." "..vh.ticks().."\n")
-    vh.log("Trip lure request",tostring(before))
+    vh.log("Trip lure request",tostring(before),lureCounts())
     lureCheck={before=before,at=vh.ticks()+2000}
 end
 local nextUpdate,lastFlow,nextFlow=0,nil,0
@@ -255,7 +264,7 @@ function T.poll()
     scan(vh.ticks())
     if lureCheck and vh.ticks()>=lureCheck.at then
         local after=lureCount()
-        vh.log("Trip lure count",tostring(lureCheck.before),tostring(after))
+        vh.log("Trip lure count",tostring(lureCheck.before),tostring(after),lureCounts())
         vh.notify(after and after>(lureCheck.before or 0) and "Large saltwater lure added. Check the lure wheel"
             or "Lure count unchanged ("..tostring(after)..")")
         lureCheck=nil

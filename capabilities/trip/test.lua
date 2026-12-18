@@ -30,7 +30,7 @@ local function launch(session)
             spawn_vehicle=function(key) assert(key==0x1894B0C683E7E218 or key==0x5D1); spawns=spawns+1; return key==0x5D1 and 1002 or 1001 end,
             model_key=function(e) return e==1002 and 0x5D1 or 0x1894B0C683E7E218 end,
             find_model=function(n) assert(n=="dinghy"); return 0x5D1,"vehicle" end,
-            give_weapon=function(ped,item) assert(ped==7 and item==0x4F815757); lures=lures+1; return true end,
+            give_weapon=function(ped,item) assert(ped==7 and item==0x145128D1); lures=lures+1; return true end,
             buffer=function() return {v=0,set_i32=function(b,_,v) b.v=v end,i32=function(b) return b.v end,set_f32=function(b,_,v) b.v=v end,f32=function(b) return b.v end} end,
             joaat=function(n) return #n end,
             marker_add=function(p,style)
@@ -57,7 +57,7 @@ local function launch(session)
                 if n=="INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID" then
                     assert(a==9 and c==true)
                     if b==0x7C407083 then return cash end
-                    assert(b==0x4F815757); return lures
+                    if b~=0x145128D1 then return 1 end; return lures
                 end
                 if n=="ENTITY::GET_ENTITY_COORDS" then return {x=pos.x,y=pos.y,z=pos.z} end
                 if n=="ENTITY::GET_ENTITY_HEADING" then return pos.h and math.rad(pos.h) end

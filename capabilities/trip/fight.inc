@@ -96,7 +96,7 @@ void lure(uint64_t now) {
     auto res=nativeCall();
     if(nativeLastFault() || !res || !res[0]) return vhLog("Trip lure grant: no player");
     Ped ped{res[0],res[1]};
-    vhLog("Trip lure grant: %s",giveItemCount(ped,0x4F815757u,1)?"submitted":"refused");
+    vhLog("Trip lure grant: %s",giveItemCount(ped,0x145128D1u,1)?"submitted":"refused");
 }
 // Snap probe (snap.inc): every rod flag call the fishing script makes while hooked, with the
 // script's own tension at that moment, and a summary when the hooked phase ends.

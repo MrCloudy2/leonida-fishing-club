@@ -111,6 +111,32 @@ In short: for heavy fish, fish the species hotspot (75–100 %), or fish at dawn
 
 There is no separate trophy species. A trophy is the same model rolled near the top of its range, and its fight is harder by the formula above.
 
+## Hotspots: what they do
+
+Each species has one hotspot, a cylinder of 150–375 m in `map_locations_discoveryactivities_fishinghotspots/all.zmt`. The script database maps the species to it (`0x453491`). The records have the same component types as the base-jump discovery locations, plus a content tag (`0xD65A764C`).
+
+Only three functions in `shared.zscript` read a hotspot, all in the fishing activity:
+
+| Function | What it does with the hotspot | Needs the hotspot discovered? |
+|---|---|---|
+| `0x723073` weight roll | Inside the species hotspot the weight rolls 75–100 % (see above). | **No.** It only tests the species, the area and the player position. |
+| `0x72320E` species check | "Is the player in this species' hotspot". With its second argument set, it also requires that species' discovery flag. | Optional, per caller |
+| `0x723135` any-species check | The same test over all 40 species. | Optional, per caller |
+
+What the fishing activity (`shared.dis` program) does with them:
+
+1. **Discovery.** When a fish is landed inside its own hotspot, the script sets a per-species flag keyed by the species name label (`0x4546FE`). It reads the flag with native `ABB2FEE2` and writes it with `480014E5` (label, true), once per species. That flag is what "discovered" means for the gated checks. Because the hotspot record is a discovery map location, the flag most likely reveals the hotspot on the map. That part is inferred, not seen.
+2. **Lure suggestion.** When fishing starts or resets (`0xF94C`), the script looks for a species whose hotspot contains the player (ungated). Then it picks that species' lure from its size class and water type, and stores it in the activity state. The default is the small freshwater lure. It is only used if that lure is unlocked.
+3. **Area reservation.** While fishing inside any hotspot (`0x3CA0D`), the script requests a volume lock of 100 m around the player with content type `0x9A1E03AC`. In `ai/volumelocks/contentlockcollisionmatrix.zmt` that type collides with other content types, so other ambient content does not start right on top of you.
+
+What a hotspot does **not** change:
+
+- **Which fish spawn:** the popstream spawn chain never reads hotspots ([research/spawn](../spawn/README.md)).
+- **The fight:** pull, struggle, rest and hook window depend on tier and weight only. A hotspot fish fights harder only because it is heavier.
+- **Bite timing:** no bite or hook function reads a hotspot.
+
+So undiscovered hotspots already give heavy fish. Catching each species once inside its hotspot discovers it.
+
 ## Making a new fish: what has to exist
 
 | Piece | File | What it holds |
