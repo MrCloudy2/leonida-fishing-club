@@ -105,6 +105,7 @@ The constants come from the script. Which time branch gets which bound is read f
 - **Outside every hotspot, at night.** Four fish caught at the pier between 22:15 and 01:07 game time sat at 10–35 %.
 - **Dawn.** Three fish caught at the pier between 08:25 and about 08:55 sat at 70–88 %: a 1.05 kg Spanish Mackerel and Parrotfish of 1.11 and 0.96 kg. The weight is rolled at the bite, so a fish landed at 09:00 still counts as dawn.
 - **After dawn.** A Mackerel hooked at 09:22 at the pier weighed 0.51 kg, 14 %. The window ends at 09:00.
+- **Hotspot at noon.** Back in the Yellowtail hotspot on 18 Dec with the clock at 12:00, two Yellowtail weighed 1.19 and 1.08 kg: 99 and 85 %. At 19:00 one weighed 1.20 kg (100 %). Noon outside a hotspot caps at 50 %, so the hotspot bonus works at any time of day. That hotspot had never been confirmed as discovered, and the bonus applied anyway.
 - **Dusk.** With the clock set to 19:00 (ViceMenu Time → Evening), three pier fish weighed 1.09, 0.89 and 0.89 kg: 86, 61 and 61 %. Dusk works like dawn.
 
 In short: for heavy fish, fish the species hotspot (75–100 %), or fish at dawn or dusk (50–90 %). Outside those, every fish is in the lower half of its range.
@@ -140,10 +141,10 @@ What a hotspot does not change in the script:
 |---|---|
 | Pier, small lure (4 sessions) | Only Parrotfish and Spanish Mackerel, the small-lure species there |
 | Pier, medium lure | Mostly Snook and Spadefish |
-| Yellowtail hotspot, small lure (18 Dec 18:30) | 23 of 23 were Yellowtail Snapper. The island zone at that point allows 19 species, several of them small-lure fish |
+| Yellowtail hotspot, small lure (18 Dec 18:30–18:37) | 31 of 31 logged were Yellowtail Snapper. One Bluestriped Grunt was still caught, so other small-lure fish are not fully excluded. The island zone at that point allows 19 species |
 | Yellowtail hotspot, medium lure (earlier sessions) | A mix of reef species with few or no Yellowtail |
 
-So the fish placed around the lure follow the lure size. Inside a hotspot with the matching lure, they appear to be the hotspot species only. No script function does this, so it is engine-side (native code), and its exact rule is not decoded. A control cast just outside the hotspot on the same reef is the next check.
+So the fish placed around the lure follow the lure size. Inside a hotspot with the matching lure, they appear to be the hotspot species only. No script function does this, so it is engine-side (native code), and its exact rule is not decoded. A control cast just outside the hotspot on the same reef is the next check. The first attempt ended in a VODKA GPU crash (Xid 13) on the way.
 
 So undiscovered hotspots already give heavy fish. Catching each species once inside its hotspot discovers it.
 
