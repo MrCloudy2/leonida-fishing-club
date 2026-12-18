@@ -3,6 +3,9 @@
 Run `capabilities/trip/test.sh` for the packaged replay or `./test.sh --phone` for the full suite.
 The normal Club has no trip bootstrap. Build privately from the repository root with
 `CLUB_RELEASE=... python capabilities/trip/build.py NEW_DIR ATLAS_JSON POINTS_JSON`.
+For landing controls and sonar, first build a separate trial DLL using
+`CLUB_TRIP=1 CLUB_BUILD=$PWD/.build/trip CLUB_ENV=... ./build.sh` and set
+`CLUB_TRIP_DLL=$PWD/.build/trip/out/ViceHook.dll` on the packaging command.
 Use the V02 release and a local atlas. Supply four private [x,y,z] triples named
 `home` (Key Lento pier), `dock` (clear water beside Isla), `shop` (site 1)
 and `dealer9` (dry ground near 9). The generated scripts contain coordinates.
@@ -12,8 +15,9 @@ manifest before first use. Relaunch the same sibling without restaging to retain
 ## Controller
 
 1. Hold LB, point at the lower-right Equipment slot and cycle RT to Fishing Rod (3 of 3 on this checkpoint). Check the home pier if absent. The Squalo moors automatically near Isla. It supplies no rod.
-2. Phone → Fishing Club → Navigate. Use left/right for tabs, up/down and two A presses for an action. Track a buyer, pier, boat or Parrotfish. The bearing is clockwise from north. Hide removes the objective. No route is set.
-3. Fish normally with small saltwater. Release in game. Within 90 seconds of landing use Overview for release or a simulated keep. Each new landing supersedes the last offer. All guide fish qualify for this temporary comparison.
+2. Phone → Fishing Club → Navigate. Use left/right for tabs, up/down and two A presses for an action. Track a buyer, pier, boat or Parrotfish. The phone bearing is clockwise from north. The HUD arrow is relative to the player. Hide removes the objective. No route is set.
+   Sonar → Show sonar plots recently observed in-water fish within 80 m, with forward up. The tracker samples at most 16 candidates. An empty screen means no recent sightings. Trophy areas are leads, not species boundaries. The owner also catches Parrotfish at home.
+3. Fish normally with small saltwater. B releases normally. With the trial DLL, let go of the D-pad and hold Left for legal or Right for off-book for 0.7 seconds on the simulated keep panel. After a successful save, the trial attempts to close the hold animation. If necessary use B. Without the panel, release in game and choose in Overview within 90 seconds of landing. Each new landing supersedes the last offer. All guide fish qualify for this temporary comparison.
 4. Walk up on foot and open with D-pad Right. A marks a fish, Sell previews the net, B cancels and a separate A confirms. The clubhouse buys legal stock for $85, the dealer buys off-book stock for $306. Check Stock for receipts. Buy the permanent $75 Mackerel lead on Leads and fish again.
 
 ## Boundaries
@@ -26,9 +30,16 @@ contracts are suspended and only the lead costs credit, so gross sale income equ
 balance plus that debit. No physical retention, story wallet request, gear grant or
 verified character identity. Story flow is a heuristic. The loaner belongs to the
 disposable world and is discarded with it. Never reload mods during the trial.
+Confirmed transactions live in the Club file independently of game autosaves.
+Reloading an earlier story save does not roll back this practice ledger.
+There is no verified early large-lure unlock. No credit is taken for gear.
 
 ## Evidence and reuse
 
 - V02, 0.13.0, Xbox 1.0.2.1, VODKA 0.7.5. At a58c7bc the home Bombora reached the Isla entrance in about two minutes. Phone navigation and empty counter opened. The water probe passed and the Squalo could be driven but had no rod. At 9d351bd the disposable save resumed at Isla. The operator invoked the published Borrow action through the local phone inbox. The Bombora spawned 13 m away. The owner boarded and confirmed empty holders.
 - [ViceHook 253970c](https://github.com/0x000NULL/vicehook/tree/253970c86cd931351a26370b34de96e5970820dd) (MIT) provides script-thread spawning, buffers and markers. Stay on V02. [0.14.2](https://github.com/0x000NULL/vicehook/releases/tag/v0.14.2) reduces mission polling stalls and adds experimental in-frame drawing. Its native ABI list and Lua signatures match V02 byte for byte. Test a rebuilt fork separately.
 - [Boatworks](https://github.com/sjackp/brians-boatworks-marina/tree/b16cc790a32df8d1f84c9167d39218614be05ac0) (all rights reserved) is a marina purchase system. Avoid its lift and reuse no code. GitHub fishing results included EasyFishing and FiveM icons, neither supplies a usable rod. The mod listing returned no content. [Missing rod reports](https://gta6walkthrough.org/guides/fishing-rod-locations/) suggest the wheel, locker and trunk. The owner found Fishing Rod in Equipment 3 of 3 aboard the Bombora. No purchase was required.
+
+- At 9d351bd the owner used Equipment 3 of 3 aboard the Bombora. From departure to the free lead took 66 seconds, then 77 seconds to the first Littlehead Porgy. It added no stock. Two of four Stoplight Parrotfish went into practice stock through the phone, one of each class. At 889666e the next launch returned to the home balcony instead of the boat. The Club loaded both original sources, all five journal entries and zero credit. The HUD and sonar toggle rendered.
+- The first 889666e launch ended during the walk down to the pier with the [previously seen title assertion](../locations/README.md) at `+0x8f67e7`. Cause unknown. Original files passed the guard. On unchanged relaunch the player resumed on the steps with both keeps. At the home pier, sonar showed a Permit and two Stoplight Parrotfish 18–20 m away. A real Stoplight Parrotfish landed about a minute after reaching the pier. The panel appeared and timed out without changing the cooler.
+- Offline replay exercises a release, interrupted and completed holds, both sale classes, refusal, cancellation, lead debit, restart with $316 left and one fish, mission, expiry and capacity. The native harness checks acknowledgement gating. These tests alone cannot establish that the hold animation ends correctly in game.
