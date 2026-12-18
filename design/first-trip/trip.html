@@ -1,0 +1,70 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leonida • First trip</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui;color:#ecf7f4}main{background:#102831;border-radius:12px;overflow:hidden}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header,footer{padding:14px 18px;background:#193740}strong{font-size:20px}small,footer{font-size:12px;color:#c0d5d9}section{display:grid;grid-template-columns:1fr 320px}aside{padding:16px}article{position:relative;min-width:0;min-height:425px;background:#154a5e;overflow:hidden}canvas{position:absolute;width:100%;height:100%}#nav{position:absolute;left:10px;bottom:10px;right:10px;padding:10px;background:#0b202cef;border-radius:9px;font-size:13px}button,select{background:#21444d;border:1px solid #47707a;border-radius:7px;color:inherit;padding:9px;font:inherit;cursor:pointer;max-width:100%}button:hover{border-color:white}button:disabled{opacity:.5;cursor:default}select,#actions button{width:100%;margin:4px 0}#actions button:first-child{background:#83e5c4;color:#142d35;font-weight:700}p{line-height:1.45;margin:8px 0;color:#ccdedf}h2{font-size:19px;margin:6px 0}hr{border:0;border-top:1px solid #34525a;margin:15px 0}b{color:#8ce9c9}em{color:#ffb3cf;font-style:normal}#msg{color:#ffdb91;min-height:36px}#balance{font:700 22px system-ui;color:#87edca}#view{position:absolute;top:10px;left:10px}#switch{position:absolute;top:10px;right:10px;background:#0b202cef;padding:8px;border-radius:6px}#log{font-size:12px;line-height:1.6} @media(max-width:600px){section{display:block}article{min-height:300px}aside{padding:12px}}
+</style>
+<main><header><div><small>LEONIDA FISHING CLUB · SIMULATION</small><br><strong>First trip</strong></div><div id="balance"></div></header>
+<section><article><canvas></canvas><button id="view">Full map</button><label id="switch"><input id="show" type="checkbox" checked> Fish areas</label><div id="nav"></div></article>
+<aside><small>PHONE / FISHING INTEL</small><select id="target"></select><div id="order"></div><hr><small id="where"></small><h2 id="goal"></h2><div id="actions"></div><p id="msg" role="status"></p><div id="log"></div></aside></section>
+<footer><span><b>● Tackle shop</b>　<em>◆ Black market</em>　● You</span><button id="reset">Restart trip</button></footer></main>
+<script>
+const fish=FISHDATA,sites=SITEDATA,$=id=>document.getElementById(id),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),img=new Image();
+let f,at,cash,known,tags,catchType,loan,full,dest,log,landed,profit;
+const money=x=>'$'+x.toLocaleString('en-US'),rare=()=>f.tier===3||f.lure==='Large saltwater',price=()=>rare()?200:50,levy=()=>rare()?Math.round(f.value*.75):0,bid=()=>Math.round(f.value*.9),locked=()=>f.lure==='Large saltwater'&&!loan;
+fish.sort((a,b)=>a.name.localeCompare(b.name));fish.forEach((v,i)=>$('target').add(new Option(v.name,i)));sites.forEach((s,i)=>s.n=i+1);
+function reset(){cash=1000;known=new Set(fish.filter(v=>v.name==='Stoplight Parrotfish').map(v=>v.key));tags=new Set;at=sites[0];loan=full=landed=false;catchType='';log=[];profit=0;$('show').checked=true;$('target').value=fish.findIndex(v=>v.name==='Great Barracuda');choose()}
+function choose(){f=fish[+$('target').value];dest=null;render('Buy the lead once. Compare what each buyer leaves you after tax.')}
+function pay(amount,label){cash+=amount;log.unshift((amount<0?'−':'+')+money(Math.abs(amount))+' · '+label)}
+function action(label,fn,disabled=false){let b=document.createElement('button');b.textContent=label;b.disabled=disabled;b.onclick=fn;$('actions').append(b)}
+function travel(s){at=s;dest=null;render('Simulated arrival · '+s.name)}
+function render(msg){
+ $('msg').textContent=msg;$('balance').textContent=money(cash);$('actions').replaceChildren();$('target').disabled=!!catchType||landed;
+ $('view').textContent=full?'Local map':'Full map';
+ $('where').textContent=at.name.toUpperCase();$('log').textContent=log.slice(0,4).join('  /  ');
+ const tag=tags.has(f.key),owned=known.has(f.key);
+ $('order').innerHTML='<p>'+f.lure+(locked()?' · story locked':'')+'<br>'+(owned?'Lead owned · '+f.guide:'Exact area locked · '+money(price()))+'</p><b>Legal '+money(f.value)+'</b> − '+money(levy())+' tax = '+money(f.value-levy())+'<br><em>Off book '+money(bid())+'</em> · no tax<p>'+(rare()?(tag?'1 tag left':'One tag per kept fish'):'Starter pass included')+' · Cooler '+(catchType||'empty')+'</p>';
+ function route(s,label){dest=s;action(label,()=>travel(s))}
+ if(landed){
+ $('goal').textContent='Keep this fish?';
+ if(!rare()||tag)action('Keep legally'+(rare()?' · consume tag':''),()=>{tags.delete(f.key);landed=false;catchType='legal';render('Legality is fixed at retention.')});
+ else action('Buy tag & keep · '+money(levy()),()=>{pay(-levy(),'Sport tax');landed=false;catchType='legal';render('One tag used. No tags left.')},cash<levy());
+ action('Keep unlicensed · dealer only',()=>{landed=false;catchType='illicit';render('Tackle shops will refuse this fish.')});
+ action('Release',()=>{landed=false;render('No tag consumed.')})
+ }else if(catchType){
+ const legal=catchType==='legal',kind=legal?'legal':'black';
+ $('goal').textContent=legal?'Deliver to a tackle shop':'Find a buyer off the books';
+ if(at.kind===kind){let amount=legal?f.value:bid();action('Sell '+f.name+' · '+money(amount),()=>{pay(amount,'Sale');catchType='';let earned=cash-1000-profit;profit=cash-1000;dest=null;render('Trip net '+(earned<0?'−':'+')+money(Math.abs(earned))+'. Keep your lead and try another run.')})}
+ else{let nearest=sites.filter(s=>s.kind===kind).sort((a,b)=>distance(a)-distance(b))[0];route(nearest,'Go to '+nearest.name)}
+ }else if(!owned){
+ $('goal').textContent='Get the fishing area';
+ action('Buy permanent lead · '+money(price()),()=>{pay(-price(),'Lead');known.add(f.key);$('show').checked=true;render('Area unlocked. This purchase survives repeat trips.')},cash<price());
+ }else if(locked()){
+ $('goal').textContent='Get a large lure';
+ if(at.kind==='legal')action('Borrow for trial · free',()=>{loan=true;render('Simulated loan for this session only. No story change.')});else route(sites[0],'Visit tackle shop 1')
+ }else{
+ $('goal').textContent=at===f?'Try the trophy water':'Head for the hotspot';
+ if(at===f)action('Simulate landing',()=>{landed=true;render('A real cast could catch another species.')});
+ else route(f,'Boat to '+f.name);
+ if(rare()&&!tag&&at.kind==='legal')action('Prepay one tag · '+money(levy()),()=>{pay(-levy(),'Prepaid tag');tags.add(f.key);render('Tag reserved for '+f.name+'.')},cash<levy());
+ }
+ if(!landed){let menu=document.createElement('select');menu.add(new Option('Visit another shop…',''));sites.forEach((s,i)=>menu.add(new Option(s.name,i)));menu.onchange=()=>{if(menu.value!=='')travel(sites[+menu.value])};$('actions').append(menu)}
+ draw()
+}
+function distance(s){return Math.hypot(s.x-at.x,s.y-at.y)}
+function draw(){
+ let w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!at)return;
+ canvas.width=w*2;canvas.height=h*2;ctx.scale(2,2);
+ let area=$('show').checked&&known.has(f.key),end=dest===f&&!area?null:dest;
+ let points=[at,end,...(at===sites[0]&&!end?[sites[8]]:[]),...(area?[f]:[])].filter(Boolean),mid=a=>(Math.min(...points.map(p=>p[a]))+Math.max(...points.map(p=>p[a])))/2;
+ let x=full?-3000:mid('x'),y=full?0:mid('y'),k=full?Math.min(w/16000,(h-100)/20000):Math.min(w/(Math.max(...points.map(p=>Math.abs(p.x-x)))*2+1600),(h-110)/(Math.max(...points.map(p=>Math.abs(p.y-y)))*2+1600),.16);
+ let X=a=>w/2+(a-x)*k,Y=a=>h/2-9-(a-y)*k;
+ if(img.naturalWidth)ctx.drawImage(img,X(-11000),Y(10000),16000*k,20000*k);
+ function dot(p,r,color){ctx.beginPath();ctx.arc(X(p.x),Y(p.y),r,0,7);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#08202b';ctx.lineWidth=1.6;ctx.stroke()}
+ if(area)dot(f,k*f.radius,'#ffd46bae');
+ if(end){ctx.setLineDash([6,5]);ctx.strokeStyle='#ffe395';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(at.x),Y(at.y));ctx.lineTo(X(end.x),Y(end.y));ctx.stroke();ctx.setLineDash([])}
+ for(let s of sites){ctx.save();if(s.kind==='black'){ctx.translate(X(s.x),Y(s.y));ctx.rotate(Math.PI/4);ctx.fillStyle='#ff93be';ctx.fillRect(-7,-7,14,14)}else dot(s,10,'#86f9ca');ctx.restore();ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillStyle='#092632';ctx.fillText(s.n,X(s.x),Y(s.y)+4)}
+ dot(at,5,'white');
+ $('nav').textContent=end?end.name+' · '+Math.round(distance(end))+' m · '+Math.round((Math.atan2(end.x-at.x,end.y-at.y)*180/Math.PI+360)%360)+'° from north · direct bearing only':at.name+' · North up';
+}
+$('view').onclick=()=>{full=!full;draw()};$('show').onchange=draw;$('reset').onclick=reset;$('target').onchange=choose;new ResizeObserver(draw).observe(canvas);reset();img.onload=draw;img.src='data:image/webp;base64,IMAGEHERE'
+</script>

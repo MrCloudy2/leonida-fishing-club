@@ -2,12 +2,18 @@
 
 A player should always have a short profitable trip available. Exploring earns permanent advantages. Returning to a favourite spot should be worthwhile even after completing the collection. All prices and thresholds below are tuning proposals.
 
-## One trip
+## First playtest · The sport tax
 
-1. At a legal shop or in the app, pick a buyer order. Show the fish silhouette or name, recommended lure, approximate water, active licence, missing requirements and expected payout. Allow one tracked fish. Offer a spoiler-free hint first and an optional map pin.
-2. Use the [local discovery area](../research/hotspots/README.md) for a search circle. If a circle is unsupported, use one removable objective dot with distance, without replacing an active route. Label it “Try here for larger fish”. If data is missing, show the guide hint. Record personal catches separately.
-3. At the water, show licence eligibility before casting when known. A release can advance the collection. Only a verified legal keep can enter sale inventory. Protect missions, unknown ownership, uncertain location and full coolers. No sale based on a map pin.
-4. Sell at any legal shop. Show fish value, order premium and total before confirming. Ordinary sales pay game money. Only quest rewards build withdrawable Club credit. Keep black-market demand and receipts separate. Never retry an uncertain payment.
+Leonida promotes catch-and-release fishing as a prestige sport. The city sells scarce harvest rights to fund conservation and collect revenue. A wealthy angler can afford a trophy. A working angler can make more money supplying a dealer who skips the paperwork.
+
+Start with two temporary stops, tackle shop 1 and dealer 9. Try the same Great Barracuda trip twice, once per buyer. No permanent shop placement, NPCs or spawn changes needed. The [browser prototype](../design/first-trip/build.py) uses the private atlas and planning pins. Run the builder locally and open the resulting First-trip.html. Travel and landings are shortcuts. Restart or reload clears the session.
+
+1. Give the player a basic pass and a free Stoplight Parrotfish lead so they can earn from zero. The phone sells each other species' exact area once. Show rough habitat, lure requirements and both bids before purchase. Exact coordinates belong behind the purchase in Club views. Never hide discoveries the player already has in the base game.
+2. Allow tracking and hiding purchased areas without paying again. The glasses will use the same entitlement. Offer a compass bearing and distance for each area and all 13 shop candidates. A direct line can cross land. Keep actual boat routing for later.
+3. For the trial, loan the large saltwater lure at a tackle shop. Explore an earned early unlock later if it can avoid changing story flags. Keep a small-lure order available.
+4. Release for free. For protected species, spend one species-specific tag per confirmed legal keep. Allow prepaid tags or purchase at landing. Misses, releases, rejected keeps and duplicate events consume nothing. A licence bought later cannot legalise illicit stock. An explicit off-book keep still requires a genuine catch and available cooler space. No mission fish.
+5. The legal shop pays the posted price. A dealer pays less gross but requires no tag. The prototype uses 75% tax and a dealer bid of 90% of gross for the comparison. A $340 barracuda nets $85 legally or $306 off book before the one-time $200 lead. These are deliberately steep trial values. Try a legal collection premium for varied deliveries so that a full legal order can beat repeated single-species smuggling. Keep common fish profitable.
+6. Ask whether the player wants a second trip, whether the dealer detour justifies the extra money, and whether paying for the lead felt worthwhile. Tune those answers before expanding the system.
 
 ## Escalating variety and generous repeat income
 
