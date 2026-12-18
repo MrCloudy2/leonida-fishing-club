@@ -101,8 +101,9 @@ int main() {
 
     const int before=requests;
     open(13,10,20,1);
+    // LOOP2: nothing to keep means no prompt at all, and no request on either button.
     for(int b:{0,0x1000,0,0x4000,0}) {buttons=b;tick();}
-    assert(disabled==1 && requests==before && storePrompt && !tripBackUntil);
+    assert(disabled==0 && requests==before && !storePrompt && active.skipped && !tripBackUntil);
     buttons=0x2000;tick();assert(!storePrompt && passes());
 
     open(14);ack=request();tick();buttons=0x2000;
@@ -121,7 +122,7 @@ int main() {
         open(30,10,20,2);
         const int r0=requests;
         for(int b:{0,0x1000,0}) {buttons=b;tick();}
-        assert(requests==r0 && storePrompt && disabled==1);
+        assert(requests==r0 && storePrompt && disabled==0);
         buttons=0x4000;tick();assert(requests==r0+1 && std::string(active.request).find(" 0 ")!=std::string::npos);
         buttons=0;close();
         open(31,10,20,3);
@@ -129,6 +130,18 @@ int main() {
         for(int b:{0,0x4000,0}) {buttons=b;tick();}
         assert(requests==r1 && storePrompt);
         buttons=0x1000;tick();assert(requests==r1+1);
+        buttons=0;close();tick();
+    }
+    // LOOP2 review: Store (0) keeps for the club on either button, Poach (4) for the black market.
+    {
+        open(32);
+        auto store=request(0x4000);
+        assert(store.find(" 1 ")!=std::string::npos);
+        buttons=0;close();tick();
+        open(33,10,20,4);
+        offer+=" 3735928559";
+        auto poached=request(0x1000);
+        assert(poached.find(" 0 ")!=std::string::npos && active.locked==4 && active.label==3735928559u);
         buttons=0;close();tick();
     }
     // Snap probe: the flag call is recorded only while hooked; tension keeps its peak.

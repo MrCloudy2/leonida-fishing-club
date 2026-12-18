@@ -25,13 +25,16 @@ manifest before first use. Relaunch the same sibling without restaging to retain
      second press confirms; partial bonus progress is lost, cash from earlier sales is never taken back).
    - **Cooler**: every fish with its class, price at its buyer and whether an order wants it, then recent sales
      and order bonuses.
-   - **Licence**: permit, harvest tags, the dealer-only list and what sales are being saved for.
-   - **Catalogue**: all 35 areas, free. A opens a species with its lure, keep rule, hotspot, distance and both
-     prices. A again marks the native purple circle, or clears it.
-3. Fish normally. On the native catch screen A Stores a legal keep, X keeps off-book for the dealer, B releases.
-   A refused class shows its reason at landing ("Needs a Hogfish tag", "No legal tag exists", "Dealer buys it at
-   Regular rank") and the other button still works. The Overview offers the same choice for 90 seconds.
-4. Walk up to a buyer and open with D-pad Right. The Clubhouse buys legal fish, Dealer 9 off-book fish. Mark,
+   - **Licence**: permanent passes as cards, harvest tags, the endangered list and what sales are being saved for.
+   - **Catalogue**: all 35 areas, free. A species page shows the fish portrait (when the player rendered them, see
+     below), a lure strip (blue saltwater, green freshwater, the right size lit), difficulty and sections, the
+     smooth spawn map, hotspot and both prices. *Open full map* shows the map full screen: up/down pick a hotspot
+     or a spread of fishing spots, A marks it. *Show spots on the game map* pins up to six of them on the pause
+     map for three minutes of play.
+3. Fish normally. The native catch prompt shows **Store** when the Club can keep the fish (A or X stores it for
+   the club), **Poach** when only the black market takes it (endangered, or no licence or tag for it) and nothing
+   when it cannot be kept at all. B releases. The Overview offers the same choice for 90 seconds.
+4. Walk up to a buyer and open with D-pad Right. The Clubhouse buys club fish, Dealer 9 poached fish. Mark,
    Sell, wait for the confirm delay, A confirms. The confirm card lists the fish that count toward an order, the
    completion bonus, any saved purchase it pays and what goes into the wallet. Payment follows automatically.
 
@@ -48,19 +51,28 @@ most one bonus per completed order and any saved purchase it funds commit togeth
 branch). A replayed quote returns the original receipt and pays nothing.
 
 - **Ranks by variety**: Starter, Regular, Specialist and Pro at 0, 3, 8 and 15 distinct species landed
-  (releases count). Dealer bids are 125, 160, 200 and 250 % of the legal list. The dealer buys tier-1 species at
-  Starter, tier 2 from Regular and tier 3 from Specialist. The first time a rank is reached it is logged.
-- **Legal**: the basic pass keeps tier-1 fish. The Coastal permit ($2,500) and the Offshore permit ($6,000)
-  unlock tier 2 and 3 legal keeps. Legal lists are guide × 6, 8 and 10 by tier, +$2 per whole pound and +25 %
-  of list above the five challenge weights.
+  (releases count). The dealer buys tier-1 and tier-2 species from Starter and tier 3 from Specialist. The first
+  time a rank is reached it is logged.
+- **Legal**: the basic pass keeps tier-1 fish. The permanent Coastal permit ($4,000) and Offshore permit
+  ($10,000) unlock tier 2 and 3 club keeps. Legal lists are guide × 6, 8 and 10 by tier, +$2 per whole pound and
+  +25 % of list above the five challenge weights.
 - **Club fiction lists**: protected Hogfish, Northern Red Snapper, Black Grouper, Common Snook, Permit and Cobia
-  need one species tag per legal keep (55 % of the certified list, which is 150 % of normal). A tag is spent only by
-  a successful legal keep. Yellowtail Snapper, Spotted Moray Eel and Atlantic Tarpon have no legal tag: release or
-  off-book only, and the dealer pays 30 % more for them. None of this reflects real conservation status.
-- **Orders**: named bundles per track, stage 1 recipes only from species landed live in LOOP1, filtered by owned
-  lure classes (small and medium saltwater always, others only when the inventory shows the lure), permit and
-  rank. A legal completion pays $40, 80, 130 or 200 per requested fish by rank; a dealer completion pays 40, 50, 60
-  or 75 % of the bundle's dealer bids, both +25 % per extra species. Cooldowns after a completion are 5 and
+  need one species tag per club keep (35 % of the certified list, which is 150 % of normal). A tag is spent only
+  by a successful keep. Yellowtail Snapper, Spotted Moray Eel and Atlantic Tarpon are **endangered**: never legal,
+  poach only, and the dealer pays 125–250 % of list by rank plus 30 %. None of this reflects real conservation
+  status.
+- **Poaching**: only endangered fish and fish the player cannot keep legally right now (no permit, or no tag) can
+  be poached, and only once the black market is open and takes that tier at the player's rank. A licensed fish is
+  always stored for the club. An ordinary poached fish fetches the fence price, 80 % of the plain list, so a
+  licence with tags pays about 26 % more than poaching the same fish.
+- **Orders**: named bundles per track, filtered by owned lure classes (small and medium saltwater always, others
+  only when the inventory shows the lure), permit and rank. Better orders unlock with completed orders: legal
+  stages at 0, 2, 5 and 9 club orders, dealer stages at 0, 2, 4 and 7 jobs. The black market opens after two
+  club orders and each further job needs one more club order, so continuous offers mean working both tracks.
+  Dealer jobs at stages 1–2 ask only for endangered fish; ordinary fish join from stage 3, and club fish
+  delivered to a dealer job count at the dealer price. A legal completion pays $40, 80, 130 or 200 per requested
+  fish by rank; a dealer completion pays 40, 50, 60 or 75 % of the bundle's dealer bids, both +25 % per extra
+  species. Cooldowns after a completion are 5 and
   3 minutes of active play at Starter, halved at Regular and none from Specialist. Skips are free and never
   reset a cooldown. Active time advances only on free-roam frames, at most a second per frame, and is saved
   with the Club about once a minute.
@@ -73,15 +85,22 @@ Six-fish trips with the private atlas, Bombora speed and LOOP1 bite timings (`ba
 
 | Trip | Before (LOOP1) | After (LOOP2) |
 |---|---|---|
-| Starter legal Parrotfish | $500, $2.3k/h | $501, $2.3k/h, no fees |
-| Starter legal with two orders | – | $800, $3.7k/h (+60 %), Coastal saved in ~3 trips |
-| Dealer Parrotfish | $624, $2.3k/h | $608 at Starter |
-| Regular dealer Hogfish, no order | – | $2,519, $8.2k/h (3.6× early legal) |
-| Regular dealer Hogfish with order | – | $3,285, $10.7k/h (+30 %) |
-| Pro dealer Hogfish, no order | – | $3,906, $12.8k/h (5.6× early legal) |
-| Legal Hogfish with $200 tags | – | $1,171, $3.0k/h |
+| Starter legal Parrotfish | $500, $1.7k/h | $501, $1.7k/h, no fees |
+| Starter legal with two orders | – | $800, $2.7k/h (+60 %), Coastal saved in 5 trips |
+| Dealer Parrotfish | $624, $2.1k/h | poaching a licensed fish is refused |
+| Starter poached Yellowtail (endangered) | – | $1,422, $4.8k/h (2.8× early legal) |
+| Pro poached Yellowtail | – | $2,826, $9.5k/h (5.6× early legal) |
+| Regular poached Hogfish (fence) | – | $1,289, $3.2k/h; $2,396 with a Hog Box job |
+| Coastal legal Hogfish with $125 tags | – | $1,621, $4.1k/h (+26 % over poaching it) |
+| Coastal legal Tiger Grouper | – | $1,698, $4.3k/h, permit back in 2.4 trips |
+| Specialist poached Moray Eel | – | $8,645, $21.6k/h (12.8× early legal) |
 
 These are planning figures from assumed bite, loss and weight rates.
+
+**Fish portraits.** The game's fish models cannot be redistributed, so the mod ships none. A player can render
+their own: [assets.py](assets.py) packs 200×110 PNGs named by species key into `Club/portraits/*.rgba` when the
+build runs with `CLUB_PORTRAITS=<dir>`. Missing portraits fall back to the drawn silhouette. The build also writes
+three short synthesised sounds (sale, order, market open) played through ViceHook audio.
 
 ## Boundaries
 

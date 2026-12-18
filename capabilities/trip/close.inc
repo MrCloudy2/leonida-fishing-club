@@ -15,9 +15,11 @@ std::atomic<uint64_t> sequence{0};
 uint64_t session, generation, lastLanding;
 struct Screen {
     uint64_t landing, ped[2], opened, deadline, nextRead, sent, until;
-    bool armed, finish;
-    // 0 open, 1 locked, 2 legal Store refused (X only), 3 off-book refused (A only). LOOP2.
+    bool armed, finish, skipped;
+    // LOOP2: 0 Store (club keep), 4 Poach (black market keep, own label), 1 nothing to keep: no
+    // prompt at all. 2 and 3 are the earlier two-button modes (X only, A only), kept readable.
     unsigned locked;
+    uint32_t label;
     char request[192];
 };
 Screen active{};
@@ -79,21 +81,29 @@ void observe(NativeContext* c,Slot* s) {
 void showStore(uint64_t now) {
     FILE* f=nullptr;
     if(_wfopen_s(&f,offerPath.c_str(),L"rb") || !f) return;
-    unsigned long long run=0,id=0,end=0,locked=0;
-    int n=fscanf_s(f,"%llu %llu %llu %llu",&run,&id,&end,&locked);
+    unsigned long long run=0,id=0,end=0,locked=0,label=0;
+    int n=fscanf_s(f,"%llu %llu %llu %llu %llu",&run,&id,&end,&locked,&label);
     fclose(f);
-    if(n!=4 || run!=session || id!=active.landing || end<=now ||
+    if((n!=4 && n!=5) || run!=session || id!=active.landing || end<=now ||
        end>now+90000 || end+10000<active.opened+90000) return;
     active.deadline=end;
-    active.locked=locked<=3?unsigned(locked):1u;
+    active.locked=locked<=4?unsigned(locked):1u;
+    active.label=label<=0xFFFFFFFFull?uint32_t(label):0u;
+    if(active.locked==1) {
+        // Nothing the player may keep: leave the game's own screen alone (throw back only).
+        active.skipped=true;
+        vhLog("Trip: no keep prompt for landing %llu",id);
+        return;
+    }
     promptGeneration=generation;
     storePrompt=uint32_t(call(create,{0x1837D675,0,0,active.ped[0],active.ped[1],0,0,1,0,0,0}));
     if(!storePrompt) return;
-    call(0x6377BDA09140EF83ull,{storePrompt,0x487E79D9});
+    // Store, or the mod's own Poach text label for an illegal keep (set by Lua via vh.text_label).
+    call(0x6377BDA09140EF83ull,{storePrompt,(active.locked==4 && active.label)?active.label:0x487E79D9u});
     call(0x48226A6B6C29437Cull,{storePrompt,0x0176E28B});
     call(0x48226A6B6C29437Cull,{storePrompt,0x82F8D523});
     if(active.locked==1) call(0x5CFF2D77BF7C43F5ull,{storePrompt});
-    vhLog("Trip: Store prompt %llu locked %llu",id,locked);
+    vhLog("Trip: %s prompt %llu locked %llu",active.locked==4?"Poach":"Store",id,locked);
 }
 
 void tick() {
@@ -129,7 +139,7 @@ void tick() {
         vhLog("Trip: closing confirmed practice landing %llu",active.landing);
         return;
     }
-    if(!storePrompt && now>=active.nextRead) {
+    if(!storePrompt && !active.skipped && now>=active.nextRead) {
         active.nextRead=now+100;
         showStore(now);
     }
@@ -139,9 +149,11 @@ void tick() {
     active.armed=false;
     if(buttons!=0x1000 && buttons!=0x4000) return;
     if((buttons==0x1000 && active.locked==2) || (buttons==0x4000 && active.locked==3)) return;
+    // One keep per mode: either prompt button stores (club) or poaches (black market).
+    const unsigned legal=active.locked==0?1u:active.locked==4?0u:(buttons==0x1000?1u:0u);
     snprintf(active.request,sizeof active.request,"%llu %llu %llu %u %llu %llu %llu\n",
         (unsigned long long)session,(unsigned long long)active.landing,(unsigned long long)now,
-        buttons==0x1000?1u:0u,(unsigned long long)generation,
+        legal,(unsigned long long)generation,
         (unsigned long long)active.ped[0],(unsigned long long)active.ped[1]);
     FILE* f=nullptr;
     if(_wfopen_s(&f,inputPath.c_str(),L"wb") || !f) return;

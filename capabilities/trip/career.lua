@@ -9,7 +9,9 @@ local C = {}
 -- with rank. Cooldowns are active play time in ms after a completed order: halved at Regular,
 -- removed from Specialist (endless rerolls).
 C.RANKS = {
-    {name="Starter", species=0, dealer=125, dealerTier=1, cool={legal=300000, dealer=180000}},
+    -- dealerTier: the highest tier the dealer takes off-book. Tier 2 from the start, so the first
+    -- black market jobs (endangered Yellowtail) work as soon as the market opens.
+    {name="Starter", species=0, dealer=125, dealerTier=2, cool={legal=300000, dealer=180000}},
     {name="Regular", species=3, dealer=160, dealerTier=2, cool={legal=150000, dealer=90000}},
     {name="Specialist", species=8, dealer=200, dealerTier=3, cool={legal=0, dealer=0}},
     {name="Pro", species=15, dealer=250, dealerTier=3, cool={legal=0, dealer=0}},
@@ -17,12 +19,15 @@ C.RANKS = {
 -- Legal list price per guide dollar by species tier, and the permit that unlocks legal keeps.
 C.LEGAL = {6, 8, 10}
 C.PER_LB = 2
-C.PERMITS = {{name="Basic pass", cost=0}, {name="Coastal permit", cost=2500}, {name="Offshore permit", cost=6000}}
+-- Passes are permanent once bought (owner, LOOP2 review): fewer, larger investments.
+C.PERMITS = {{name="Basic pass", cost=0}, {name="Coastal permit", cost=4000}, {name="Offshore permit", cost=10000}}
 C.PROTECTED_PREMIUM = 150   -- percent of list for a tagged (certified) legal harvest
-C.RESTRICTED_PREMIUM = 130  -- percent extra the dealer pays for a prohibited species
-C.TAG_SHARE = 55            -- tag price, percent of the certified legal list, rounded to $25
+C.RESTRICTED_PREMIUM = 130  -- percent extra the dealer pays for an endangered species
+C.FENCE = 80                -- percent of the club list the dealer pays for an ordinary fish kept without a licence
+C.TAG_SHARE = 35            -- tag price, percent of the certified legal list, rounded to $25
 -- Club fiction only. Separate from real conservation status and the game's population rules.
 C.PROTECTED = {"Hogfish", "Northern Red Snapper", "Black Grouper", "Common Snook", "Permit", "Cobia"}
+-- Endangered: never legal to keep. Only these (and fish kept without a licence) are poached.
 C.PROHIBITED = {"Yellowtail Snapper", "Spotted Moray Eel", "Atlantic Tarpon"}
 -- Challenge weights in ounces: +25% of list above them (LOOP1 trial rule, unchanged).
 C.TARGETS = {["Stoplight Parrotfish"]=32, ["Channel Catfish"]=98, ["Atlantic Spadefish"]=96, Permit=322, Cobia=337}
@@ -47,23 +52,27 @@ C.RECIPES = {
         {id="cull", name="Lionfish Cull", stage=3, fish={{"Red Lionfish", 3}}},
         {id="saltfish", name="Salt Fish Special", stage=4, fish={{"Salt Fish", 2}, {"Red Lionfish", 1}}},
     },
+    -- Black market jobs. Early jobs want only endangered fish; from stage 3 the dealer also
+    -- orders ordinary fish and pays dealer rates for them.
     dealer = {
-        {id="backdoor", name="Back-door Mackerel", stage=1, fish={{"Atlantic Spanish Mackerel", 2}, {"Bluestriped Grunt", 1}}},
-        {id="parrot", name="Parrot Run", stage=1, fish={{"Stoplight Parrotfish", 2}, {"Littlehead Porgy", 1}}},
-        {id="snapper", name="Snapper Drop", stage=2, fish={{"Yellowtail Snapper", 2}, {"Bluestriped Grunt", 1}}},
-        {id="hogbox", name="Hog Box", stage=2, fish={{"Hogfish", 2}, {"Northern Red Snapper", 1}}},
-        {id="reef", name="Reef Trio", stage=2, fish={{"Hogfish", 1}, {"Yellowtail Snapper", 1}, {"Black Grouper", 1}}},
-        {id="redbox", name="Red Box", stage=3, fish={{"Northern Red Snapper", 2}, {"Common Snook", 1}, {"Tiger Grouper", 1}}},
+        {id="snapper", name="Snapper Drop", stage=1, fish={{"Yellowtail Snapper", 2}}},
+        {id="yellowtail", name="Yellowtail Run", stage=1, fish={{"Yellowtail Snapper", 3}}},
+        {id="moray", name="Moray Contract", stage=2, fish={{"Spotted Moray Eel", 1}, {"Yellowtail Snapper", 1}}},
+        {id="reef", name="Reef Secrets", stage=2, fish={{"Yellowtail Snapper", 2}, {"Spotted Moray Eel", 1}}},
+        {id="hogbox", name="Hog Box", stage=3, fish={{"Hogfish", 2}, {"Yellowtail Snapper", 1}}},
         {id="chef", name="Chef's Table", stage=3, fish={{"Hogfish", 1}, {"Northern Red Snapper", 1}, {"Yellowtail Snapper", 1},
-            {"Black Grouper", 1}, {"Spotted Moray Eel", 1}}},
-        {id="moray", name="Moray Contract", stage=4, fish={{"Spotted Moray Eel", 2}, {"Yellowtail Snapper", 2}}},
+            {"Spotted Moray Eel", 1}}},
+        {id="tarpon", name="Tarpon Trophy", stage=4, fish={{"Atlantic Tarpon", 1}, {"Spotted Moray Eel", 1}}},
         {id="banquet", name="Private Banquet", stage=4, fish={{"Red Lionfish", 2}, {"Spotted Moray Eel", 1}, {"Hogfish", 1},
             {"Northern Red Snapper", 1}}},
     },
 }
 C.TRACKS = {"legal", "dealer"}
--- The black market (dealer orders and off-book keeps) opens after this many completed club
--- orders. The legal order serial only advances on completion, so it doubles as the count.
+-- Better orders open by grinding: completed orders of that track needed for each stage.
+C.STAGES = {legal={0, 2, 5, 9}, dealer={0, 2, 4, 7}}
+-- The black market (dealer jobs and poaching) opens after this many completed club orders.
+-- After that every black market job needs one more club order first: keep doing both.
+-- Order serials only advance on completion, so they double as the counts.
 C.MARKET_UNLOCK = 2
 C.BUYER = {legal="Clubhouse", dealer="Dealer 9"}
 
@@ -124,8 +133,18 @@ function C:dealerList(key, rank)
     if self.prohibited[key] then list = list*C.RESTRICTED_PREMIUM//100 end
     return list
 end
-function C:price(key, oz, legal, rank)
-    local base = legal and self:list(key) or self:dealerList(key, rank)
+-- buyer: "club" or "market" (default: club for a legal fish, market for a poached one). The
+-- dealer pays dealer rates for endangered fish and for legal fish its job asks for, and a fence
+-- rate for an ordinary fish kept without a licence, so licences stay worth buying.
+function C:dealerPrice(key, legal, rank)
+    if legal or self.prohibited[key] then return self:dealerList(key, rank) end
+    -- Fence: the plain list, never the certified premium a tagged legal keep earns.
+    local g = self.cat.guide[key]
+    return g and g.price*C.LEGAL[g.tier]*C.FENCE//100 or 0
+end
+function C:price(key, oz, legal, rank, buyer)
+    local market = buyer == "market" or (buyer == nil and not legal)
+    local base = market and self:dealerPrice(key, legal, rank) or self:list(key)
     if base < 1 then return 0 end
     local t = C.TARGETS[self.cat.fish[key]]
     local extra = (oz//16)*C.PER_LB + ((t and oz > t) and (self:list(key)+2)//4 or 0)
@@ -203,7 +222,29 @@ end
 
 -- Feasibility ---------------------------------------------------------------------------------
 function C:clubDone(st) return math.max(0, st.orders.legal.serial-1) end
+function C:jobsDone(st) return math.max(0, st.orders.dealer.serial-1) end
 function C:marketOpen(st) return self:clubDone(st) >= C.MARKET_UNLOCK end
+-- Club orders still needed before the next black market job (0 when one is available).
+function C:clubOwed(st) return math.max(0, C.MARKET_UNLOCK+self:jobsDone(st)-self:clubDone(st)) end
+-- Highest order stage open on a track, from its completed orders.
+function C:stage(st, track)
+    local done, s = track == "legal" and self:clubDone(st) or self:jobsDone(st), 1
+    for i, n in ipairs(C.STAGES[track]) do if done >= n then s = i end end
+    return s
+end
+-- Orders still needed for the next stage of a track, or nil at the top.
+function C:nextStage(st, track)
+    local n = C.STAGES[track][self:stage(st, track)+1]
+    if not n then return nil end
+    return n-(track == "legal" and self:clubDone(st) or self:jobsDone(st))
+end
+-- Can this fish be kept legally now? (ignores tags) true | nil, why
+function C:legalNow(st, key, level)
+    local ok, why = self:canLegal(key, level)
+    if not ok then return nil, why end
+    if self.protected[key] and (st.tags[key] or 0) < 1 then return nil, "Needs a "..self.cat.fish[key].." tag" end
+    return true
+end
 -- ctx: {rank=, level=, lures={["small saltwater"]=true, ...}}
 function C:canLegal(key, level)
     if self.prohibited[key] then return nil, "No legal tag exists" end
@@ -223,15 +264,16 @@ function C:catchable(key, lures)
     local g = self.cat.guide[key]
     return g and lures[lureClass(g.lure)] == true
 end
-function C:feasible(track, r, ctx)
+function C:feasible(track, r, ctx, stage)
     for _, f in ipairs(r.fish) do
         if not self:catchable(f.key, ctx.lures) then return false end
-        if track == "legal" then
-            if not self:canLegal(f.key, ctx.level) or self.protected[f.key] then return false end
-        elseif not self:canDealer(f.key, ctx.rank) then return false end
+        -- A club order only asks for fish the player may keep with the passes they hold.
+        if track == "legal" and (not self:canLegal(f.key, ctx.level) or self.protected[f.key]) then return false end
+        -- A job fish must be poachable at this rank, or legal to keep (the dealer takes those too).
+        if track == "dealer" and not self:canDealer(f.key, ctx.rank) and not self:canLegal(f.key, ctx.level) then return false end
         if r.stage == 1 and not C.KNOWN[self.cat.fish[f.key]] then return false end
     end
-    return r.stage <= ctx.rank
+    return r.stage <= stage
 end
 local function mix(a, b, c)
     local h = 2166136261
@@ -246,12 +288,14 @@ function C:offer(st, track, ctx)
     local o = st.orders[track]
     if o.recipe then return nil, "active" end
     if track == "dealer" and not self:marketOpen(st) then return nil, "locked", C.MARKET_UNLOCK-self:clubDone(st) end
+    if track == "dealer" and self:clubOwed(st) > 0 then return nil, "owed", self:clubOwed(st) end
     if o["until"] > st.clock then return nil, "cooldown", o["until"]-st.clock end
+    local stage = self:stage(st, track)
     local all, near = {}, {}
     for _, r in ipairs(self.recipes[track]) do
-        if self:feasible(track, r, ctx) then
+        if self:feasible(track, r, ctx, stage) then
             all[#all+1] = r
-            if r.stage >= ctx.rank-1 then near[#near+1] = r end
+            if r.stage >= stage-1 then near[#near+1] = r end
         end
     end
     local list = #near > 0 and near or all
@@ -269,7 +313,7 @@ function C:bonus(track, r, rank)
     local variety = 100+C.VARIETY*(#r.fish-1)
     if track == "legal" then return C.LEGAL_BONUS[rank]*self:total(r)*variety//100 end
     local bids = 0
-    for _, f in ipairs(r.fish) do bids = bids+f.count*self:dealerList(f.key, rank) end
+    for _, f in ipairs(r.fish) do bids = bids+f.count*self:dealerPrice(f.key, true, rank) end
     return bids*C.DEALER_BONUS[rank]//100*variety//100
 end
 -- What an active order still needs: {{key=, left=}, ...} in recipe order.
@@ -381,7 +425,10 @@ function C:keep(st, key, legal, ctx)
         end
         return st
     end
+    -- Poaching: only endangered fish, or a fish the player cannot keep legally right now.
+    if self:legalNow(st, key, ctx.level) then return nil, "Licensed: store it for the club" end
     if not self:marketOpen(st) then return nil, "Black market locked" end
+    -- Rank still decides which tiers the dealer takes off-book.
     local ok, why = self:canDealer(key, ctx.rank)
     if not ok then return nil, why end
     return st
@@ -395,7 +442,7 @@ function C:settle(st, items, receipt, ctx)
     local seen = {}
     for _, d in ipairs(st.deliver) do seen[d.id] = true end
     for _, it in ipairs(items) do
-        local track = it.legal and "legal" or "dealer"
+        local track = it.track or (it.legal and "legal" or "dealer")
         local o = st.orders[track]
         local r = o.recipe and self.recipes[o.recipe]
         if r and not seen[it.id] then

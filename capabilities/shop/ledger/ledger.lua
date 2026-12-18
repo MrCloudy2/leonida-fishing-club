@@ -396,9 +396,11 @@ local function apply(base, cat, op, club)
                 local ctx=T.ctx(base,st)
                 local byId,items={},{}
                 for _,e in ipairs(base.cooler) do byId[e.id]=e end
+                -- The counter decides the buyer: the dealer takes legal fish only for its job.
+                local track=T.saleTrack and T.saleTrack() or nil
                 for _,id in ipairs(receipt.items) do
                     local e=byId[id]
-                    items[#items+1]={id=id,key=e.key,legal=e.legal}
+                    items[#items+1]={id=id,key=e.key,legal=e.legal,track=track}
                 end
                 local _,bonus=career:settle(st,items,receipt.id,ctx)
                 n.pending=n.pending+bonus

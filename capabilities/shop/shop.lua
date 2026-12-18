@@ -321,7 +321,7 @@ local function priced(s, cat, req)
     if req.kind == "withdraw" then
         return {kind="withdraw", amount=req.amount, credit=0, debit=req.amount, payout=req.amount, charge=0}
     elseif req.kind == "sell" then
-        local byId, items, credit, seen = {}, {}, 0, {}
+        local byId, items, credit, seen, buyer = {}, {}, 0, {}, {}
         for _, e in ipairs(s.cooler) do byId[e.id] = e end
         for _, id in ipairs(req.ids) do
             local e = byId[id]
@@ -329,7 +329,7 @@ local function priced(s, cat, req)
             seen[id] = true
             if not e then return nil, "fish not in cooler" end
             if cat.trip and s.owner=="loop1" then
-                if not cat.trip.accept(e) then return nil, "Wrong buyer" end
+                if not cat.trip.accept(e, buyer) then return nil, "Wrong buyer" end
             elseif e.legal ~= true then return nil, "not a legal entry" end
             local g = cat.fish[e.key] and cat.guide[e.key]
             if not g then return nil, "unknown species" end

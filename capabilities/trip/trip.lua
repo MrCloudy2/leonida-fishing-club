@@ -55,7 +55,7 @@ function T.markers()
     if target and target~=areaTarget then
         local p=points[target]
         if not marker or (p.x-marker.x)^2+(p.y-marker.y)^2>400 then marker=p end
-        wanted[1]={id=target,position=marker}
+        wanted[1]={id=target,position=marker,colour=({shop="light_blue",dealer9="red",home="white",dock="white",near="pink"})[target]}
     end
     if sonar and clear then
         for i=1,math.min(3,#echoes) do
@@ -79,8 +79,10 @@ end
 T.state=function() return careerState() end
 function T.rank() return T.career:rank(T.career:parse(T.lines() or {}).distinct) end
 function T.listed(key) return T.career and T.career:list(key) or 0 end
-function T.price(key,oz,legal)
-    return T.career:price(key,oz,legal,T.rank())
+-- buyer "club" or "market"; nil means the counter the player stands at (the dealer pays dealer
+-- rates for a legal fish its job takes).
+function T.price(key,oz,legal,buyer)
+    return T.career:price(key,oz,legal,T.rank(),buyer or (site=="port_gellhorn" and "market" or nil))
 end
 -- Lure classes the player can use. Small and medium saltwater are proven live (LOOP1 catches).
 -- Others count only when the inventory read shows the lure, so no order needs missing gear.
@@ -125,6 +127,7 @@ function T.tick()
     active.last=now
     -- The phone's coverage grid, built in small slices (about 120 samples per frame).
     if T.gridStep then T.gridStep(120) end
+    if T.pinsDue and T.pinsDue() then T.clearPins() end
 end
 function T.clockDue() return T.now()-active.saved>=60000 end
 function T.held(pending)
@@ -138,7 +141,7 @@ function T.saleLines(q,state)
     local items={}
     for _,it in ipairs(q.items or {}) do
         local e=byId[it.id]
-        if e then items[#items+1]={id=e.id,key=e.key,legal=e.legal} end
+        if e then items[#items+1]={id=e.id,key=e.key,legal=e.legal,track=T.saleTrack()} end
     end
     local delivered,bonus=T.career:preview(st,items)
     local out={}
@@ -190,10 +193,27 @@ function T.buyer(id)
     if site==id then return end
     site=id
 end
-function T.accept(e)
-    return not e.id:match("^legacy:") and
-        ((site=="key_lento" and e.legal) or (site=="port_gellhorn" and not e.legal))
+-- seen: per-listing counts, so the dealer never takes more legal fish than its job still needs.
+function T.accept(e,seen)
+    if e.id:match("^legacy:") then return false end
+    if site=="key_lento" then return e.legal==true end
+    if site~="port_gellhorn" then return false end
+    if not e.legal then return true end
+    seen=seen or {}
+    for _,m in ipairs(T.career:missing(careerState(),"dealer")) do
+        if m.key==e.key and (seen[e.key] or 0)<m.left then
+            seen[e.key]=(seen[e.key] or 0)+1
+            return true
+        end
+    end
+    return false
 end
+function T.why(e)
+    if site=="port_gellhorn" and e.legal then return "Club fish: only for the dealer's job" end
+    if site=="key_lento" and not e.legal then return "Poached: black market only" end
+    return "Not bought here"
+end
+function T.saleTrack() return site=="port_gellhorn" and "dealer" or "legal" end
 function T.owned(lines)
     for _,line in ipairs(lines) do if line=="trip lead "..T.cost then return true end end
 end
@@ -503,7 +523,7 @@ end
 -- Coverage grid for the phone: the spawn map sampled every 250 m (cell centres), built a few
 -- hundred cells per frame so the game never stalls. Counts become "found in N of M sections" and a
 -- coarse north-up mini map. Only counts and run-length masks leave this file, never positions.
-local G={step=250,dw=30}
+local G={step=250,dw=44}
 function T.gridStep(budget)
     if G.done then return true end
     if not G.cols then
@@ -527,7 +547,7 @@ function T.gridStep(budget)
         if a0==math.huge then a0,b0,a1,b1=x0,y0,x1,y1 end
         local mx,my=(a1-a0)*0.12+500,(b1-b0)*0.12+500
         a0,b0,a1,b1=a0-mx,b0-my,a1+mx,b1+my
-        G.dh=math.max(8,math.min(44,math.floor(G.dw*(b1-b0)/(a1-a0)+0.5)))
+        G.dh=math.max(8,math.min(64,math.floor(G.dw*(b1-b0)/(a1-a0)+0.5)))
         G.cs=math.max((a1-a0)/G.dw,(b1-b0)/G.dh)
         G.mx0=(a0+a1)/2-G.cs*G.dw/2
         G.my1=(b0+b1)/2+G.cs*G.dh/2
@@ -608,6 +628,46 @@ function T.mapFor(keys)
     local me=displayAt(pos)
     if me then cells[me]="p" end
     return G.dw.." "..G.dh.." "..rle(cells,G.dw*G.dh)
+end
+-- Selectable spots for one species: its club hotspot and up to `n` spawn sections spread over
+-- its range (farthest-point picks, cached per species), nearest to the player first.
+-- Each: {x=,y=,z=,cell=display index,hot=true for the hotspot}.
+function T.spots(key,n)
+    if not G.done or G.none then return {} end
+    G.spread=G.spread or {}
+    local picks=G.spread[key]
+    if not picks then
+        picks={}
+        local cells=G.fish[key] or {}
+        local xy={}
+        for k,i in ipairs(cells) do
+            local c,r=cellOf(i)
+            xy[k]={G.x0+(c+0.5)*G.step,G.y1-(r+0.5)*G.step}
+        end
+        local cx,cy=0,0
+        for _,q in ipairs(xy) do cx,cy=cx+q[1]/#xy,cy+q[2]/#xy end
+        for _=1,math.min(8,#xy) do
+            local far,fd=nil,-math.huge
+            for k,q in ipairs(xy) do
+                local d=math.huge
+                for _,c in ipairs(picks) do d=math.min(d,(q[1]-c.x)^2+(q[2]-c.y)^2) end
+                if #picks==0 then d=-((q[1]-cx)^2+(q[2]-cy)^2) end
+                if d>fd then far,fd=k,d end
+            end
+            if not far or (#picks>0 and fd<(G.step*3)^2) then break end
+            picks[#picks+1]={x=xy[far][1],y=xy[far][2],z=0}
+        end
+        G.spread[key]=picks
+    end
+    local out={}
+    for _,p in ipairs(points.areas) do
+        if p.key==key then out[#out+1]={x=p.x,y=p.y,z=p.z or 0,hot=true,cell=displayAt(p)} end
+    end
+    local list={}
+    for _,q in ipairs(picks) do list[#list+1]={x=q.x,y=q.y,z=0,cell=displayAt(q)} end
+    if pos then table.sort(list,function(a,b) return (a.x-pos.x)^2+(a.y-pos.y)^2<(b.x-pos.x)^2+(b.y-pos.y)^2 end) end
+    for _,q in ipairs(list) do if #out<(n or 6) and q.cell then out[#out+1]=q end end
+    return out
 end
 -- The nearest spawn section of a species to the player, as a temporary marker point.
 function T.nearest(key)
@@ -841,12 +901,29 @@ local function clockText(ms)
     local sec=math.max(0,ms//1000)
     return ("%d:%02d"):format(sec//60,sec%60)
 end
--- Why each keep class is refused for this catch now, or nil.
-local function keepReasons(s,st,key)
+-- How this catch can be kept now: "store" (licensed, for the club), "poach" (endangered or no
+-- licence, for the black market) or nil, with the reasons the other classes are refused.
+local function keepMode(s,st,key)
     local ctx=T.ctx(s,st)
-    local _,legalWhy=T.career:keep(T.career:parse(T.career:lines(st)),key,true,ctx)
-    local _,dealerWhy=T.career:keep(st,key,false,ctx)
-    return legalWhy,dealerWhy
+    local okL,legalWhy=T.career:keep(T.career:parse(T.career:lines(st)),key,true,ctx)
+    if okL then return "store" end
+    local okD,dealerWhy=T.career:keep(T.career:parse(T.career:lines(st)),key,false,ctx)
+    if okD then return "poach",legalWhy end
+    return nil,legalWhy,dealerWhy
+end
+-- The game's Store prompt says Poach for an illegal keep: our own text label (ViceHook 0.16+).
+local poachLabel
+local function poach()
+    if poachLabel==nil then
+        poachLabel=0
+        if vh.text_label and vh.joaat then
+            local ok,set=pcall(vh.text_label,"LFC_POACH","Poach")
+            if ok and set then poachLabel=vh.joaat("LFC_POACH") end
+            local okS,store=pcall(vh.text_label_get or function() end,0x487E79D9)
+            vh.log("Trip prompt labels: store",okS and tostring(store) or "?","poach",poachLabel~=0 and "set" or "unavailable")
+        end
+    end
+    return poachLabel
 end
 -- Fishing Debug: a separate, opt-in ViceMenu page. Nothing here is reachable from the phone.
 local debugPage,debugOn
@@ -894,6 +971,39 @@ end
 local Info=assert(load(assert(vh.read_file("fishinfo.lua")),"=fishinfo.lua","t"))()
 T.info=Info
 local function short(key) local n=cat.fish[key] or "?"; return SHORT[n] or n end
+function T.sound(name)
+    if vh.audio and vh.audio.play then pcall(vh.audio.play,name..".wav",{volume=0.55}) end
+end
+-- The phone's next step on the game's objective line for a few seconds when it changes.
+local objective
+function T.objective(text)
+    if text==objective then return end
+    objective=text
+    if text and clear and vh.hud and vh.hud.objective then pcall(vh.hud.objective,text,12) end
+end
+-- Temporary game-map pins for one species (hotspot and spread spawn areas), three minutes of play.
+local pins,pinsUntil={},nil
+function T.clearPins()
+    for _,id in ipairs(pins) do pcall(vh.marker_remove,id) end
+    pins,pinsUntil={},nil
+end
+function T.showSpots(key)
+    T.clearPins()
+    if not vh.marker_add then return vh.notify("Map pins unavailable") end
+    local named=vh.text_label and pcall(vh.text_label,"LFC_SPOT",short(key).." spot")
+    for _,q in ipairs(T.spots(key,6)) do
+        local id=vh.marker_add({x=q.x,y=q.y,z=q.z},"objective")
+        if math.type(id)=="integer" and id~=0 then
+            pins[#pins+1]=id
+            if vh.marker_colour then pcall(vh.marker_colour,id,q.hot and "gold" or "pink") end
+            if named and vh.marker_name then pcall(vh.marker_name,id,"LFC_SPOT") end
+        end
+    end
+    pinsUntil=T.now()+180000
+    vh.log("Trip map pins",key,#pins)
+    vh.notify(#pins>0 and (#pins.." "..short(key).." spots on your map for 3 minutes. Pick one there.") or "No spots found yet")
+end
+function T.pinsDue() return pinsUntil and T.now()>=pinsUntil end
 local function tierOf(key) return Info.TIERS[cat.fish[key]] or 1 end
 local function clean(v) return (tostring(v):gsub("[\r\n|]"," ")) end
 local function count(n)
@@ -975,26 +1085,56 @@ end
 local function terms(key,st,level)
     local name=cat.fish[key]
     local club,market
-    if T.career.prohibited[key] then club="No legal sale"
+    local endangered=T.career.prohibited[key]
+    if endangered then club="Never: endangered"
     elseif T.career:tier(key)>math.max(1,level) then club="Needs "..Career.PERMITS[T.career:tier(key)].name
-    else club=money(T.price(key,0,true)).." + $2/lb" end
+    else club=money(T.price(key,0,true,"club")).." + $2/lb" end
     if not T.career:marketOpen(st) then market="Locked"
-    else
-        local ok,why=T.career:canDealer(key,st.rankNow)
-        market=ok and (money(T.price(key,0,false)).." + $2/lb") or why
-    end
+    elseif endangered then market=money(T.price(key,0,false,"market")).." + $2/lb"
+    elseif T.career:legalNow(st,key,level) then market="Only for its jobs"
+    else market=money(T.price(key,0,false,"market")).." poached" end
     local tag=T.career:tagCost(key)
-    local rule=T.career.prohibited[key] and "Black market only" or tag and ("Club keep needs a "..money(tag).." tag") or nil
+    local rule=endangered and "Endangered: poach only" or tag and ("Club keep needs a "..money(tag).." tag") or nil
     return club,market,rule,name
+end
+-- The lure strip under a fish: water (salt, fresh or candy) and the sizes that bite.
+local function lureRow(lure)
+    if not lure then return nil end
+    if lure:match("^Candy") then return "%lure candy 0" end
+    local water=lure:match("fresh") and "fresh" or "salt"
+    local sizes={}
+    for _,n in ipairs({{"Small",1},{"Medium",2},{"Large",3}}) do
+        if lure:match("^"..n[1]) then sizes[#sizes+1]=n[2] end
+    end
+    if lure:match("^Small or large") then sizes={1} end
+    return "%lure "..water.." "..(#sizes>0 and table.concat(sizes,",") or "0")
 end
 -- One fish page, shared by the cooler, the catalogue, orders and the catch log.
 -- o: {catch=journal entry, oz=, legal=, order=, record={count,biggest,latest}}
-local function fishPage(add,key,o,st,level)
+-- spot(id, fn) registers a hidden phone action and returns its full id (main.lua button).
+local function fishPage(add,key,o,st,level,spot)
     o=o or {}
     local name=cat.fish[key]
-    add("%fish t"..tierOf(key).." "..(Info.SHAPES[name] or 0))
+    add("%fish t"..tierOf(key).." "..(Info.SHAPES[name] or 0).." "..key)
+    local lr=lureRow(cat.guide[key] and cat.guide[key].lure)
+    if lr then add(lr) end
     local m=T.mapFor({key})
-    if m then add("%map "..m) end
+    if m then
+        add("%map "..m)
+        -- The full-screen map's selectable spots. Picking one marks it on the game map.
+        if spot then
+            for n,q in ipairs(T.spots(key,6)) do
+                local h=heading(q)
+                local id=spot("spot_"..key.."_"..n,function()
+                    if q.hot then
+                        local i=areaOf(key)
+                        if i then track("area_"..i) end
+                    else points.near={x=q.x,y=q.y,z=q.z}; track("near") end
+                end)
+                add("%spot "..id.."|"..(q.hot and "Club hotspot" or "Fishing spot")..(h and ("  ·  "..h) or "").."|"..q.cell)
+            end
+        end
+    end
     local club,market,rule=terms(key,st,level)
     if o.oz and o.legal==nil and not o.catch then
         -- A fish on the line: its weight, then the species facts below.
@@ -1007,8 +1147,8 @@ local function fishPage(add,key,o,st,level)
             add("Where|"..o.catch.place)
         end
         if o.legal~=nil then
-            add("Kept for|"..(o.legal and "Clubhouse" or "Black market"))
-            add("Sells for|"..money(T.price(key,o.oz,o.legal)))
+            add("Kept as|"..(o.legal and "Licensed, for the club" or "Poached, black market"))
+            add("Sells for|"..money(T.price(key,o.oz,o.legal,o.legal and "club" or "market")))
         end
         if o.order then add("Counts toward|"..o.order) end
         return
@@ -1025,16 +1165,15 @@ local function fishPage(add,key,o,st,level)
         if about then add(about[1]); add(about[2]) end
     end
     local cells,total=T.cover(key)
-    if cells then add("Found in|"..count(cells).." of "..count(total).." sections") end
-    local g=cat.guide[key]
-    if g then add("Lure|"..g.lure) end
+    add("Difficulty|"..Info.TIER_NAMES[tierOf(key)]..(cells and ("  ·  "..count(cells).." of "..count(total).." sections") or ""))
     local i,p=areaOf(key)
     if p and not o.record and not o.oz then
         add("Hotspot|"..p.guide)
     end
     add("Club pays|"..club)
     add("Black market|"..market)
-    if rule and not o.record then add("Rule|"..rule) end
+    -- The Endangered badge and "Poach only" face already say it for endangered fish.
+    if rule and not o.record and not T.career.prohibited[key] then add("Rule|"..rule) end
 end
 -- Marker actions for one species: its club hotspot and the nearest spawn section.
 local function fishMarks(button,key,label)
@@ -1044,6 +1183,9 @@ local function fishMarks(button,key,label)
         local h=heading(p)
         button(id,(areaTarget==id and "Marked: " or "Mark ")..(label or "hotspot")..(h and ("  ·  "..h) or ""),
             function() if areaTarget==id then track(nil) else track(id) end end,true)
+    end
+    if not label then
+        button("pins_"..key,"Show spots on the game map",function() T.showSpots(key) end,true)
     end
     local near,d=T.nearest(key)
     if near and (not p or d<distance(p)-150) then
@@ -1064,8 +1206,24 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     local market=T.career:marketOpen(st)
     local function act(op) return function() change(op) end end
     local function card(style,key,title,badge) add("*"..style.."|"..key.."|"..clean(title).."|"..clean(badge or "")) end
+    -- Hidden action for a selectable map spot (main.lua registers it without a page button).
+    local function spot(id,fn) return button(id,"",fn,true,true) end
+    -- Sounds for a sale, a finished order and the black market opening (generated, see build.py).
+    local last=s.receipts and s.receipts[#s.receipts]
+    local lastDone=st.done[#st.done]
+    local heard={receipt=last and last.id,done=lastDone and (lastDone.track..lastDone.serial) or "",market=market}
+    if T.heard then
+        if heard.done~=T.heard.done and heard.done~="" then T.sound("order")
+        elseif heard.receipt~=T.heard.receipt and last and last.kind=="sell" then T.sound("sale") end
+        if market and not T.heard.market then
+            T.sound("market")
+            vh.notify("Black market open: Dealer 9 buys endangered and poached fish")
+        end
+    end
+    T.heard=heard
     local function face(a,b) add(":"..a..(b and ("|"..b) or "")) end
     local function off(label,reason) add("!|"..label.."|"..reason) end
+    local function stylePoach(key) return T.career.prohibited[key] and "danger" or "market" end
     local function route(id,name)
         local h=heading(points[id])
         button("go_"..id,(target==id and "Following " or "Go to ")..name..(h and ("  ·  "..h) or ""),function() track(id) end,true)
@@ -1081,8 +1239,9 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
         local entry={track=track_,o=o,r=r,missing=T.career:missing(st,track_)}
         if r then
             local have,need={},{}
+            -- The dealer's job takes poached and legal fish; the club only legal ones.
             for _,e in ipairs(s.cooler) do
-                if e.legal==(track_=="legal") then have[e.key]=(have[e.key] or 0)+1 end
+                if e.legal or track_=="dealer" then have[e.key]=(have[e.key] or 0)+1 end
             end
             for _,m in ipairs(entry.missing) do
                 local left=math.max(0,m.left-(have[m.key] or 0))
@@ -1099,8 +1258,8 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     end
     local legalValue,dealerValue,legalN,dealerN=0,0,0,0
     for _,e in ipairs(s.cooler) do
-        if e.legal then legalValue=legalValue+T.price(e.key,e.oz,true); legalN=legalN+1
-        else dealerValue=dealerValue+T.price(e.key,e.oz,false); dealerN=dealerN+1 end
+        if e.legal then legalValue=legalValue+T.price(e.key,e.oz,true,"club"); legalN=legalN+1
+        else dealerValue=dealerValue+T.price(e.key,e.oz,false,"market"); dealerN=dealerN+1 end
     end
     local waiting=s.claim=="idle" and s.pending-held or 0
     local room=cash and math.max(0,20000-cash) or 0
@@ -1110,7 +1269,8 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     local base=T.mapBase()
     if base then add("%base "..base) end
     if offer then
-        local legalWhy,dealerWhy=keepReasons(s,st,offer.key)
+        local mode,legalWhy,dealerWhy=keepMode(s,st,offer.key)
+        local endangered=T.career.prohibited[offer.key]
         local function keep(legal,close)
             return function(request)
                 consume()
@@ -1126,33 +1286,38 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
                 end
             end
         end
+        -- Passes are permanent, so no expiry check here. Without a keep there is no Store prompt.
         local reason=#s.cooler>=s.capacity and "Cooler full"
             or s.level==0 and "No fishing pass"
             or not minute and "Clock unavailable"
-            or minute>=s.expiry and "Pass expired"
             or not clear and "Free roam required"
-            or (legalWhy and dealerWhy) and legalWhy
-        local legalPrice,dealerPrice=T.price(offer.key,offer.oz,true),T.price(offer.key,offer.oz,false)
+            or not mode and (endangered and "Endangered: black market locked" or legalWhy or "Cannot keep it")
+        local legalPrice,dealerPrice=T.price(offer.key,offer.oz,true,"club"),T.price(offer.key,offer.oz,false,"market")
         if not offer.quick then
             offer.quick=true
             T.journalAdd(offer.key,offer.oz,offer.landing)
-            local lock=reason and 1 or legalWhy and 2 or dealerWhy and 3 or 0
-            vh.write_file("trip-offer.txt",session.." "..offer.landing.." "..offer.untilTick.." "..lock.."\n")
-            vh.notify(reason or legalWhy and (legalWhy..": X Black market "..money(dealerPrice).."  ·  B Release")
-                or dealerWhy and ("A Club "..money(legalPrice).."  ·  "..dealerWhy.."  ·  B Release")
-                or ("A Club "..money(legalPrice).."  ·  X Black market "..money(dealerPrice).."  ·  B Release"))
-            vh.log("Trip offer",offer.landing,offer.key,offer.oz,"lock",lock,legalPrice,dealerPrice,legalWhy or "-",dealerWhy or "-")
-            quick={offer=offer,legal=keep(true,true),dealer=keep(false,true),
-                reason=reason,legalWhy=legalWhy,dealerWhy=dealerWhy,untilTick=offer.untilTick}
+            -- 0 Store (club), 4 Poach (black market, own label), 1 no prompt: release only.
+            local lock=reason and 1 or mode=="poach" and 4 or 0
+            local label=lock==4 and poach() or 0
+            vh.write_file("trip-offer.txt",session.." "..offer.landing.." "..offer.untilTick.." "..lock.." "..label.."\n")
+            vh.notify(reason and (reason.."  ·  B Release")
+                or mode=="store" and ("Store for the club "..money(legalPrice).."  ·  B Release")
+                or ((endangered and "Endangered" or legalWhy or "No licence")..": Poach for the black market "..money(dealerPrice).."  ·  B Release"))
+            vh.log("Trip offer",offer.landing,offer.key,offer.oz,"lock",lock,"mode",mode or "-",legalPrice,dealerPrice,legalWhy or "-",dealerWhy or "-")
+            quick={offer=offer,legal=keep(true,true),dealer=keep(false,true),reason=reason,untilTick=offer.untilTick,
+                legalWhy=mode~="store" and (legalWhy or "Not licensed") or nil,
+                dealerWhy=mode~="poach" and (dealerWhy or "Licensed: store it for the club") or nil}
         end
-        card("warn","catch",cat.fish[offer.key],weight(offer.oz))
-        face("Keep it in the game prompt within 90 s")
-        face("A  Club "..money(legalPrice),(dealerWhy and "X  locked" or "X  Black market "..money(dealerPrice)))
+        card(mode=="poach" and (endangered and "danger" or "market") or "warn","catch",cat.fish[offer.key],weight(offer.oz))
+        if reason then face(reason)
+        else
+            face("Use the game prompt within 90 s")
+            face(mode=="store" and "Store  ·  Club" or "Poach  ·  Black market",money(mode=="store" and legalPrice or dealerPrice))
+        end
         fishPage(add,offer.key,{oz=offer.oz},st,s.level)
-        if reason or legalWhy then off("Keep for the club",reason or legalWhy)
-        else button("legal","Keep for the club  ·  "..money(legalPrice),keep(true)) end
-        if reason or dealerWhy then off("Keep for black market",reason or dealerWhy)
-        else button("dealer","Keep for black market  ·  "..money(dealerPrice),keep(false)) end
+        if reason then off("Keep it",reason)
+        elseif mode=="store" then button("legal","Store for the club  ·  "..money(legalPrice),keep(true))
+        else button("dealer","Poach for the black market  ·  "..money(dealerPrice),keep(false)) end
         button("release","Release it",function() consume(); vh.log("Trip release",offer.landing) end)
     end
     -- Next step.
@@ -1192,6 +1357,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
             end
         end
     end
+    T.objective(nextLines[1] and (nextLines[1]:gsub("|.*","")))
     card(nextStyle,"next",nextTitle,nextBadge)
     for _,l in ipairs(nextLines) do
         local a,b=l:match("^(.-)|(.*)$")
@@ -1260,6 +1426,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
             if m then add("%map "..m) end
             add("Deliver to|"..(track_=="legal" and "Clubhouse" or "Dealer 9"))
             add("Bonus|+"..money(e.o.bonus).." on completion")
+            if track_=="dealer" then add("Takes|endangered, poached or club fish") end
             add("# FISH")
             fishRows(e.r.fish,e.have)
             for _,n in ipairs(e.need) do fishMarks(button,n.key,short(n.key)) end
@@ -1276,6 +1443,8 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
             if m then add("%map "..m) end
             add("Deliver to|"..(track_=="legal" and "Clubhouse" or "Dealer 9"))
             add("Bonus|+"..money(bonus).." on top of the sale")
+            local nx=T.career:nextStage(st,track_)
+            add("Better orders|"..(nx and (nx.." more completed") or "Top tier reached"))
             add("# FISH NEEDED")
             fishRows(e.offer.fish)
             button("take_"..track_,"Accept order",act{kind="career",track=track_,recipe=e.offer.id,op="accept"})
@@ -1286,6 +1455,10 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
             card("lock",key,"Black market","Locked")
             face("Finish "..e.wait.." more club order"..(e.wait==1 and "" or "s").." to unlock")
             face("%bar "..done.." "..Career.MARKET_UNLOCK)
+        elseif e.why=="owed" then
+            card("lock",key,"Black market","Lying low")
+            face("Finish "..e.wait.." club order"..(e.wait==1 and "" or "s").." for the next job")
+            face("Poached fish still sell at Dealer 9")
         else
             card(style,key,track_=="legal" and "Club order" or "Black market","")
             if e.why=="cooldown" then
@@ -1295,7 +1468,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
                 add("The wait only counts while you play.")
             else
                 face("No order fits your gear yet")
-                add("Rank up or buy a permit for more orders.")
+                add("Buy a permit or a lure for more orders.")
             end
         end
     end
@@ -1306,12 +1479,13 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
         face(st.distinct.." species",(nextRank.species-st.distinct).." more for "..nextRank.name)
     else face(st.distinct.." species","Top rank") end
     add("# YOUR PERKS")
-    add("Black market pays|"..R.dealer.."% of club price")
+    add("Black market pays|"..R.dealer.."% for endangered fish")
+    add("Poached ordinary fish|"..Career.FENCE.."% of club price")
     add("Wait between orders|"..(R.cool.legal>0 and clockText(R.cool.legal) or "none"))
     if nextRank then
         add("# NEXT: "..nextRank.name:upper())
         add("Needs|"..nextRank.species.." different species")
-        add("Black market pays|"..nextRank.dealer.."%")
+        add("Black market pays|"..nextRank.dealer.."% for endangered")
         add("Wait between orders|"..(nextRank.cool.legal>0 and clockText(nextRank.cool.legal) or "none"))
     end
 
@@ -1321,6 +1495,11 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     for _,track_ in ipairs(Career.TRACKS) do
         local e=orders[track_]
         for _,m in ipairs(e.missing) do wanted[(track_=="legal" and "L" or "D")..m.key]={left=m.left,name=e.r and e.r.name} end
+    end
+    local function wantedFor(e)
+        local w=wanted[(e.legal and "L" or "D")..e.key]
+        if e.legal and not (w and w.left>0) then w=wanted["D"..e.key] end
+        if w and w.left>0 then w.left=w.left-1; return w.name end
     end
     card("info","cooler","Cooler",#s.cooler.." of "..s.capacity)
     face("%bar "..#s.cooler.." "..s.capacity)
@@ -1333,13 +1512,10 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     route("shop","Clubhouse")
     if market or dealerN>0 then route("dealer9","black market") end
     for _,e in ipairs(s.cooler) do
-        local tag=e.legal and "L" or "D"
-        local w=wanted[tag..e.key]
-        local order
-        if w and w.left>0 then w.left=w.left-1; order=w.name end
-        card(e.legal and "club" or "market",e.id,short(e.key),money(T.price(e.key,e.oz,e.legal)))
+        local order=wantedFor(e)
+        card(e.legal and "club" or stylePoach(e.key),e.id,short(e.key),money(T.price(e.key,e.oz,e.legal,e.legal and "club" or "market")))
         face(weight(e.oz),order and ("For "..order) or (e.legal and "Clubhouse" or "Black market"))
-        fishPage(add,e.key,{catch=journalFor(e.id),oz=e.oz,legal=e.legal,order=order},st,s.level)
+        fishPage(add,e.key,{catch=journalFor(e.id),oz=e.oz,legal=e.legal,order=order},st,s.level,spot)
         route(e.legal and "shop" or "dealer9",e.legal and "Clubhouse" or "black market")
     end
     if #s.cooler==0 then
@@ -1384,11 +1560,12 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
         face("Club keeps tier "..i.." fish  ·  "..#unlocks.." species")
         if reserved then face("%bar "..math.min(s.pending,reserved.cost).." "..reserved.cost)
         elseif not owned and i>s.level+1 then face("Needs "..Career.PERMITS[i-1].name.." first")
-        elseif owned then face(i==1 and "Free with club membership" or "Valid for this trip")
-        else face("Paid from your fish sales") end
+        elseif owned then face(i==1 and "Free with club membership" or "Yours for good")
+        else face("Permanent  ·  paid from sales") end
         add("# UNLOCKS FOR THE CLUB")
         for n,l in ipairs(wrap(unlocks,38)) do if n<=3 then add(l) end end
         add("Price|"..(p.cost>0 and money(p.cost) or "Free"))
+        add("Lasts|Permanent")
         if reserved then add("Saved so far|"..money(math.min(s.pending,reserved.cost)).." of "..money(reserved.cost)) end
         if owned then add("Status|Owned")
         elseif i>s.level+1 then off("Buy "..p.name,"Needs "..Career.PERMITS[i-1].name)
@@ -1418,13 +1595,13 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     local banned={}
     for key in pairs(T.career.prohibited) do banned[#banned+1]=short(key) end
     table.sort(banned)
-    card(market and "market" or "lock","banned","Black market only",#banned.." fish")
+    card(market and "danger" or "lock","banned","Endangered",#banned.." fish")
     face(table.concat(banned,", "))
     if market then
-        add("No legal tag exists for these fish.")
-        add("Dealer 9 pays extra for them.")
-        for _,n in ipairs(banned) do add(n.."|Black market") end
-    end
+        add("Never legal to keep. Poach them for Dealer 9.")
+        add("Fish you have no licence for can be poached too.")
+        for _,n in ipairs(banned) do add(n.."|Poach only") end
+    else face("Black market locked") end
 
     -- Catalogue -----------------------------------------------------------------------------
     add("@Catalogue")
@@ -1441,10 +1618,12 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     for _,f in ipairs(list) do
         local g=cat.guide[f.key]
         if f.open then
-            card("t"..f.tier,f.key,f.name,Info.TIER_NAMES[f.tier])
+            local endangered=T.career.prohibited[f.key]
+            card(endangered and "danger" or "t"..f.tier,f.key,f.name,endangered and "Endangered" or Info.TIER_NAMES[f.tier])
             local club=terms(f.key,st,s.level)
-            face(g.lure,club:match("^%$") and ("Club "..club:match("^(%$[%d,]+)")) or club)
-            fishPage(add,f.key,nil,st,s.level)
+            if endangered then face(g.lure,"Poach only")
+            else face(g.lure,club:match("^%$") and ("Club "..club:match("^(%$[%d,]+)")) or club) end
+            fishPage(add,f.key,nil,st,s.level,spot)
             fishMarks(button,f.key)
         else
             card("lock",f.key,f.name,Info.TIER_NAMES[f.tier])
@@ -1496,3 +1675,12 @@ end
 vh.club_supplier=points.shop
 vh.club_fixture=true
 vh.club_trip=T
+-- ViceHook 0.16+: give the game back what the trip changed (the native area circle is not in
+-- ViceHook's marker list, so a reload would leave it on the map).
+if vh.on_unload then
+    vh.on_unload(function()
+        removeArea()
+        if T.clearPins then T.clearPins() end
+        if vh.hud and vh.hud.objective_clear then pcall(vh.hud.objective_clear) end
+    end)
+end

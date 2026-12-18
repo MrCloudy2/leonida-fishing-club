@@ -178,6 +178,9 @@ struct Runtime {
 impl Runtime {
     fn new(root: &Path, registry: Registry) -> Self {
         let titles = std::array::from_fn(|i| registry.tile(i).map_or(EMPTY_TITLE, |a| a.title.as_str()).to_string());
+        if let Some(a) = registry.tile(0) {
+            cards::portraits(root.join("scripts").join(&a.dir).join("portraits"));
+        }
         Runtime {
             scripts: root.join("scripts"),
             host: Host::new(registry),
@@ -360,6 +363,7 @@ mod cards {
         match style {
             "club" => [107, 235, 203],
             "market" => [240, 82, 112],
+            "danger" => [255, 128, 40],
             "gold" => [255, 196, 123],
             "warn" => [255, 158, 92],
             "lock" => [96, 112, 120],
@@ -630,6 +634,18 @@ mod cards {
             let locked = c.locked();
             cv.round(x, y, w, h, 10, tint(c.style, if on { 0.34 } else { 0.16 }), 1.0);
             cv.round(x, y, 6, h, 3, acc, if on { 1.0 } else { 0.85 });
+            if c.style == "danger" {
+                // Endangered: hazard stripes along the card's edge.
+                for j in 0..h {
+                    for i in 0..10 {
+                        if (i + j) % 10 < 4 {
+                            cv.put(x + 6 + i, y + j, [20, 16, 12], 0.9);
+                        } else {
+                            cv.put(x + 6 + i, y + j, acc, 0.9);
+                        }
+                    }
+                }
+            }
             if on {
                 cv.outline(x, y, w, h, 10, 2, acc);
             }
@@ -684,45 +700,71 @@ mod cards {
         let ch: usize = w.next()?.parse().ok()?;
         (cw > 0 && ch > 0 && cw * ch <= 20000).then_some((cw, ch, w.next().unwrap_or("")))
     }
-    /// Map figure size for the space available.
-    fn map_size(spec: &str, maxw: i32, maxh: i32) -> (i32, i32, i32) {
-        let Some((cw, ch, _)) = map_spec(spec) else { return (0, 0, 0) };
-        let cell = (maxw / cw as i32).min(maxh / ch as i32).max(1);
-        (cell * cw as i32, cell * ch as i32, cell)
+    /// Map figure size for the space available: the whole box at the grid's aspect, no whole-cell
+    /// rounding (the map is drawn smooth, not as blocks).
+    fn map_size(spec: &str, maxw: i32, maxh: i32) -> (i32, i32, f32) {
+        let Some((cw, ch, _)) = map_spec(spec) else { return (0, 0, 0.0) };
+        let scale = (maxw as f32 / cw as f32).min(maxh as f32 / ch as f32).max(1.0);
+        ((scale * cw as f32).floor() as i32, (scale * ch as f32).floor() as i32, scale)
     }
-    fn map(cv: &mut Canvas, spec: &str, base: Option<&str>, x: i32, y: i32, maxw: i32, maxh: i32, acc: [u8; 3]) -> (i32, i32) {
+    fn smooth(e0: f32, e1: f32, v: f32) -> f32 {
+        let t = ((v - e0) / (e1 - e0)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    }
+    const LAND: [u8; 3] = [20, 34, 40];
+    const WATER: [u8; 3] = [32, 78, 98];
+    /// The map, upscaled with bilinear masks so coasts and ranges read as shapes. `spots` are
+    /// display cells drawn as rings; `sel` is the picked one. Returns the size drawn.
+    fn map(cv: &mut Canvas, spec: &str, base: Option<&str>, x: i32, y: i32, maxw: i32, maxh: i32, acc: [u8; 3],
+           spots: &[usize], sel: Option<usize>) -> (i32, i32) {
         let Some((cw, ch, data)) = map_spec(spec) else { return (0, 0) };
-        let (w, h, cell) = map_size(spec, maxw, maxh);
+        let (w, h, scale) = map_size(spec, maxw, maxh);
         let n = cw * ch;
         let over = rle(data, n);
         let under = base.and_then(map_spec).filter(|b| b.0 == cw && b.1 == ch).map(|b| rle(b.2, n));
+        let water: Vec<f32> = (0..n)
+            .map(|i| if under.as_ref().is_some_and(|u| u[i] == b'w') || over[i] != b'.' { 1.0 } else { 0.0 })
+            .collect();
+        let fish: Vec<f32> = (0..n).map(|i| if matches!(over[i], b'f' | b'h') { 1.0 } else { 0.0 }).collect();
+        let sample = |g: &[f32], u: f32, v: f32| {
+            let (u, v) = (u.clamp(0.0, cw as f32 - 1.0), v.clamp(0.0, ch as f32 - 1.0));
+            let (q0, r0) = (u.floor() as usize, v.floor() as usize);
+            let (q1, r1) = ((q0 + 1).min(cw - 1), (r0 + 1).min(ch - 1));
+            let (fu, fv) = (u - q0 as f32, v - r0 as f32);
+            let top = g[r0 * cw + q0] * (1.0 - fu) + g[r0 * cw + q1] * fu;
+            let bot = g[r1 * cw + q0] * (1.0 - fu) + g[r1 * cw + q1] * fu;
+            top * (1.0 - fv) + bot * fv
+        };
         cv.round(x - 4, y - 4, w + 8, h + 8, 6, [8, 18, 24], 1.0);
-        let mut pins = Vec::new();
-        for r in 0..ch {
-            for q in 0..cw {
-                let i = r * cw + q;
-                let water = under.as_ref().is_some_and(|u| u[i] == b'w');
-                let (px, py) = (x + q as i32 * cell, y + r as i32 * cell);
-                let col = match over[i] {
-                    b'f' => Some(acc),
-                    b'h' | b'p' | b't' => {
-                        pins.push((over[i], px, py));
-                        None
-                    }
-                    _ => None,
-                };
-                match col {
-                    Some(c) => cv.rect(px, py, cell, cell, mix([32, 78, 98], c, 0.8), 1.0),
-                    None if water => cv.rect(px, py, cell, cell, [32, 78, 98], 1.0),
-                    None => cv.rect(px, py, cell, cell, [20, 34, 40], 1.0),
-                }
+        let spawn = spawn_tint(acc);
+        for j in 0..h {
+            for i in 0..w {
+                let (u, v) = ((i as f32 + 0.5) / scale - 0.5, (j as f32 + 0.5) / scale - 0.5);
+                let aw = smooth(0.3, 0.6, sample(&water, u, v));
+                let af = smooth(0.3, 0.6, sample(&fish, u, v));
+                let col = mix(mix(LAND, WATER, aw), spawn, af);
+                cv.put(x + i, y + j, col, 1.0);
             }
         }
-        // Hotspots first, then the marker you follow, then you on top.
+        let at = |i: usize| (x as f32 + ((i % cw) as f32 + 0.5) * scale, y as f32 + ((i / cw) as f32 + 0.5) * scale);
+        let r = (scale * 1.1).clamp(4.0, 8.0);
+        // Spots to pick (full-screen map), then hotspots, the marker you follow and you on top.
+        for (k, &cell) in spots.iter().enumerate() {
+            if cell >= n {
+                continue;
+            }
+            let (cx, cy) = at(cell);
+            let on = sel == Some(k);
+            if on {
+                cv.disc(cx, cy, r + 9.0, PAPER, 0.25);
+            }
+            cv.disc(cx, cy, r + 4.0, if on { PAPER } else { mix(PAPER, BG, 0.35) }, 1.0);
+            cv.disc(cx, cy, r + 2.0, BG, 1.0);
+        }
+        let mut pins: Vec<(u8, usize)> = (0..n).filter(|&i| matches!(over[i], b'h' | b'p' | b't')).map(|i| (over[i], i)).collect();
         pins.sort_by_key(|p| match p.0 { b'h' => 0, b't' => 1, _ => 2 });
-        for (k, px, py) in pins {
-            let (cx, cy) = (px as f32 + cell as f32 / 2.0, py as f32 + cell as f32 / 2.0);
-            let r = (cell as f32 * 1.1).max(4.0);
+        for (k, i) in pins {
+            let (cx, cy) = at(i);
             cv.disc(cx, cy, r + 1.5, BG, 1.0);
             cv.disc(cx, cy, r, pin_colour(k), 1.0);
             if k == b'p' {
@@ -739,14 +781,108 @@ mod cards {
             _ => [255, 110, 160],
         }
     }
-    fn legend(cv: &mut Canvas, x: i32, y: i32, acc: [u8; 3]) {
-        for (n, (c, label)) in [(PAPER, "You"), (pin_colour(b't'), "Marker"), (AMBER, "Club hotspot"), (acc, "Spawns here")].iter().enumerate() {
-            let yy = y + n as i32 * 18;
-            cv.disc(x as f32 + 6.0, yy as f32 + 6.0, 5.0, *c, 1.0);
+    /// Map key in a two-column grid, `cols` wide.
+    /// Spawn sections take the card colour, softened so loud styles (endangered orange) stay readable.
+    fn spawn_tint(acc: [u8; 3]) -> [u8; 3] {
+        mix(WATER, mix(acc, DIM, 0.35), 0.7)
+    }
+    fn legend(cv: &mut Canvas, x: i32, y: i32, col: i32, acc: [u8; 3]) {
+        let items = [(PAPER, "You"), (pin_colour(b't'), "Marker"), (AMBER, "Hotspot"), (spawn_tint(acc), "Spawns")];
+        for (n, (c, label)) in items.iter().enumerate() {
+            let (xx, yy) = (x + (n as i32 % 2) * col, y + (n as i32 / 2) * 18);
+            cv.disc(xx as f32 + 6.0, yy as f32 + 6.0, 5.0, *c, 1.0);
             if n == 0 {
-                cv.disc(x as f32 + 6.0, yy as f32 + 6.0, 2.2, BG, 1.0);
+                cv.disc(xx as f32 + 6.0, yy as f32 + 6.0, 2.2, BG, 1.0);
             }
-            cv.text(label, x + 18, yy + 11, 13., 120., DIM);
+            cv.text(label, xx + 16, yy + 11, 12., (col - 18) as f32, DIM);
+        }
+    }
+
+    // Fish portraits rendered from the player's own game files (capabilities/trip/assets.py):
+    // <club>/portraits/<KEY>.rgba = "LFCP", u16 width, u16 height, RGBA. Missing or bad files
+    // fall back to the drawn silhouette.
+    type Pic = std::sync::Arc<(usize, usize, Vec<u8>)>;
+    static PICS: std::sync::OnceLock<std::sync::Mutex<(std::path::PathBuf, std::collections::HashMap<String, Option<Pic>>)>> =
+        std::sync::OnceLock::new();
+    pub fn portraits(dir: std::path::PathBuf) {
+        let m = PICS.get_or_init(|| std::sync::Mutex::new((dir.clone(), Default::default())));
+        if let Ok(mut g) = m.lock() {
+            g.0 = dir;
+            g.1.clear();
+        }
+    }
+    fn portrait(key: &str) -> Option<Pic> {
+        if key.len() != 16 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let mut g = PICS.get()?.lock().ok()?;
+        if let Some(v) = g.1.get(key) {
+            return v.clone();
+        }
+        let v = std::fs::read(g.0.join(format!("{key}.rgba"))).ok().and_then(|b| {
+            let (w, h) = (u16::from_le_bytes([*b.get(4)?, b[5]]) as usize, u16::from_le_bytes([*b.get(6)?, b[7]]) as usize);
+            (b.starts_with(b"LFCP") && (1..=400).contains(&w) && (1..=300).contains(&h) && b.len() == 8 + w * h * 4)
+                .then(|| std::sync::Arc::new((w, h, b[8..].to_vec())))
+        });
+        g.1.insert(key.to_string(), v.clone());
+        v
+    }
+    /// Draw a portrait fitted into the box, bilinear, alpha blended.
+    fn picture(cv: &mut Canvas, pic: &Pic, x: i32, y: i32, w: i32, h: i32) {
+        let (pw, ph, data) = (pic.0, pic.1, &pic.2);
+        let s = (w as f32 / pw as f32).min(h as f32 / ph as f32);
+        let (dw, dh) = ((pw as f32 * s) as i32, (ph as f32 * s) as i32);
+        let (ox, oy) = (x + (w - dw) / 2, y + (h - dh) / 2);
+        let px = |q: usize, r: usize| {
+            let o = 4 * (r.min(ph - 1) * pw + q.min(pw - 1));
+            [data[o] as f32, data[o + 1] as f32, data[o + 2] as f32, data[o + 3] as f32]
+        };
+        for j in 0..dh {
+            for i in 0..dw {
+                let (u, v) = (((i as f32 + 0.5) / s - 0.5).max(0.0), ((j as f32 + 0.5) / s - 0.5).max(0.0));
+                let (q, r) = (u as usize, v as usize);
+                let (fu, fv) = (u.fract(), v.fract());
+                let (a, b, c, d) = (px(q, r), px(q + 1, r), px(q, r + 1), px(q + 1, r + 1));
+                let mut out = [0.0f32; 4];
+                for k in 0..4 {
+                    out[k] = (a[k] * (1.0 - fu) + b[k] * fu) * (1.0 - fv) + (c[k] * (1.0 - fu) + d[k] * fu) * fv;
+                }
+                if out[3] > 2.0 {
+                    cv.put(ox + i, oy + j, [out[0] as u8, out[1] as u8, out[2] as u8], out[3] / 255.0);
+                }
+            }
+        }
+    }
+    /// Lure strip: water type in its colour and the three sizes, the one that bites highlighted.
+    /// `%lure salt 2`, `%lure fresh 1`, `%lure salt 1,3` or `%lure candy 0`.
+    const LURE_H: i32 = 46;
+    fn lure(cv: &mut Canvas, spec: &str, x: i32, y: i32, w: i32) {
+        let mut f = spec.split_whitespace();
+        let water = f.next().unwrap_or("salt");
+        let sizes: Vec<u8> = f.next().unwrap_or("").split(',').filter_map(|v| v.parse().ok()).collect();
+        let (col, name) = match water {
+            "fresh" => ([96, 214, 120], "Freshwater lure"),
+            "candy" => ([255, 120, 190], "Candy lure"),
+            _ => ([84, 168, 255], "Saltwater lure"),
+        };
+        cv.text(name, x, y + 12, 13., w as f32, col);
+        if water == "candy" {
+            cv.round(x, y + 18, w, 26, 13, col, 1.0);
+            cv.text("Candy cane", x + 14, y + 36, 14., (w - 20) as f32, BG);
+            return;
+        }
+        let gap = 6;
+        let pw = (w - 2 * gap) / 3;
+        for (k, label) in ["Small", "Medium", "Large"].iter().enumerate() {
+            let px = x + k as i32 * (pw + gap);
+            let on = sizes.contains(&(k as u8 + 1));
+            if on {
+                cv.round(px, y + 18, pw, 26, 13, col, 1.0);
+            } else {
+                cv.outline(px, y + 18, pw, 26, 13, 1, [50, 70, 78]);
+            }
+            let tw = cv.width(label, 13.).min((pw - 8) as f32);
+            cv.text(label, px + (pw - tw.ceil() as i32) / 2, y + 36, 13., (pw - 8) as f32, if on { BG } else { FAINT });
         }
     }
     /// Fish silhouette in a w x h box. Shapes: 0 classic, 1 long, 2 deep, 3 eel, 4 heavy.
@@ -805,9 +941,11 @@ mod cards {
         cv.disc(cx - rx * 0.69, cy - ry * 0.22, er * 0.55, BG, 1.0);
     }
 
-    /// A row's height on a card page.
+    /// A row's height on a card page. `%spot` rows only feed the full-screen map.
     fn row_height(s: &str) -> i32 {
-        if s.starts_with("# ") {
+        if s.starts_with("%spot ") {
+            0
+        } else if s.starts_with("# ") {
             28
         } else if s.starts_with("%bar") {
             22
@@ -818,15 +956,52 @@ mod cards {
         }
     }
     fn is_figure(s: &str) -> bool {
-        s.starts_with("%fish") || s.starts_with("%map")
+        s.starts_with("%fish") || s.starts_with("%map") || s.starts_with("%lure")
     }
     const ACTION_H: i32 = 42;
-    const ACTIONS_SHOWN: usize = 4;
+    const ACTIONS_SHOWN: usize = 3;
+    /// Left column of a fish figure band (portrait, lure strip, map key) and the band height.
+    const FIG_W: i32 = 176;
+    const BAND_H: i32 = 182;
 
     /// Where page rows end on a card page with `actions` actions.
     pub fn body_bottom(actions: usize) -> i32 {
         let n = actions.min(ACTIONS_SHOWN) as i32;
         BOTTOM - n * (ACTION_H + 6) - if n > 0 { 6 } else { 0 }
+    }
+    /// The run of figure rows starting at `i`: (fish, lure, map) and how many rows it spans.
+    fn band<'a>(rows: &[&'a str], i: usize) -> (Option<&'a str>, Option<&'a str>, Option<&'a str>, usize) {
+        let (mut fish, mut lure, mut map, mut k) = (None, None, None, i);
+        while k < rows.len() && is_figure(rows[k]) {
+            let r = rows[k];
+            if let Some(v) = r.strip_prefix("%fish") {
+                if fish.is_some() {
+                    break;
+                }
+                fish = Some(v.trim());
+            } else if let Some(v) = r.strip_prefix("%lure") {
+                if lure.is_some() {
+                    break;
+                }
+                lure = Some(v.trim());
+            } else if let Some(v) = r.strip_prefix("%map") {
+                if map.is_some() {
+                    break;
+                }
+                map = Some(v.trim());
+            }
+            k += 1;
+        }
+        (fish, lure, map, k - i)
+    }
+    /// Height of a figure band.
+    fn band_height(fish: Option<&str>, lure: Option<&str>, map: Option<&str>) -> i32 {
+        match (fish.is_some() || lure.is_some(), map) {
+            (true, Some(_)) => BAND_H,
+            (true, None) => 118,
+            (false, Some(m)) => map_size(m, 392, 210).1 + 8,
+            (false, None) => 0,
+        }
     }
     /// Height the page rows need, figures included (for tests and layout).
     pub fn body_height(c: &Card) -> i32 {
@@ -834,16 +1009,9 @@ mod cards {
         let mut i = 0;
         while i < c.rows.len() {
             if is_figure(c.rows[i]) {
-                let mut band = 0;
-                let pair = i + 1 < c.rows.len() && is_figure(c.rows[i + 1]);
-                for r in &c.rows[i..if pair { i + 2 } else { i + 1 }] {
-                    band = band.max(if r.starts_with("%fish") { 92 } else {
-                        let maxw = if pair { 236 } else { 300 };
-                        map_size(r.trim_start_matches("%map").trim(), maxw, 176).1 + 8
-                    });
-                }
-                h += band + 10;
-                i += if pair { 2 } else { 1 };
+                let (f, l, m, k) = band(&c.rows, i);
+                h += band_height(f, l, m) + 10;
+                i += k;
             } else {
                 h += row_height(c.rows[i]);
                 i += 1;
@@ -853,67 +1021,90 @@ mod cards {
     }
     pub const PAGE_TOP: i32 = TOP + 76;
 
-    fn page(cv: &mut Canvas, t: &Tab, c: &Card, nav: &Nav, base: Option<&str>) {
+    fn header(cv: &mut Canvas, t: &Tab, c: &Card, nav: &Nav, badge: &str, line: Option<String>) {
         let acc = accent(c.style);
-        // Header band.
         cv.rect(0, TOP - 6, W as i32, 70, tint(c.style, 0.30), 1.0);
         cv.rect(0, TOP + 62, W as i32, 3, acc, 1.0);
-        let bw = if c.badge.is_empty() { 0.0 } else { cv.width(c.badge, 19.).min(160.) + 16. };
+        let bw = if badge.is_empty() { 0.0 } else { cv.width(badge, 19.).min(160.) + 16. };
         cv.text(c.title, 20, TOP + 24, 24., 392. - bw, PAPER);
-        if !c.badge.is_empty() {
-            cv.text_right(c.badge, 412, TOP + 24, 19., 160., acc);
+        if !badge.is_empty() {
+            cv.text_right(badge, 412, TOP + 24, 19., 160., acc);
         }
         let open: Vec<usize> = (0..t.cards.len()).filter(|&i| !t.cards[i].locked()).collect();
         let mut room = 392.;
-        if open.len() > 1 {
+        if open.len() > 1 && nav.map.is_none() {
             let at = open.iter().position(|&i| i == nav.item).unwrap_or(0);
             let label = format!("{} / {}", at + 1, open.len());
             room -= cv.text_right(&label, 412, TOP + 50, 13., 80., mix(PAPER, acc, 0.3)) + 14.;
         }
-        if let Some(f) = c.face.iter().find(|f| !f.starts_with('%')) {
-            let (l, r) = split(f);
-            let line = match r {
-                Some(r) => format!("{l}  ·  {r}"),
-                None => l.to_string(),
-            };
+        if let Some(line) = line {
             cv.text(&line, 20, TOP + 50, 15., room, mix(PAPER, acc, 0.3));
         }
+    }
+    fn face_text(c: &Card) -> Option<String> {
+        c.face.iter().find(|f| !f.starts_with('%')).map(|f| match split(f) {
+            (l, Some(r)) => format!("{l}  ·  {r}"),
+            (l, None) => l.to_string(),
+        })
+    }
+    /// Portrait from the game files, or the drawn silhouette when there is none.
+    fn fish_box(cv: &mut Canvas, spec: &str, x: i32, y: i32, w: i32, h: i32) {
+        let mut f = spec.split_whitespace();
+        let col = accent(f.next().unwrap_or("t1"));
+        let shape: u8 = f.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+        cv.round(x, y, w, h, 10, tint("t1", 0.08), 1.0);
+        match f.next().and_then(portrait) {
+            Some(pic) => picture(cv, &pic, x + 4, y + 4, w - 8, h - 8),
+            None => fish(cv, x + 8, y + 6, w - 16, h - 12, col, shape),
+        }
+    }
+
+    fn page(cv: &mut Canvas, t: &Tab, c: &Card, nav: &Nav, base: Option<&str>) {
+        let acc = accent(c.style);
+        header(cv, t, c, nav, c.badge, face_text(c));
         // Rows.
-        let bottom = body_bottom(c.buttons.len());
+        let bottom = body_bottom(c.action_count());
         cv.clip = (PAGE_TOP - 4, bottom);
         let mut y = PAGE_TOP;
         let mut i = 0;
         while i < c.rows.len() {
             let s = c.rows[i];
             if is_figure(s) {
-                let pair = i + 1 < c.rows.len() && is_figure(c.rows[i + 1]);
-                let figs = &c.rows[i..if pair { i + 2 } else { i + 1 }];
-                let mut x = 20;
-                let mut band = 0;
-                for f in figs {
-                    if let Some(rest) = f.strip_prefix("%fish") {
-                        let mut w = rest.split_whitespace();
-                        let col = accent(w.next().unwrap_or("t1"));
-                        let shape: u8 = w.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-                        let fw = if pair { 150 } else { 220 };
-                        cv.round(x, y, fw, 92, 10, tint("t1", 0.08), 1.0);
-                        fish(cv, x + 8, y + 6, fw - 16, 80, col, shape);
-                        x += fw + 12;
-                        band = band.max(92);
-                    } else if let Some(rest) = f.strip_prefix("%map") {
-                        let maxw = if pair { 236 } else { 300 };
-                        let spec = rest.trim();
-                        let (mw, _, _) = map_size(spec, maxw, 176);
-                        let mx = if pair { x + (412 - x - mw) / 2 } else { (W as i32 - mw) / 2 };
-                        let (_, mh) = map(cv, spec, base, mx, y + 4, maxw, 176, acc);
-                        band = band.max(mh + 8);
-                        if pair && figs[0].starts_with("%fish") {
-                            legend(cv, 22, y + 104, acc);
+                let (fish, lure_spec, map_spec_, k) = band(&c.rows, i);
+                let bh = band_height(fish, lure_spec, map_spec_);
+                match map_spec_ {
+                    Some(m) if fish.is_some() || lure_spec.is_some() => {
+                        // Portrait, lure strip and map key on the left; the map fills the rest.
+                        if let Some(f) = fish {
+                            fish_box(cv, f, 20, y, FIG_W, 92);
+                        }
+                        if let Some(l) = lure_spec {
+                            lure(cv, l, 20, y + 96, FIG_W);
+                        }
+                        legend(cv, 22, y + 148, 88, acc);
+                        let (x0, maxw) = (20 + FIG_W + 12, 412 - (20 + FIG_W + 12));
+                        let (mw, mh, _) = map_size(m, maxw, BAND_H - 8);
+                        map(cv, m, base, x0 + (maxw - mw) / 2, y + 4 + (BAND_H - 8 - mh) / 2, maxw, BAND_H - 8, acc, &[], None);
+                    }
+                    Some(m) => {
+                        let (mw, _, _) = map_size(m, 392, 210);
+                        map(cv, m, base, (W as i32 - mw) / 2, y + 4, 392, 210, acc, &[], None);
+                    }
+                    None => {
+                        if let Some(f) = fish {
+                            fish_box(cv, f, 20, y, 220, 110);
+                        }
+                        if let Some(l) = lure_spec {
+                            lure(cv, l, 252, y + 30, 160);
                         }
                     }
                 }
-                y += band + 10;
-                i += figs.len();
+                y += bh + 10;
+                i += k;
+                continue;
+            }
+            if s.starts_with("%spot ") {
+                i += 1;
                 continue;
             }
             if let Some(h) = s.strip_prefix("# ") {
@@ -938,17 +1129,21 @@ mod cards {
             i += 1;
         }
         cv.clip = (0, H as i32);
-        // Actions, a window of four around the focus.
-        let n = c.buttons.len();
+        // Actions, a window of three around the focus. A map page starts with "Open full map".
+        let n = c.action_count();
         if n == 0 {
             return;
         }
         let first = nav.action.saturating_sub(ACTIONS_SHOWN - 1).min(n.saturating_sub(ACTIONS_SHOWN));
         let mut y = bottom + 6;
-        for (k, b) in c.buttons.iter().enumerate().skip(first).take(ACTIONS_SHOWN) {
+        for k in (0..n).skip(first).take(ACTIONS_SHOWN) {
+            let (id, label, instant) = match c.button_at(k) {
+                Some(b) => (b.id, b.label, b.instant),
+                None => ("#map", "Open full map", true),
+            };
             let on = k == nav.action;
-            let disabled = b.id.is_empty();
-            let confirm = on && nav.confirm.as_deref() == Some(b.id) && !disabled;
+            let disabled = id.is_empty();
+            let confirm = on && nav.confirm.as_deref() == Some(id) && !disabled;
             let (fill, text) = if disabled {
                 ([28, 36, 40], FAINT)
             } else if confirm {
@@ -962,7 +1157,7 @@ mod cards {
             if on && disabled {
                 cv.outline(16, y, 400, ACTION_H, 12, 2, DIM);
             }
-            let (label, reason) = b.label.split_once('|').unwrap_or((b.label, ""));
+            let (label, reason) = label.split_once('|').unwrap_or((label, ""));
             let label = if confirm { format!("Press A again: {label}") } else { label.to_string() };
             if disabled {
                 cv.lock(30, y + 12, FAINT);
@@ -971,15 +1166,40 @@ mod cards {
                 cv.text_right(reason, 404, y + 26, 13., 170., FAINT);
             } else {
                 cv.text(&label, 30, y + 28, 18., 340., text);
-                if b.instant && !confirm {
+                if instant && !confirm {
                     cv.text_right("›", 402, y + 29, 22., 20., text);
                 }
             }
             y += ACTION_H + 6;
         }
         if n > ACTIONS_SHOWN {
-            let label = format!("{} / {}", nav.action + 1, n);
-            cv.text_right(&label, 412, bottom - 2, 12., 80., FAINT);
+            // A slim scroll bar beside the actions: it needs no row space.
+            let track = ACTIONS_SHOWN as i32 * (ACTION_H + 6) - 6;
+            let thumb = (track * ACTIONS_SHOWN as i32 / n as i32).max(18);
+            let ty = bottom + 6 + (track - thumb) * first as i32 / (n - ACTIONS_SHOWN) as i32;
+            cv.round(421, bottom + 6, 4, track, 2, [26, 44, 52], 1.0);
+            cv.round(421, ty, 4, thumb, 2, acc, 1.0);
+        }
+    }
+
+    /// The open card's map full screen, with its selectable spots.
+    fn full_map(cv: &mut Canvas, t: &Tab, c: &Card, nav: &Nav, base: Option<&str>) {
+        let acc = accent(c.style);
+        let spots = c.spots();
+        let sel = nav.map.unwrap_or(0);
+        let line = if spots.is_empty() { "No spots to pick on this map".to_string() } else { format!("Spot {} of {}", sel.min(spots.len() - 1) + 1, spots.len()) };
+        header(cv, t, c, nav, "Map", Some(line));
+        let Some(m) = c.rows.iter().find_map(|r| r.strip_prefix("%map ")) else { return };
+        let (maxw, maxh) = (404, BOTTOM - PAGE_TOP - 96);
+        let (mw, mh, _) = map_size(m, maxw, maxh);
+        let cells: Vec<usize> = spots.iter().map(|s| s.2).collect();
+        map(cv, m, base, (W as i32 - mw) / 2, PAGE_TOP + (maxh - mh) / 2, maxw, maxh, acc, &cells, (!spots.is_empty()).then_some(sel));
+        let y = BOTTOM - 84;
+        legend(cv, 24, y, 100, acc);
+        if let Some(s) = spots.get(sel) {
+            cv.round(16, y + 40, 400, 40, 12, acc, 1.0);
+            cv.text(s.1, 30, y + 66, 17., 360., BG);
+            cv.text_right("›", 402, y + 67, 22., 20., BG);
         }
     }
 
@@ -1022,6 +1242,7 @@ mod cards {
         }
         let card = nav.open_card(tabs);
         match card {
+            Some(c) if nav.map.is_some() => full_map(&mut cv, t, c, nav, base),
             Some(c) => page(&mut cv, t, c, nav, base),
             None if !t.cards.is_empty() => list(&mut cv, t, nav),
             None => {
@@ -1036,9 +1257,11 @@ mod cards {
             message.to_string()
         } else if nav.confirm.is_some() {
             "A  Confirm        B  Cancel".into()
+        } else if card.is_some() && nav.map.is_some() {
+            "A  Mark on map    ↑↓  Next spot    B  Back".into()
         } else if let Some(c) = card {
             let pages = t.cards.iter().filter(|c| !c.locked()).count() > 1;
-            match (c.buttons.is_empty(), pages) {
+            match (c.action_count() == 0, pages) {
                 (false, true) => "A  Select    ↑↓  Choose    ←→  Next    B  Back".into(),
                 (false, false) => "A  Select    ↑↓  Choose    B  Back".into(),
                 (true, true) => "←→  Next card        B  Back".into(),

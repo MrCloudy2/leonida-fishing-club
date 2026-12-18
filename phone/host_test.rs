@@ -729,7 +729,7 @@ fn renders_trip_views() {
                         check(&what, l, 15., 370. - font_width(&font, r, 15.).min(222.) - 12.);
                         check(&what, r, 15., 222.);
                     }
-                    let room = cards::body_bottom(c.buttons.len()) - cards::PAGE_TOP;
+                    let room = cards::body_bottom(c.action_count()) - cards::PAGE_TOP;
                     assert!(cards::body_height(c) <= room, "{what}: page needs {} px, {room} fit", cards::body_height(c));
                     for r in c.rows.iter().filter(|r| !r.starts_with('%')) {
                         match r.strip_prefix("# ") {
@@ -753,6 +753,8 @@ fn renders_trip_views() {
             let file = if is_log { "scripts/Club/logbook.txt" } else { "scripts/Club/phone.txt" };
             mods.put(file, &body);
             let (mut rt, _) = mods.runtime();
+            // Private portraits rendered for the owner's preview (capabilities/trip/preview.sh).
+            cards::portraits(dir.join("portraits"));
             let slot = if is_log { 1 } else { 0 };
             assert_eq!(rt.step(Some(slot), &[], false), Step::Draw);
             for n in 0..tabs.len() {
@@ -773,6 +775,17 @@ fn renders_trip_views() {
                     // Long lists: render pages of the first cards and a few more, not all 35.
                     if open && (k < 8 || k % 6 == 0) {
                         fs::write(out.join(format!("{snap}-{n}-{}-{k:02}.bgra", tabnames[n])), frame(&rt)).unwrap();
+                    }
+                    // A map page opens its map full screen with the first action and picks spots.
+                    if open && c.has_map() && rt.screen(slot).1.action == 0 && (k < 4 || k % 9 == 0) {
+                        press(&mut rt, slot, &A);
+                        assert!(rt.screen(slot).1.map.is_some(), "{snap}/{}/{}: map did not open", tabnames[n], c.title);
+                        if c.spots().len() > 1 {
+                            press(&mut rt, slot, &DOWN);
+                        }
+                        fs::write(out.join(format!("{snap}-{n}-{}-{k:02}-map.bgra", tabnames[n])), frame(&rt)).unwrap();
+                        press(&mut rt, slot, &B);
+                        assert!(rt.screen(slot).1.map.is_none());
                     }
                     if open {
                         press(&mut rt, slot, &B);

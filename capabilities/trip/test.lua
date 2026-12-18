@@ -221,8 +221,11 @@ for _,a in ipairs(dbg.actions) do if a.label:match("^Spawn Dinghy") then a.fn() 
 assert(spawns==1 and logged("Trip fast boat Dinghy 1002"))
 dbg.actions[1].fn();assert(#dbg.actions==1)
 
--- Starter prices: legal list = guide x6 for tier 1, dealer 125 %. +$2 per whole pound.
-assert(T.price(PARROT,24,true)==74 and T.price(PARROT,24,false)==92,T.price(PARROT,24,false))
+-- Starter prices: legal list = guide x6 for tier 1. The dealer pays 125 % for endangered fish and
+-- for legal fish its job takes, and a fence rate (80 % of list) for an ordinary poached fish.
+-- +$2 per whole pound.
+assert(T.price(PARROT,24,true)==74 and T.price(PARROT,24,false)==59,T.price(PARROT,24,false))
+assert(T.price(PARROT,24,true,"market")==92)
 assert(T.price(PARROT,33,true)==72+4+18)                      -- challenge weight premium kept
 assert(T.price(HOG,0,true)==32*8*3//2 and T.price(YELLOW,0,false)==18*8*125//100*130//100)
 -- Card format: every panel is a card; the catalogue shows tier colours and the lure.
@@ -233,13 +236,16 @@ for line in files["phone.txt"]:gmatch("[^\n]+") do
 end
 assert(files["phone.txt"]:find("\n%head $1,000\n",1,true))
 
--- The black market is locked until two club orders are done: no dealer offer, no off-book keep.
+-- The black market is locked until two club orders are done: no dealer offer, no poaching.
+-- A licensed catch gets the Store prompt (0); an endangered one gets no prompt at all (1).
 local o=tab("Orders")
 assert(o:find(":Club order|New",1,true) and o:find("*lock|market|Black market|Locked",1,true),o)
 local ctx=T.ctx({level=1},st())
 assert(not T.career:offer(st(),"dealer",ctx))
-land(PARROT,1.5);assert(files["trip-offer.txt"]:match(" 3\n$") and logged("Black market locked"))
+land(PARROT,1.5);assert(files["trip-offer.txt"]:match(" 0 0\n$"),files["trip-offer.txt"])
 assert(not has("dealer") and has("legal"));press("release")
+land(YELLOW,1.5);assert(files["trip-offer.txt"]:match(" 1 0\n$") and logged("Endangered: black market locked"))
+assert(not has("dealer") and not has("legal") and tab("Overview"):find("*warn|catch|",1,true));press("release")
 local legalOffer=T.career:offer(st(),"legal",ctx)
 assert(legalOffer.stage==1)
 press("skip_legal")
@@ -302,21 +308,23 @@ assert(not files["trip-journal.txt"]:find("%d+%.%d"))
 assert(files["logbook.txt"]:find("@Species\n%head ",1,true) and files["logbook.txt"]:find("\n@Recent\n",1,true))
 landed,files["landings.txt"]=0,nil
 
--- Protected and prohibited fish: rank gates the dealer, permits and tags gate legal keeps.
--- Two club orders already reached Regular here, so the dealer takes a Hogfish (lock 2: legal needs a
--- Coastal permit and a tag). At Starter the same landing is refused outright (lock 1).
+-- Protected and endangered fish: permits and tags gate legal keeps; anything else is poached
+-- (Poach prompt, lock 4) once the black market is open. A Hogfish without a Coastal permit and a
+-- tag is poached for the dealer.
 land(HOG,2)
-local hogLock=st().rankNow>=2 and 2 or 1
-assert(logged("Trip offer 1 "..HOG.." 32 lock "..hogLock),hogLock.."\n"..table.concat(logs,"\n"))
-assert(files["trip-offer.txt"]:match(" "..hogLock.."\n$") and not has("legal"))
+assert(logged("Trip offer 1 "..HOG.." 32 lock 4 mode poach"),table.concat(logs,"\n"))
+assert(files["trip-offer.txt"]:match(" 4 0\n$") and not has("legal") and has("dealer"))
+assert(tab("Overview"):find("*market|catch|",1,true) and tab("Overview"):find("Poach",1,true))
 press("release")
 for _,k in ipairs({PORGY,GRUNT,MACK}) do land(k,1);press("release") end
-assert(T.rank()==2 and logged("Career rank Regular first reached"))
-land(YELLOW,2);assert(files["trip-offer.txt"]:match(" 2\n$") and logged("No legal tag exists: X Black market"))
+-- Regular was first reached before the restart (the released Yellowtail counts as a species).
+assert(T.rank()==2)
+land(YELLOW,2);assert(files["trip-offer.txt"]:match(" 4 0\n$") and logged("Endangered: Poach for the black market"))
+assert(tab("Overview"):find("*danger|catch|",1,true))
 press("dealer")
-land(HOG,2);assert(files["trip-offer.txt"]:match(" 2\n$"))
+land(HOG,2);assert(files["trip-offer.txt"]:match(" 4 0\n$"))
 -- Save sales for a Hogfish tag: the dealer sale pays it, the rest goes to the wallet.
-assert(tab("Licence"):find("*pass2|permit2|Coastal permit|$2,500",1,true),tab("Licence"))
+assert(tab("Licence"):find("*pass2|permit2|Coastal permit|$4,000",1,true),tab("Licence"))
 press("buy_tag:"..HOG)
 assert(st().reserve[1].item=="tag:"..HOG and tab("Licence"):find("Hogfish tag",1,true))
 press("dealer")
@@ -328,29 +336,35 @@ assert(st().tags[HOG]==1 and cash==before+sold-tagCost,cash-before)
 -- With the tag and a Coastal permit, a Hogfish can be kept legally and spends the tag once.
 press("buy_permit2")
 assert(st().reserve[1].item=="permit2")
-claims=claims
-for _=1,6 do land(YELLOW,2);press("dealer") end
+-- Poached Hogfish (fence rate) fill the saving trips; the dealer's Yellowtail job stays partial.
+for _=1,6 do land(HOG,2);press("dealer") end
 assert(tab("Overview"):find("Cooler full",1,true))
-land(PORGY,1);assert(files["trip-offer.txt"]:match(" 1\n$") and logged("Cooler full"));press("release")
--- The first trip is saved toward the $2,500 permit, not paid out: nothing owed, nothing lost.
+land(PORGY,1);assert(files["trip-offer.txt"]:match(" 1 0\n$") and logged("Cooler full"));press("release")
+-- The first trip is saved toward the $4,000 permit, not paid out: nothing owed, nothing lost.
 before=cash
-local six=6*T.price(YELLOW,32,false)
+local six=6*T.price(HOG,32,false)
 sell(898,200,10);see("saved for Coastal permit");confirm()
 assert(cash==before and files["club.txt"]:match("^v1 %d+ %d+ %d+ "..six.." "),files["club.txt"]:sub(1,60))
-assert(tab("Licence"):find("of $2,500",1,true) and tab("Overview"):find(":Saving for Coastal permit|",1,true))
--- The second trip completes it; the remainder pays out at once.
-for _=1,6 do land(YELLOW,2);press("dealer") end
-sell(898,200,10);see("Pays saved Coastal permit");confirm()
-assert(cash==before+2*six-2500 and files["club.txt"]:find("\nmember 2 ",1,true),cash-before)
-assert(tab("Licence"):find("*pass2|permit2|Coastal permit|OWNED",1,true) and tab("Licence"):find("*pass3|permit3|Offshore permit|$6,000",1,true))
--- A protected Hogfish now keeps legally and spends exactly one tag.
-land(HOG,2);assert(files["trip-offer.txt"]:match(" 0\n$"));press("legal")
+assert(tab("Licence"):find("of $4,000",1,true) and tab("Overview"):find(":Saving for Coastal permit|",1,true))
+-- Later trips complete it; the remainder pays out at once. The pass is permanent.
+local trips=1
+repeat
+    for _=1,6 do land(HOG,2);press("dealer") end
+    sell(898,200,10);confirm()
+    trips=trips+1
+until files["club.txt"]:find("\nmember 2 ",1,true) or trips>4
+assert(cash==before+trips*six-4000 and files["club.txt"]:find("\nmember 2 ",1,true),cash-before)
+assert(tab("Licence"):find("*pass2|permit2|Coastal permit|OWNED",1,true) and tab("Licence"):find("*pass3|permit3|Offshore permit|$10,000",1,true))
+assert(tab("Licence"):find("Lasts|Permanent",1,true) and tab("Licence"):find(":Yours for good",1,true))
+-- A protected Hogfish now keeps legally and spends exactly one tag; without one it is poached.
+land(HOG,2);assert(files["trip-offer.txt"]:match(" 0 0\n$"));press("legal")
 assert((st().tags[HOG] or 0)==0 and files["club.txt"]:find("\nkept "..HOG.." 32 1",1,true))
-land(HOG,2);assert(files["trip-offer.txt"]:match(" 2\n$") and logged("Needs a Hogfish tag"));press("release")
+land(HOG,2);assert(files["trip-offer.txt"]:match(" 4 0\n$") and logged("Needs a Hogfish tag"));press("release")
+
 -- Wallet cap: pay up to $20,000, keep the rest unpaid and safe, pay it later.
 cash=19900
 before=claims
-local legalHog=T.price(HOG,32,true)
+local legalHog=T.price(HOG,32,true,"club")
 sell(99,200,3);confirm()
 assert(cash==20000 and claims==before+1 and files["club.txt"]:match("^v1 %d+ %d+ %d+ "..(legalHog-100).." "),files["club.txt"]:sub(1,80))
 assert(files["phone.txt"]:find("Wallet full at $20,000",1,true))
@@ -358,7 +372,7 @@ cash=5000;settle(12)
 press("payout");settle(5)
 assert(cash==5000+legalHog-100 and files["club.txt"]:match("^v1 %d+ %d+ %d+ 0 "))
 -- Abandon needs the phone's second press and clears only that order's partial progress.
-assert(st().orders.dealer.progress[1]==1)
+assert((st().orders.dealer.progress[1] or 0)>=1)   -- Yellowtail sold since then also count
 press("drop_dealer")
 assert(not st().orders.dealer.recipe and #st().deliver==0 and st().orders.dealer.prev==D.id)
 assert(tab("Orders"):find(":Black market order|New",1,true))

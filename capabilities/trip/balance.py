@@ -19,7 +19,8 @@ PER_LB = 2
 DEALER = [125, 160, 200, 250]
 PROTECTED = {"Hogfish", "Northern Red Snapper", "Black Grouper", "Common Snook", "Permit", "Cobia"}
 PROHIBITED = {"Yellowtail Snapper", "Spotted Moray Eel", "Atlantic Tarpon"}
-PERMITS = {2: 2500, 3: 6000}
+PERMITS = {2: 4000, 3: 10000}        # permanent passes
+FENCE = 80                           # % of the club list for an ordinary fish poached without a licence
 LEGAL_BONUS = [40, 80, 130, 200]            # per requested fish
 DEALER_BONUS = [40, 50, 60, 75]
 COOL = {"legal": [300, 150, 0, 0], "dealer": [180, 90, 0, 0]}      # active seconds after a completed order
@@ -51,8 +52,16 @@ def dealer_list(g, name, rank):
     return lst * 130 // 100 if name in PROHIBITED else lst
 
 
-def price(g, name, oz, legal, rank=0):
-    base = legal_list(g, name) if legal else dealer_list(g, name, rank)
+def dealer_price(g, name, legal, rank):
+    """The dealer: dealer rates for endangered fish and legal fish its job takes, a fence rate otherwise."""
+    if legal or name in PROHIBITED:
+        return dealer_list(g, name, rank)
+    return g["guide"] * LEGAL[g["tier"]] * FENCE // 100
+
+
+def price(g, name, oz, legal, rank=0, buyer=None):
+    market = buyer == "market" or (buyer is None and not legal)
+    base = dealer_price(g, name, legal, rank) if market else legal_list(g, name)
     t = TARGETS.get(name)
     return base + (oz // 16) * PER_LB + ((legal_list(g, name) + 2) // 4 if t and oz > t else 0)
 
@@ -67,7 +76,7 @@ def old_price(g, name, oz, legal):
 
 
 def tag_cost(g, name):
-    return max(25, (legal_list(g, name) * 55 // 100 + 12) // 25 * 25)
+    return max(25, (legal_list(g, name) * 35 // 100 + 12) // 25 * 25)
 
 
 def trip(g, legal, value, rng, tag=0, km=None):
@@ -105,29 +114,34 @@ def scenarios(guide):
     m, c = average(lambda: trip(pf, True, lambda oz: price(pf, "Stoplight Parrotfish", oz, True), rng))
     add("AFTER Starter legal Parrotfish", m, c, "starting broke, no fees")
     base_legal = c / m * 60
-    m, c = average(lambda: trip(pf, False, lambda oz: price(pf, "Stoplight Parrotfish", oz, False, 0), rng))
-    add("AFTER Starter dealer Parrotfish", m, c)
     # Legal order: two 3-fish two-species orders per trip, 3 x $40 x 1.25 bonus each, 5 min cooldown.
     bonus = LEGAL_BONUS[0] * 3 * 125 // 100
     m, c = average(lambda: trip(pf, True, lambda oz: price(pf, "Stoplight Parrotfish", oz, True), rng))
     add("AFTER Starter legal + orders", m, c + 2 * bonus, "+%d%% over solo, Coastal saved in %.1f trips" % (
         round(200 * bonus / c), PERMITS[2] / (c + 2 * bonus)))
-    for rank in (1, 2, 3):
+    # Black market (after two club orders): endangered Yellowtail with no job, at each rank.
+    # Rank decides the tiers the dealer takes: tier 2 from the start, tier 3 from Specialist.
+    for rank in (0, 1, 2, 3):
         m, c = average(lambda: trip(ys, False, lambda oz: price(ys, "Yellowtail Snapper", oz, False, rank), rng))
-        add("AFTER %s dealer Yellowtail (no order)" % RANKS[rank], m, c, "%.1fx early legal" % (c / m * 60 / base_legal))
+        add("AFTER %s poached Yellowtail (no job)" % RANKS[rank], m, c, "%.1fx early legal" % (c / m * 60 / base_legal))
+    # No Coastal permit: a Hogfish is poached and fetches the fence rate.
     m, c = average(lambda: trip(hog, False, lambda oz: price(hog, "Hogfish", oz, False, 1), rng))
-    add("AFTER Regular dealer Hogfish", m, c)
-    # Dealer order on top: one 3-fish bundle bonus per trip at Regular (50 %, two species +25 %).
-    bids = 3 * dealer_list(hog, "Hogfish", 1)
-    add("AFTER Regular dealer Hogfish + order", m, c + bids * 50 // 100 * 125 // 100,
-        "+%d%% over solo" % round(100 * (bids * 50 // 100 * 125 // 100) / c))
+    add("AFTER Regular poached Hogfish (fence)", m, c, "%d%% of club list" % FENCE)
+    fence_c = c
+    # Stage-3 job (Hog Box: 2 Hogfish + 1 Yellowtail) on top, dealer rates for its fish.
+    bids = 2 * dealer_list(hog, "Hogfish", 1) + dealer_list(ys, "Yellowtail Snapper", 1)
+    job = bids * DEALER_BONUS[1] // 100 * 125 // 100
+    add("AFTER Regular Hogfish + Hog Box job", m, c + job + 2 * (dealer_list(hog, "Hogfish", 1) - dealer_price(hog, "Hogfish", False, 1)),
+        "job bonus $%d" % job)
     m, c = average(lambda: trip(hog, True, lambda oz: price(hog, "Hogfish", oz, True), rng, tag=tag_cost(hog, "Hogfish")))
-    add("AFTER legal Hogfish with paid tags", m, c, "tag $%d each" % tag_cost(hog, "Hogfish"))
+    add("AFTER Coastal legal Hogfish with tags", m, c, "tag $%d each, %+d%% vs poached" % (
+        tag_cost(hog, "Hogfish"), round(100 * (c - fence_c) / fence_c)))
     m, c = average(lambda: trip(tg, True, lambda oz: price(tg, "Tiger Grouper", oz, True), rng))
     add("AFTER Coastal legal Tiger Grouper", m, c, "permit $%d back in %.1f trips" % (PERMITS[2], PERMITS[2] / c))
+    mor = guide["Spotted Moray Eel"]
     for rank in (2, 3):
-        m, c = average(lambda: trip(hog, False, lambda oz: price(hog, "Hogfish", oz, False, rank), rng))
-        add("AFTER %s dealer Hogfish (no order)" % RANKS[rank], m, c, "%.1fx early legal" % (c / m * 60 / base_legal))
+        m, c = average(lambda: trip(mor, False, lambda oz: price(mor, "Spotted Moray Eel", oz, False, rank), rng))
+        add("AFTER %s poached Moray (no job)" % RANKS[rank], m, c, "%.1fx early legal" % (c / m * 60 / base_legal))
     return out, base_legal
 
 
@@ -141,15 +155,16 @@ local function r(p) local f=assert(io.open(p)); local t=f:read("a"); f:close(); 
 local cat=shop.parse_catalogue(r("Club/species.txt"),r("Club/guide.txt"))
 local c=C.new(cat)
 for k,n in pairs(cat.fish) do
-  for rank=1,4 do io.write(n,"|",rank,"|",c:price(k,40,true,rank),"|",c:price(k,40,false,rank),"|",c:tagCost(k) or 0,"\n") end
+  for rank=1,4 do io.write(n,"|",rank,"|",c:price(k,40,true,rank),"|",c:price(k,40,false,rank),"|",c:tagCost(k) or 0,"|",c:price(k,40,true,rank,"market"),"\n") end
 end'''
     text = subprocess.run(["lua5.4", "-"], input=lua, text=True, capture_output=True, cwd=ROOT, check=True).stdout
     n = 0
     for line in text.splitlines():
-        name, rank, lp, dp, tag = line.split("|")
+        name, rank, lp, dp, tag, jp = line.split("|")
         g, rank = guide[name], int(rank) - 1
         assert int(lp) == price(g, name, 40, True), (name, lp)
         assert int(dp) == price(g, name, 40, False, rank), (name, rank, dp)
+        assert int(jp) == price(g, name, 40, True, rank, "market"), (name, rank, jp)
         assert int(tag) == (tag_cost(g, name) if name in PROTECTED else 0), (name, tag)
         n += 1
     print("balance.py matches career.lua for", n, "species x rank prices")

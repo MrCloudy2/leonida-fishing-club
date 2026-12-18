@@ -88,7 +88,8 @@ do
     local s0 = st()
     local none, why, left = career:offer(s0, "dealer", T.ctx(view().state, s0))
     assert(not none and why == "locked" and left == 2 and not career:marketOpen(s0))
-    assert(select(2, career:keep(s0, career.key["Stoplight Parrotfish"], false, {rank=1, level=1})) == "Black market locked")
+    assert(select(2, career:keep(s0, YELLOW, false, {rank=1, level=1})) == "Black market locked")
+    assert(select(2, career:keep(s0, PARROT, false, {rank=1, level=1})) == "Licensed: store it for the club")
     local lines = {}
     for _, l in ipairs(view().club) do
         lines[#lines+1] = l:match("^career order legal ") and l:gsub("^career order legal 1 ", "career order legal 3 ") or l
@@ -99,13 +100,15 @@ do
     assert(L.save(store, cat, view(), lines))
     assert(career:marketOpen(st()) and career:clubDone(st()) == 2)
 end
--- Starter: both tracks offer a feasible, known-species recipe.
+-- Two club orders done: club offers reach stage 2, the first black market job is stage 1 and
+-- wants only endangered fish. Stage-1 recipes use species already landed live.
 local s = st()
 local c0 = T.ctx(view().state, s)
 local legal, dealer = career:offer(s, "legal", c0), career:offer(s, "dealer", c0)
-assert(legal.stage == 1 and dealer.stage == 1)
+assert(legal.stage <= 2 and dealer.stage == 1 and career:stage(s, "legal") == 2)
+for _, f in ipairs(dealer.fish) do assert(career.prohibited[f.key]) end
 for _, r in ipairs({legal, dealer}) do
-    for _, f in ipairs(r.fish) do assert(Career.KNOWN[cat.fish[f.key]]) end
+    for _, f in ipairs(r.fish) do assert(r.stage > 1 or Career.KNOWN[cat.fish[f.key]]) end
 end
 -- A stale ticket (recipe no longer offered) changes nothing.
 assert(not op({kind="career", op="accept", track="legal", recipe="cull"}))
@@ -115,11 +118,11 @@ local legal2 = career:offer(st(), "legal", c0)
 assert(legal2.id ~= legal.id)
 assert(op({kind="career", op="accept", track="legal", recipe=legal2.id}))
 assert(op({kind="career", op="accept", track="dealer", recipe=dealer.id}))
--- Prohibited species never keep legally; a protected one needs its tag; a tier-2 fish needs the
--- permit legally and Regular rank at the dealer.
+-- Endangered species never keep legally; a tier-2 fish needs the permit legally. A licensed fish
+-- is never poached: only endangered fish and fish without a licence go to the black market.
 assert(select(2, keep(YELLOW, true)) == "No legal tag exists")
 assert(select(2, keep(HOG, true)) == "Needs Coastal permit")
-assert(select(2, keep(HOG, false)) == "Dealer buys it at Regular rank")
+assert(select(2, keep(PARROT, false)) == "Licensed: store it for the club")
 landing = landing+0
 -- Deliver the legal order in one sale. The bonus is paid once, in the same revision.
 for _, f in ipairs(legal2.fish) do for _ = 1, f.count do assert(keep(f.key, true)) end end
@@ -193,20 +196,37 @@ lines[3] = "idle"
 lines[1] = lines[1]:gsub("^(v1 %d+ %d+ %d+ )(%d+)", function(a) return a..1 end)
 assert(L.save(store, cat, v3, lines) and view().state.pending == 1)
 
+-- Order fixture: completed orders per track are the order serials minus one.
+local function fixture(track, serial)
+    local lines = {}
+    for _, l in ipairs(view().club) do
+        lines[#lines+1] = l:match("^career order "..track.." ") and l:gsub("^(career order "..track..") %d+ ", "%1 "..serial.." ") or l
+    end
+    assert(L.save(store, cat, view(), lines))
+end
 -- Long progression fixture: ranks at 3, 8 and 15 species; cooldowns halve, then vanish.
 addSpecies(3)
 assert(career:rank(st().distinct) == 2)
-assert(keep(HOG, false))                       -- Regular buys tier-2 fish off-book
+assert(keep(HOG, false))                       -- no Coastal permit: a Hogfish is poached
 addSpecies(8)
 local s8 = st()
 assert(s8.rankNow == 3)
 local ctx8 = T.ctx(view().state, s8)
-local o8 = career:offer(s8, "dealer", ctx8)
 if s8.orders.dealer.recipe then
     assert(op({kind="career", op="abandon", track="dealer", recipe=s8.orders.dealer.recipe}))
-    o8 = career:offer(st(), "dealer", ctx8)
 end
-assert(o8 and o8.stage >= 2)
+-- Better orders come from grinding: two finished black market jobs open stage 2, and every job
+-- needs one more finished club order (two to unlock, then one per job).
+clock = clock+Career.RANKS[1].cool.dealer   -- any earlier job's cooldown has run out
+fixture("dealer", 3)
+fixture("legal", 4)
+assert(career:jobsDone(st()) == 2 and career:clubOwed(st()) == 1)
+assert(select(2, career:offer(st(), "dealer", ctx8)) == "owed")
+fixture("legal", 5)
+assert(career:clubOwed(st()) == 0 and career:stage(st(), "dealer") == 2 and career:stage(st(), "legal") == 2)
+assert(career:nextStage(st(), "legal") == 1 and career:nextStage(st(), "dealer") == 2)
+local o8 = career:offer(st(), "dealer", ctx8)
+assert(o8 and o8.stage == 2, o8 and o8.id)
 -- Late instant replacement: complete a dealer order at Specialist and a new offer is ready at once.
 assert(op({kind="career", op="accept", track="dealer", recipe=o8.id}))
 for _, e in ipairs(view().state.cooler) do end
@@ -219,12 +239,29 @@ local pb = pending()
 assert(sellAll())
 local s9 = st()
 assert(not s9.orders.dealer.recipe and s9.orders.dealer["until"] == clock)
-assert(career:offer(s9, "dealer", ctx8), "Specialist: instant replacement")
+-- No cooldown at Specialist, but the next job waits for one more club order.
+assert(select(2, career:offer(s9, "dealer", ctx8)) == "owed")
+fixture("legal", 6)
+assert(career:offer(st(), "dealer", ctx8), "Specialist: instant replacement")
 assert(pending() >= pb+db)
+-- The dealer's job takes legal fish too (track from the counter), and only toward the job.
+do
+    local x = career:parse(career:lines(st()))
+    x.orders.dealer.recipe, x.orders.dealer.progress = "hogbox", {0, 0}
+    career:settle(x, {{id="a", key=HOG, legal=true, track="legal"}}, "r1", {rank=1})
+    assert(x.orders.dealer.progress[1] == 0)
+    career:settle(x, {{id="b", key=HOG, legal=true, track="dealer"}, {id="c", key=YELLOW, legal=false}}, "r2", {rank=1})
+    assert(x.orders.dealer.progress[1] == 1 and x.orders.dealer.progress[2] == 1)
+end
 addSpecies(15)
 assert(st().rankNow == 4)
 -- Prices: Pro dealer bids clearly beat legal lists on every catchable species.
 for k in pairs(cat.fish) do
     if career:catchable(k, lures) then assert(career:dealerList(k, 4) > career:list(k)*12//10, cat.fish[k]) end
+    -- An ordinary fish poached without a licence fetches less than the club pays: licences pay off.
+    if not career.prohibited[k] then assert(career:dealerPrice(k, false, 4) < career:list(k), cat.fish[k]) end
+    if career.prohibited[k] then assert(career:dealerPrice(k, false, 1) > career:list(k), cat.fish[k]) end
 end
+-- Passes are permanent and larger investments.
+assert(Career.PERMITS[2].cost == 4000 and Career.PERMITS[3].cost == 10000)
 print("Career ledger passed: atomic bonus, replay, crash, partial claims, tags, permits, ranks, instant rerolls")

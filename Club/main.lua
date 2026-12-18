@@ -622,8 +622,11 @@ local function publish()
     revision=revision+1
     local ticket=run.."-"..vh.ticks().."-"..revision
     actions={}
-    local function button(id,text,fn,instant)
+    -- hidden: register the action only and return its id, for rows that carry their own
+    -- selectable targets (the phone's full-screen map spots).
+    local function button(id,text,fn,instant,hidden)
         actions[ticket.." "..id]=fn
+        if hidden then return ticket.." "..id end
         add((instant and "!+" or "!")..ticket.." "..id.."|"..text)
     end
     if trip and view and not review then

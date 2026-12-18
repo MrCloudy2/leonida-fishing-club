@@ -212,11 +212,12 @@ function M:rows(env, metres)
     if cat.trip then rows={} end
     local present, total, count, legal = {}, 0, 0, 0
     local firstFish = #rows+1
+    local buyer = {}   -- trip: how many of each legal fish the dealer's job still takes
     for _, e in ipairs(s.cooler) do
         present[e.id] = true
         local g = cat.guide[e.key]
         local label = (cat.fish[e.key] or e.key).."   "..weight(e.oz).."   "..tag(e.id, s.session)
-        if g and ((cat.trip and cat.trip.accept(e)) or (not cat.trip and e.legal)) then
+        if g and ((cat.trip and cat.trip.accept(e, buyer)) or (not cat.trip and e.legal)) then
             local price = cat.trip and cat.trip.price(e.key,e.oz,e.legal) or g.price
             local on = self.selected[e.id] == true
             if on then total, count = total+price, count+1 end
@@ -226,7 +227,7 @@ function M:rows(env, metres)
                 detail=weight(e.oz).."   "..tag(e.id, s.session), price="$"..price, verb=on and "Unmark" or "Mark"}
         else
             rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label="[Illicit] "..label, enabled=false,
-                reason="Not bought here", tab="sell", name=cat.fish[e.key] or e.key,
+                reason=cat.trip and cat.trip.why and cat.trip.why(e) or "Not bought here", tab="sell", name=cat.fish[e.key] or e.key,
                 detail=weight(e.oz).."   "..tag(e.id, s.session)..(cat.trip and " / Wrong buyer" or "   illicit"), illicit=true}
         end
     end
