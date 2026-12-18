@@ -19,33 +19,33 @@ For the next agent (Claude or otherwise) picking up LOOP1. Read [LOOP.md](LOOP.m
 - Store happens on the game's own catch prompt (A Store, X off-book, B release). The licence lock shows there.
 - Everything pays story cash now. Club credit was removed from the open-catalogue trip at the owner's request. Quests and upgrades come later.
 
-## State at 84e55e9
+## Final state (LOOP1 closed 18 December 2026)
+
+The live slot is released. The last session closed at 18:47. `verify.py --cleanup` found the originals idle with matching hashes, listings and links, before and after it removed the trial once. The trial's logs are archived privately under the ignored `captures/loop1-archive`.
 
 | Feature | Evidence |
 |---|---|
-| Catalogue of 35 species, purple area per species, lure and cash price | Live at f3188f4 (three species switched on the pause map). Prices changed at 84e55e9 (replay only) |
-| Store on the native catch prompt, hold animation closes, licence lock | Live at f3188f4 (one Northern Red Snapper). Request binding hardened at 9333e3e (offline) |
-| Sales pay story cash through the wallet bridge (wallet.inc, one claim per sale, receipt.txt) | Offline replay with a simulated bridge. **First live test in progress (see below)** |
-| Per-species cash price: guide x 6, +$2/lb, +25% above challenge weights, dealer +25% | [balance.py](../capabilities/trip/balance.py). Planning model only |
-| Fast boat (Dinghy or Speeder 700 GT) spawned ahead in water | Offline. The owner liked a live Dinghy spawned through ViceMenu earlier |
-| Large saltwater lure grant: `item_lure_l_salt_water` 0x4F815757 through the game's give-item task, inventory count logged | Hash found in the game's item catalogue (catalog_sp). Live grant untested |
-| Map reveal grid | 59,592 live points, then the window closed. Full grid offline |
-
-## Live session 18 December 2026 (84e55e9)
-
-Fresh sibling, fresh ledger, Club starts empty. The first launch crashed on the boot screen at frame 162, before any script or Club code ran. Originals verified, then relaunched unchanged. Check the filtered log (`trip-events.log` in the guard folder) for `Club story wallet: supported`, `Club claim N: paid`, `Club paid $X`, `Trip lure count A B` and `Trip fast boat`.
-
-What to conclude:
-- **Cash:** `paid` with the WALLET line raised by exactly the sale is the first live Club claim. `review` or `blocked` means stop, keep the ledger and never retry. The HUD counter is known to lag until a real purchase (Kerosene cash notes).
-- **Lure:** a raised count plus the lure on the wheel shows a grant in this session. Persistence needs a quit and reload of the same sibling without restaging. There's still no cash debit: the game's shop debit path is opaque, so the grant is free and no purchase is claimed.
+| Catch, native Store prompt, six-slot cooler | Live, many catches |
+| Sales pay story cash (wallet bridge) | Live. The first sale paid $776, and later sales also paid |
+| Fight readout, snap at 100 % tension | Live |
+| Catalogue of 35 species, purple area per species, phone "Mark location" | Live. The marker/species mismatch is fixed in `phone/apps.rs` (regression test) and confirmed live at the Hogfish hotspot |
+| Spawn chain (zone, spawner, model set) and lure-size filter | Live at the pier and the island reef: every spawned species was inside the prediction |
+| Weight roll: hotspot 75–100 %, dawn/dusk 50–90 %, else 0–50 % | Live at night, dawn, after 09:00, dusk and at noon in a hotspot. See [research/fish](../research/fish/README.md) |
+| Hotspots: weight bonus without discovery, species override, discovery icon | Live: Yellowtail 31/31 spawns, Hogfish 5/5, "map updated" icon on the Hogfish catch. The override is traced to the fishing script (static) |
+| Full-map basemap toggle in `research/spawn/map.html` | Rendered headless |
+| Large Saltwater lure (0x145128D1) | **Not granted.** The give is accepted and then dropped. The shop padlock is a story-progress check (Cal's challenges), so it remains a known limitation |
 
 ## Next
 
-1. Record the session result in the trip README and the PR. Then verify originals and clean up the sibling once (`verify.py --cleanup`).
-2. If the claim paid: tune prices from real trip times (log timestamps between `Trip track`, landings and sales) and rerun `balance.py`.
-3. Lure purchase for cash: either the game's own Prestige Firearms shelf, if the owner reports it offers the lure early, or deduct the price from the next sale payout before the claim. Never lower the wallet quantity directly.
-4. Quests and upgrades after the loop is confirmed.
+1. Large lure: needs story-flow storage decoded (flow keys in research/fish). Out of LOOP1 scope.
+2. Open questions:
+   - what the fishing session object does with the hotspot species (engine side);
+   - why one Grunt was caught inside a Yellowtail hotspot;
+   - the near-trophy 0.97 flag;
+   - the fight readout default for production.
+3. Shop and dealer still use temporary pins. Quests and upgrades come after the loop is confirmed.
+4. The owner set ViceMenu "Freeze clock", which persists in ViceMenu.ini. Remind them before their own play.
 
 ## Tests
 
-`./test.sh`, `./test.sh --phone`, `capabilities/trip/test.sh` and `capabilities/payments/test.sh` all passed at 84e55e9.
+`./test.sh`, `./test.sh --phone`, `capabilities/trip/test.sh` and `capabilities/payments/test.sh` all pass at fb7593d.
