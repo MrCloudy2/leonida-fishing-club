@@ -126,12 +126,15 @@ press("free")
 walk(1,2,3,0);settle();absent("CAST");absent("Parrotfish");press("hide")
 land(1);press("release")
 land(2);absent("SIMULATED KEEP")
-files["trip-input.txt"]="4242 1 "..now.." 1"
-tick()
-assert(not files["trip-close.txt"])
 files["trip-input.txt"]="4242 2 "..now.." 1"
 tick()
-assert(files["trip-close.txt"]:match("^4242 2 "))
+assert(not files["trip-close.txt"])
+files["trip-input.txt"]="4242 1 "..now.." 1 77 10 20\n"
+tick()
+assert(not files["trip-close.txt"])
+files["trip-input.txt"]="4242 2 "..now.." 1 77 10 20\n"
+tick()
+assert(files["trip-close.txt"]==files["trip-input.txt"])
 tick()
 land(3);press("dealer")
 assert(files["phone.txt"]:find("2 of 6"))

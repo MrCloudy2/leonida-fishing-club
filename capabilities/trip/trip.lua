@@ -216,11 +216,12 @@ function T.choice(offer,blocked)
     local input=vh.read_file("trip-input.txt") or ""
     if input==q.last then return end
     q.last=input
-    local run,id,t,legal=input:match("^(%d+) (%d+) (%d+) ([01])%s*$")
+    local run,id,t,legal=input:match("^(%d+) (%d+) (%d+) ([01]) %d+ %d+ %d+\n$")
     if run~=session or tonumber(id)~=offer.landing or now<tonumber(t) or now-tonumber(t)>500 then return end
     if blocked or not clear or q.reason then return vh.notify(q.reason or "Free roam required") end
     quick=nil
-    if legal=="1" then return q.legal else return q.dealer end
+    local commit=legal=="1" and q.legal or q.dealer
+    return function() commit(input) end
 end
 function T.phone(view,offer,minute,add,button,change,consume)
     local s=view.state
@@ -231,7 +232,7 @@ function T.phone(view,offer,minute,add,button,change,consume)
         add("Release in game first")
         button("release","Release / no stock",function() consume(); vh.log("Trip release",offer.landing) end)
         local function keep(legal,close)
-            return function()
+            return function(request)
                 consume()
                 if not clear or not freeRoam() or not minute or vh.ticks()>=offer.untilTick then return end
                 local id=offer.landing
@@ -240,7 +241,7 @@ function T.phone(view,offer,minute,add,button,change,consume)
                     ctx={owner=s.owner,session=session,minute=minute,area={session=session,landing=id,permitted=true}}}
                 if ok then
                     if close then
-                        vh.write_file("trip-close.txt",session.." "..id.." "..vh.ticks().."\n")
+                        vh.write_file("trip-close.txt",request)
                     end
                     if not areaTarget or #s.cooler+1>=s.capacity then track(legal and "shop" or "dealer9") end
                     if close then vh.notify(legal and "Stored in Club cooler" or "Stored off-book") end

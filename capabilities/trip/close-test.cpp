@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 using HMODULE=void*;
 using DWORD=unsigned;
@@ -42,25 +43,73 @@ uint64_t* nativeCall() {static uint64_t value=123;
     return &value;}
 int main() {
     using namespace tripClose;
-    session=7;sequence=2;offerPath=L"offer";offer="7 2 90100 0";buttons=0x1000;
-    uint64_t cells[]={0x7FBDC842,0,0,10,20};
+    session=7; offerPath=L"offer";
+    uint64_t cells[5]{};
     NativeContext ctx{cells,5};
     Slot make{create},release{flag},hide{screen};
-    observe(&ctx,&make);
-    for(auto line:{"","6 2 100","7 1 100","7 2 99","7 2 5000"}) {
-        ack=line;tick();assert(!tripBackUntil);clockMs+=100;
+    auto open=[&](uint64_t id,uint64_t first=10,uint64_t second=20,bool locked=false) {
+        sequence=id;
+        offer="7 "+std::to_string(id)+" "+std::to_string(clockMs+90000)+(locked?" 1":" 0");
+        cells[0]=0x7FBDC842;cells[3]=first;cells[4]=second;
+        observe(&ctx,&make);
+    };
+    auto close=[&] { cells[0]=0;observe(&ctx,&hide); };
+    auto passes=[&](uint64_t first=10,uint64_t second=20) {
+        const int before=calls;
+        cells[0]=first;cells[1]=second;cells[2]=32;cells[3]=1;
+        observe(&ctx,&release);
+        return calls==before+1;
+    };
+    auto request=[&](int button=0x1000) {
+        int before=requests;
+        buttons=button;tick();assert(storePrompt && requests==before);
+        buttons=0;tick();buttons=button;tick();tick();
+        assert(requests==before+1 && active.sent && !tripBackUntil);
+        return std::string(active.request);
+    };
+    open(2);
+    clockMs=600;
+    auto stale=request();
+    assert(stale=="7 2 600 1 1 10 20\n");
+    close();clockMs=610;open(2,11,22);
+    clockMs=720;ack="7 2 700";tick();
+    assert(!storePrompt && !tripBackUntil && passes(11,22));
+    ack=stale;tick();assert(!tripBackUntil && !clears && requests==1);
+
+    // Rebinding without a hide must also retire the old prompt and request.
+    open(3);stale=request();open(3);ack=stale;tick();
+    assert(!storePrompt && !tripBackUntil && passes());
+    open(4);stale=request();close();open(5,11,22);ack=stale;
+    auto fresh=request(0x4000);
+    for(auto line:{stale,fresh+"extra",std::string("7 5 720 0 4 11 22\n"),
+                   std::string("7 5 720 0 6 10 20\n")}) {
+        ack=line;tick();assert(!tripBackUntil);
     }
-    assert(storePrompt && !requests);
-    buttons=0;tick();buttons=0x1000;tick();tick();assert(requests==1);
-    clockMs=700;ack="7 2 600";tick();assert(tripBackUntil==850);
-    cells[0]=11;cells[1]=20;cells[2]=32;cells[3]=1;
-    observe(&ctx,&release);assert(calls==2);
-    cells[0]=10;observe(&ctx,&release);assert(calls==2);
-    tick();tick();assert(clears==1 && !tripBackUntil);
-    observe(&ctx,&release);assert(calls==3);
-    cells[0]=0;observe(&ctx,&hide);sequence=3;clockMs=800;
-    ack="7 3 800";tick();assert(!tripBackUntil && !storePrompt);
-    cells[0]=0x7FBDC842;offer="7 3 90800 1";ack="";buttons=0;
-    observe(&ctx,&make);tick();assert(storePrompt && disabled==1);
-    buttons=0x2000;tick();assert(!storePrompt && requests==1);
+    ack=fresh;tick();assert(tripBackUntil==clockMs+150);
+    close();open(5);assert(!tripBackUntil && passes(11,22));tick();assert(!clears);
+
+    open(6);ack=request();buttons=0x2000;tick();
+    buttons=0;tick();assert(!tripBackUntil && passes());
+    open(7);ack=request();clockMs+=501;tick();assert(!tripBackUntil && passes());
+    open(8);ack=request();sequence=9;tick();assert(!tripBackUntil && passes());
+    open(9);ack=request();assert(passes());tick();assert(!tripBackUntil);
+    open(10);ack=request();tick();assert(!passes());close();open(11);tick();assert(!clears);
+    open(12);ack=request();tick();clockMs+=151;assert(passes());tick();assert(!clears);
+
+    const int before=requests;
+    open(13,10,20,true);
+    for(int b:{0,0x1000,0,0x4000,0}) {buttons=b;tick();}
+    assert(disabled==1 && requests==before && storePrompt && !tripBackUntil);
+    buttons=0x2000;tick();assert(!storePrompt && passes());
+
+    open(14);ack=request();tick();buttons=0x2000;
+    assert(passes() && !tripBackUntil);tick();assert(!clears);
+    open(15);ack=request();tick();assert(!passes());clockMs+=151;
+    tick();assert(!clears && !tripBackUntil);
+
+    // Only the requested ped's release is intercepted, once.
+    open(16);ack=request();clockMs+=100;tick();
+    assert(tripBackUntil==clockMs+150 && !storePrompt);
+    assert(passes(11,20) && passes(10,22) && !passes());
+    tick();tick();assert(clears==1 && !tripBackUntil && passes());
 }

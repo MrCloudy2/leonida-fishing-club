@@ -12,11 +12,15 @@ constexpr uint64_t create=0x80354D9FD1E3C19Full, screen=0x17C0A88F751A05B8ull,
     flag=0x0F456975F69039B3ull, clear=0x834CDF67555CB075ull;
 std::atomic<bool> enabled{false};
 std::atomic<uint64_t> sequence{0};
-uint64_t session, ped[2], opened, until, nextRead, handled;
-bool finish;
+uint64_t session, generation, lastLanding;
+struct Screen {
+    uint64_t landing, ped[2], opened, deadline, nextRead, sent, until;
+    bool armed, locked, finish;
+    char request[192];
+};
+Screen active{};
 std::wstring path,offerPath,inputPath;
-uint64_t storePrompt, deadline;
-bool armed;
+uint64_t storePrompt, promptGeneration;
 uint64_t call(uint64_t id,std::initializer_list<uint64_t> args) {
     nativeInit(id);
     for(auto v:args) nativePush64(v);
@@ -27,86 +31,118 @@ void removeStore() {
     if(!storePrompt) return;
     call(0x00F6E2618E1D85F7ull,{storePrompt});
     storePrompt=0;
-    armed=false;
 }
-// Adapt the local E01 Store prompt. The authority is still the Lua ledger.
-// Only a fresh press on this screen may request a keep.
-void storeTick(uint64_t now) {
-    if(!opened || handled==sequence || now-opened>90000 || (storePrompt && now>=deadline)) {
-        removeStore(); return;
-    }
-    FILE* f=nullptr;
-    if(!storePrompt) {
-        if(!sequence || now<nextRead || _wfopen_s(&f,offerPath.c_str(),L"rb") || !f) return;
-        unsigned long long run=0,id=0,end=0,locked=0;
-        int n=fscanf_s(f,"%llu %llu %llu %llu",&run,&id,&end,&locked);
-        fclose(f);
-        if(n!=4 || run!=session || id!=sequence || end<=now || end>now+90000 || end+10000<opened+90000) return;
-        deadline=end;
-        storePrompt=uint32_t(call(create,{0x1837D675,0,0,ped[0],ped[1],0,0,1,0,0,0}));
-        if(!storePrompt) return;
-        call(0x6377BDA09140EF83ull,{storePrompt,0x487E79D9});
-        call(0x48226A6B6C29437Cull,{storePrompt,0x0176E28B});
-        call(0x48226A6B6C29437Cull,{storePrompt,0x82F8D523});
-        if(locked) call(0x5CFF2D77BF7C43F5ull,{storePrompt});
-        vhLog("Trip: Store prompt %llu locked %llu",id,locked);
-        armed=false;
-    }
-    unsigned buttons=padButtonsRaw() & 0x7000;
-    if(!buttons) armed=true;
-    if(buttons & 0x2000) { removeStore(); opened=0; return; }
-    if(!armed || !buttons) return;
-    armed=false;
-    if(buttons!=0x1000 && buttons!=0x4000) return;
-    if(!_wfopen_s(&f,inputPath.c_str(),L"wb") && f) {
-        fprintf(f,"%llu %llu %llu %u\n",session,sequence.load(),now,buttons==0x1000?1:0);
-        fclose(f);
-    }
+
+// Observers only disarm. The script fiber removes the old native prompt, even
+// if a second screen was created before that fiber got a turn.
+void cancel() {
+    tripBackUntil=0;
+    active={};
+}
+bool current(uint64_t now) {
+    return active.landing && active.landing==sequence.load() &&
+        now-active.opened<90000 && (!active.deadline || now<active.deadline);
 }
 bool owns(uint64_t id) { return enabled && (id==create || id==screen || id==flag); }
 
-// The fishing script and tick run on the script thread. A normal release always passes.
 void observe(NativeContext* c,Slot* s) {
     auto a=c->args;
-    if(a && s->id==flag && c->argc>=4 && a[0]==ped[0] && a[1]==ped[1]
-        && uint32_t(a[2])==32 && uint32_t(a[3])==1 && GetTickCount64()<until) {
-        finish=true;
-        tripBackUntil=until=0;
-        return;
-    }
     if(a && s->id==create && c->argc>=5 && uint32_t(a[0])==0x7FBDC842) {
-        ped[0]=a[3]; ped[1]=a[4];
-        opened=GetTickCount64();
-        finish=false;
-        tripBackUntil=until=0;
+        cancel();
+        ++generation;
+        const auto id=sequence.load();
+        // One binding per journal landing. A reopened screen needs a new landing.
+        if(id>lastLanding && (a[3] || a[4])) {
+            lastLanding=active.landing=id;
+            active.ped[0]=a[3]; active.ped[1]=a[4];
+            active.opened=GetTickCount64();
+        }
+    } else if(a && s->id==screen && c->argc && uint32_t(a[0])==0) {
+        cancel();
+    } else if(a && s->id==flag && c->argc>=4 && active.landing &&
+              uint32_t(a[2])==32 && uint32_t(a[3])==1 &&
+              a[0]==active.ped[0] && a[1]==active.ped[1]) {
+        const auto now=GetTickCount64();
+        if(current(now) && now<active.until && !active.finish && !(padButtonsRaw()&0x2000)) {
+            active.finish=true;
+            tripBackUntil=0;
+            return;
+        }
+        cancel();
     }
-    if(a && s->id==screen && c->argc && uint32_t(a[0])==0) opened=0;
     s->orig(c);
 }
+
+void showStore(uint64_t now) {
+    FILE* f=nullptr;
+    if(_wfopen_s(&f,offerPath.c_str(),L"rb") || !f) return;
+    unsigned long long run=0,id=0,end=0,locked=0;
+    int n=fscanf_s(f,"%llu %llu %llu %llu",&run,&id,&end,&locked);
+    fclose(f);
+    if(n!=4 || run!=session || id!=active.landing || end<=now ||
+       end>now+90000 || end+10000<active.opened+90000) return;
+    active.deadline=end;
+    active.locked=locked!=0;
+    promptGeneration=generation;
+    storePrompt=uint32_t(call(create,{0x1837D675,0,0,active.ped[0],active.ped[1],0,0,1,0,0,0}));
+    if(!storePrompt) return;
+    call(0x6377BDA09140EF83ull,{storePrompt,0x487E79D9});
+    call(0x48226A6B6C29437Cull,{storePrompt,0x0176E28B});
+    call(0x48226A6B6C29437Cull,{storePrompt,0x82F8D523});
+    if(active.locked) call(0x5CFF2D77BF7C43F5ull,{storePrompt});
+    vhLog("Trip: Store prompt %llu locked %llu",id,locked);
+}
+
 void tick() {
     const auto now=GetTickCount64();
-    if(finish) {
-        finish=false;
-        nativeInit(clear);
-        for(auto v:{ped[0],ped[1],uint64_t(0),uint64_t(0)}) nativePush64(v);
-        nativeCall();
-        vhLog("Trip: ended practice hold, fault %d",nativeLastFault());
+    if(storePrompt && promptGeneration!=generation) removeStore();
+    if(!active.landing) { removeStore(); return; }
+    const unsigned buttons=padButtonsRaw() & 0x7000;
+    if(!current(now) || (buttons&0x2000)) {
+        cancel(); removeStore(); return;
     }
-    storeTick(now);
-    if(!opened || now-opened>90000 || now<nextRead || !sequence || handled==sequence) return;
-    nextRead=now+100;
+    if(active.until) {
+        if(now>=active.until) { cancel(); return; }
+        if(active.finish) {
+            const auto first=active.ped[0], second=active.ped[1];
+            cancel();
+            call(clear,{first,second,0,0});
+            vhLog("Trip: ended practice hold, fault %d",nativeLastFault());
+        }
+        return;
+    }
+    if(active.sent) {
+        if(now-active.sent>500) { cancel(); removeStore(); return; }
+        FILE* f=nullptr;
+        if(_wfopen_s(&f,path.c_str(),L"rb") || !f) return;
+        char reply[sizeof active.request]{};
+        const auto size=fread(reply,1,sizeof reply,f);
+        fclose(f);
+        // Lua echoes the entire one-shot request only after the ledger commit.
+        if(size!=strlen(active.request) || memcmp(reply,active.request,size)) return;
+        removeStore();
+        if(!current(now)) return;
+        tripBackUntil=active.until=now+150;
+        vhLog("Trip: closing confirmed practice landing %llu",active.landing);
+        return;
+    }
+    if(!storePrompt && now>=active.nextRead) {
+        active.nextRead=now+100;
+        showStore(now);
+    }
+    if(!storePrompt || active.locked) return;
+    if(!buttons) { active.armed=true; return; }
+    if(!active.armed) return;
+    active.armed=false;
+    if(buttons!=0x1000 && buttons!=0x4000) return;
+    snprintf(active.request,sizeof active.request,"%llu %llu %llu %u %llu %llu %llu\n",
+        (unsigned long long)session,(unsigned long long)active.landing,(unsigned long long)now,
+        buttons==0x1000?1u:0u,(unsigned long long)generation,
+        (unsigned long long)active.ped[0],(unsigned long long)active.ped[1]);
     FILE* f=nullptr;
-    if(_wfopen_s(&f,path.c_str(),L"rb") || !f) return;
-    unsigned long long run=0,id=0,stamp=0;
-    int count=fscanf_s(f,"%llu %llu %llu",&run,&id,&stamp);
-    fclose(f);
-    if(count!=3 || run!=session || id!=sequence || stamp<opened || stamp>now || now-stamp>500) return;
-    handled=id;
-    removeStore();
-    if(padButtonsRaw()&0x2000) return;
-    until=now+500;
-    tripBackUntil=now+150;
-    vhLog("Trip: closing confirmed practice landing %llu",id);
+    if(_wfopen_s(&f,inputPath.c_str(),L"wb") || !f) return;
+    const bool written=fputs(active.request,f)>=0;
+    if(fclose(f)==0 && written) active.sent=now;
 }
 void start(const std::wstring& dir,uint64_t run) {
     if(GetFileAttributesW((dir+L"trip.on").c_str())==INVALID_FILE_ATTRIBUTES) return;
