@@ -5,12 +5,15 @@
 // +0x2C (bit 3 struggle, bit 1 line broken per EasyFishing's comments), line length through
 // the task's own getter. Build 1794606036 only, behind the same FNV-1a fingerprints.
 VH_API BOOL giveItemCount(Ped ped, uint32_t itemKey, int count);   // trial spawn.cpp (prepare.py)
+}   // trace.cpp includes this inside its anonymous namespace; the trace entry point is global
+std::string traceFindStart(const std::vector<std::string>& values);
+namespace {
 namespace fight {
 using Bytes=const unsigned char*;
 Bytes image;
 std::wstring output,journal,lurePath;
 uint64_t lureNext,lureSeen;
-bool fault;
+bool fault,traceArmed;
 uint64_t next,lastFight,rows;
 bool supported() {
     image=reinterpret_cast<Bytes>(gameBase());
@@ -128,6 +131,13 @@ void tick() {
     next=now+50;   // 20 Hz: the readout follows a 12 s struggle cycle and 0.5 s tension releases
     Row r;
     if(!sample(r)) { vhLog("Trip fight readout stopped: fault"); fault=true; return; }
+    // Species research: with a private trace-find.txt (fish model ids) beside the Club, start
+    // ViceHook's "trace find" once, when the first lure goes out, so the bite and spawn natives
+    // that touch a fish model are logged to ViceTrace.log. It stays on until exit (6,000 lines).
+    if(traceArmed && r.phase==8) {
+        traceArmed=false;
+        vhLog("Trip species trace: %s",::traceFindStart({"@scripts\\Club\\trace-find.txt"}).c_str());
+    }
     if(snap::enabled) {
         const uint32_t bits=snap::peakBits.exchange(0);
         if(bits) r.peak=snap::asFloat(bits);
@@ -153,6 +163,7 @@ void start(const std::wstring& dir) {
     output=dir+L"fight.txt";
     journal=dir+L"fight-log.txt";
     lurePath=dir+L"lure-request.txt";
+    traceArmed=GetFileAttributesW((dir+L"trace-find.txt").c_str())!=INVALID_FILE_ATTRIBUTES;
     auto slot=slotOf(snap::tension);
     snap::enabled=slot && MH_QueueEnableHook(slot->target)==MH_OK;
     vhLog("Trip fight readout ready, snap probe %s",snap::enabled?"on":"unavailable");
