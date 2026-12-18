@@ -43,6 +43,7 @@ main = club/"main.lua"
 main.write_text("(function(...)\n"+(here/"trip.lua").read_text()+"\nend)({"+
                 ",".join(k+"="+v for k,v in coords.items())+"})\n"+main.read_text())
 shutil.copy2(here/"career.lua", club/"career.lua")   # LOOP2 orders, ranks, tags and permits
+shutil.copy2(here/"fishinfo.lua", club/"fishinfo.lua")   # phone species pages: tiers, notes, shapes
 (club/"locations.txt").write_text("locations v1\n" +
     f"site key_lento {' '.join(map(str,points['shop']))} enable radius=4 vertical=2 name=Isla_clubhouse\n"+
     f"site port_gellhorn {' '.join(map(str,points['dealer9']))} enable radius=4 vertical=3 name=Dealer_9\n")

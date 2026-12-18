@@ -622,9 +622,9 @@ local function publish()
     revision=revision+1
     local ticket=run.."-"..vh.ticks().."-"..revision
     actions={}
-    local function button(id,text,fn)
+    local function button(id,text,fn,instant)
         actions[ticket.." "..id]=fn
-        add("!"..ticket.." "..id.."|"..text)
+        add((instant and "!+" or "!")..ticket.." "..id.."|"..text)
     end
     if trip and view and not review then
         local function change(op)
@@ -645,7 +645,8 @@ local function publish()
         end
         trip.phone(view,offer,minute,add,button,change,function() offer=nil end,request)
         vh.write_file("phone.txt",table.concat(body,"\n").."\n")
-        vh.write_file("logbook.txt",#history>0 and table.concat(history,"\n") or "No club catches yet")
+        vh.write_file("logbook.txt",trip.logbook and trip.logbook(records)
+            or #history>0 and table.concat(history,"\n") or "No club catches yet")
         return
     end
     if review then add("# CLUB NEEDS REVIEW\n"..review.."\nNothing is saved until the files are checked") end

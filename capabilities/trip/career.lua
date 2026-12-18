@@ -62,6 +62,9 @@ C.RECIPES = {
     },
 }
 C.TRACKS = {"legal", "dealer"}
+-- The black market (dealer orders and off-book keeps) opens after this many completed club
+-- orders. The legal order serial only advances on completion, so it doubles as the count.
+C.MARKET_UNLOCK = 2
 C.BUYER = {legal="Clubhouse", dealer="Dealer 9"}
 
 -- Lure class from the guide text. "Small or large saltwater*" bites on the small lure.
@@ -199,6 +202,8 @@ function C:write(club, st)
 end
 
 -- Feasibility ---------------------------------------------------------------------------------
+function C:clubDone(st) return math.max(0, st.orders.legal.serial-1) end
+function C:marketOpen(st) return self:clubDone(st) >= C.MARKET_UNLOCK end
 -- ctx: {rank=, level=, lures={["small saltwater"]=true, ...}}
 function C:canLegal(key, level)
     if self.prohibited[key] then return nil, "No legal tag exists" end
@@ -240,6 +245,7 @@ end
 function C:offer(st, track, ctx)
     local o = st.orders[track]
     if o.recipe then return nil, "active" end
+    if track == "dealer" and not self:marketOpen(st) then return nil, "locked", C.MARKET_UNLOCK-self:clubDone(st) end
     if o["until"] > st.clock then return nil, "cooldown", o["until"]-st.clock end
     local all, near = {}, {}
     for _, r in ipairs(self.recipes[track]) do
@@ -375,6 +381,7 @@ function C:keep(st, key, legal, ctx)
         end
         return st
     end
+    if not self:marketOpen(st) then return nil, "Black market locked" end
     local ok, why = self:canDealer(key, ctx.rank)
     if not ok then return nil, why end
     return st

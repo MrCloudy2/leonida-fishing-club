@@ -16,7 +16,7 @@ mod sdk;
 use sdk::host::{Event, Host};
 use sdk::nav::Nav;
 use sdk::registry::{self, Legacy, Registry};
-use sdk::view::{self, Tab};
+use sdk::view::{self, Card, Tab};
 use sdk::{Input, Key};
 
 /// Host policy compiled into the DLL. Only these bindings can grant actions in a
@@ -337,8 +337,730 @@ fn write_action(scripts: &Path, path: &str, data: &str) -> std::io::Result<()> {
         _ => Err(std::io::ErrorKind::InvalidInput.into()),
     }
 }
+// Card views (format 3): compact header, colour-coded cards that open into their own page,
+// actions inside the page. Software drawing into the 432 x 768 BGRA frame.
+mod cards {
+    use super::{Card, Nav, Tab};
+    use fontdue::Font;
+
+    pub const W: usize = 432;
+    pub const H: usize = 768;
+    pub const TOP: i32 = 108;
+    pub const BOTTOM: i32 = 726;
+    const BG: [u8; 3] = [10, 24, 32];
+    const PAPER: [u8; 3] = [248, 249, 245];
+    const DIM: [u8; 3] = [161, 192, 198];
+    const FAINT: [u8; 3] = [102, 122, 130];
+    const MINT: [u8; 3] = [107, 235, 203];
+    const AMBER: [u8; 3] = [255, 196, 123];
+    /// Longest text drawn on one line; longer text is cut, wide text shrinks to fit.
+    pub const MAX_CHARS: usize = 56;
+
+    pub fn accent(style: &str) -> [u8; 3] {
+        match style {
+            "club" => [107, 235, 203],
+            "market" => [240, 82, 112],
+            "gold" => [255, 196, 123],
+            "warn" => [255, 158, 92],
+            "lock" => [96, 112, 120],
+            "t1" => [176, 192, 196],
+            "t2" => [112, 226, 142],
+            "t3" => [92, 172, 255],
+            "t4" => [192, 132, 255],
+            "t5" => [255, 202, 92],
+            "pass1" => [118, 206, 190],
+            "pass2" => [84, 168, 255],
+            "pass3" => [255, 190, 100],
+            _ => [132, 184, 214],
+        }
+    }
+    fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
+        std::array::from_fn(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t).round() as u8)
+    }
+    fn tint(style: &str, t: f32) -> [u8; 3] {
+        mix(BG, accent(style), t)
+    }
+
+    pub struct Canvas<'f> {
+        pub buf: Vec<u8>,
+        font: &'f Font,
+        clip: (i32, i32),
+    }
+    impl<'f> Canvas<'f> {
+        pub fn new(font: &'f Font) -> Self {
+            let mut buf = Vec::with_capacity(W * H * 4);
+            for _ in 0..W * H {
+                buf.extend_from_slice(&[BG[2], BG[1], BG[0], 255]);
+            }
+            Canvas { buf, font, clip: (0, H as i32) }
+        }
+        fn put(&mut self, x: i32, y: i32, c: [u8; 3], a: f32) {
+            if x < 0 || x >= W as i32 || y < self.clip.0 || y >= self.clip.1 || a <= 0.0 {
+                return;
+            }
+            let p = 4 * (y as usize * W + x as usize);
+            for k in 0..3 {
+                let old = self.buf[p + k] as f32;
+                self.buf[p + k] = (old + (c[2 - k] as f32 - old) * a.min(1.0)).round() as u8;
+            }
+        }
+        pub fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: [u8; 3], a: f32) {
+            for j in y..y + h {
+                for i in x..x + w {
+                    self.put(i, j, c, a)
+                }
+            }
+        }
+        /// Rectangle with corners cut to radius r (anti-aliased).
+        pub fn round(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, c: [u8; 3], a: f32) {
+            let rf = r as f32;
+            for j in y..y + h {
+                for i in x..x + w {
+                    let dx = if i < x + r { (x + r - i) as f32 - 0.5 } else if i >= x + w - r { (i - (x + w - r)) as f32 + 0.5 } else { 0.0 };
+                    let dy = if j < y + r { (y + r - j) as f32 - 0.5 } else if j >= y + h - r { (j - (y + h - r)) as f32 + 0.5 } else { 0.0 };
+                    let cover = if dx > 0.0 && dy > 0.0 { (rf - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0) } else { 1.0 };
+                    self.put(i, j, c, a * cover)
+                }
+            }
+        }
+        pub fn outline(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, t: i32, c: [u8; 3]) {
+            // Ring = outer rounded rect minus inner one, drawn pixel by pixel.
+            for j in y..y + h {
+                for i in x..x + w {
+                    let inside = |x0: i32, y0: i32, w0: i32, h0: i32, r0: i32| {
+                        let r0 = r0.min((w0 - 1) / 2).min((h0 - 1) / 2).max(0);
+                        let cx = i.clamp(x0 + r0, (x0 + w0 - r0 - 1).max(x0 + r0));
+                        let cy = j.clamp(y0 + r0, (y0 + h0 - r0 - 1).max(y0 + r0));
+                        let d = (((i - cx).pow(2) + (j - cy).pow(2)) as f32).sqrt();
+                        i >= x0 && i < x0 + w0 && j >= y0 && j < y0 + h0 && d <= r0 as f32
+                    };
+                    if inside(x, y, w, h, r) && !inside(x + t, y + t, w - 2 * t, h - 2 * t, (r - t).max(0)) {
+                        self.put(i, j, c, 1.0)
+                    }
+                }
+            }
+        }
+        pub fn disc(&mut self, cx: f32, cy: f32, r: f32, c: [u8; 3], a: f32) {
+            for j in (cy - r - 1.0) as i32..=(cy + r + 1.0) as i32 {
+                for i in (cx - r - 1.0) as i32..=(cx + r + 1.0) as i32 {
+                    let d = ((i as f32 + 0.5 - cx).powi(2) + (j as f32 + 0.5 - cy).powi(2)).sqrt();
+                    self.put(i, j, c, a * (r - d + 0.5).clamp(0.0, 1.0))
+                }
+            }
+        }
+        /// Filled triangle, 2x supersampled edges.
+        pub fn tri(&mut self, p: [(f32, f32); 3], c: [u8; 3], a: f32) {
+            let (x0, x1) = (p.iter().map(|q| q.0).fold(f32::MAX, f32::min), p.iter().map(|q| q.0).fold(f32::MIN, f32::max));
+            let (y0, y1) = (p.iter().map(|q| q.1).fold(f32::MAX, f32::min), p.iter().map(|q| q.1).fold(f32::MIN, f32::max));
+            let edge = |a: (f32, f32), b: (f32, f32), x: f32, y: f32| (b.0 - a.0) * (y - a.1) - (b.1 - a.1) * (x - a.0);
+            let area = edge(p[0], p[1], p[2].0, p[2].1);
+            for j in y0.floor() as i32..=y1.ceil() as i32 {
+                for i in x0.floor() as i32..=x1.ceil() as i32 {
+                    let mut hit = 0;
+                    for (sx, sy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+                        let (x, y) = (i as f32 + sx, j as f32 + sy);
+                        let w0 = edge(p[1], p[2], x, y) * area.signum();
+                        let w1 = edge(p[2], p[0], x, y) * area.signum();
+                        let w2 = edge(p[0], p[1], x, y) * area.signum();
+                        if w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0 {
+                            hit += 1
+                        }
+                    }
+                    self.put(i, j, c, a * hit as f32 / 4.0)
+                }
+            }
+        }
+        pub fn width(&self, s: &str, size: f32) -> f32 {
+            s.chars().map(|c| self.font.metrics(c, size).advance_width).sum()
+        }
+        /// Draw one line of text with its baseline at y. Returns the width drawn.
+        pub fn text(&mut self, s: &str, x: i32, y: i32, size: f32, limit: f32, c: [u8; 3]) -> f32 {
+            let text: String = s.chars().filter(|c| !c.is_control()).take(MAX_CHARS).collect();
+            let mut size = size;
+            let w = self.width(&text, size);
+            if w > limit {
+                size *= limit / w
+            }
+            let mut pen = x as f32;
+            for ch in text.chars() {
+                let (m, b) = self.font.rasterize(ch, size);
+                for (p, a) in b.iter().enumerate() {
+                    let xx = pen as i32 + m.xmin + (p % m.width.max(1)) as i32;
+                    let yy = y - m.ymin - m.height as i32 + (p / m.width.max(1)) as i32;
+                    self.put(xx, yy, c, *a as f32 / 255.0)
+                }
+                pen += m.advance_width;
+            }
+            pen - x as f32
+        }
+        pub fn text_right(&mut self, s: &str, right: i32, y: i32, size: f32, limit: f32, c: [u8; 3]) -> f32 {
+            let text: String = s.chars().take(MAX_CHARS).collect();
+            let w = self.width(&text, size).min(limit);
+            self.text(&text, right - w.ceil() as i32, y, size, limit, c)
+        }
+        fn lock(&mut self, x: i32, y: i32, c: [u8; 3]) {
+            // Padlock 14 x 17 with its top-left at (x, y).
+            self.outline(x + 2, y, 10, 11, 5, 2, c);
+            self.round(x, y + 7, 14, 10, 2, c, 1.0);
+            self.rect(x + 6, y + 10, 2, 4, BG, 0.8);
+        }
+    }
+
+    /// A two-column row `label|value`, or plain text.
+    fn split(s: &str) -> (&str, Option<&str>) {
+        match s.split_once('|') {
+            Some((a, b)) => (a, Some(b)),
+            None => (s, None),
+        }
+    }
+    fn bar_values(s: &str) -> Option<(f32, f32)> {
+        let mut w = s.strip_prefix("%bar ")?.split_whitespace();
+        let a: f32 = w.next()?.parse().ok()?;
+        let b: f32 = w.next()?.parse().ok()?;
+        Some((a, b.max(1.0)))
+    }
+    fn bar(cv: &mut Canvas, x: i32, y: i32, w: i32, h: i32, v: f32, c: [u8; 3]) {
+        cv.round(x, y, w, h, h / 2, [34, 52, 60], 1.0);
+        let fill = ((w as f32) * v.clamp(0.0, 1.0)).round() as i32;
+        if fill > 0 {
+            cv.round(x, y, fill.max(h), h, h / 2, c, 1.0);
+        }
+    }
+
+    /// Height of a card in the list.
+    pub fn card_height(c: &Card) -> i32 {
+        if c.style.starts_with("pass") {
+            return 118;
+        }
+        let faces: i32 = c.face.iter().map(|f| if f.starts_with("%bar") { 18 } else { 24 }).sum();
+        44 + faces + if c.face.is_empty() { 0 } else { 6 }
+    }
+
+    fn face_line(cv: &mut Canvas, f: &str, x: i32, y: i32, w: i32, col: [u8; 3], acc: [u8; 3]) -> i32 {
+        if let Some((a, b)) = bar_values(f) {
+            bar(cv, x, y + 3, w, 8, a / b, acc);
+            return 18;
+        }
+        let (l, r) = split(f);
+        match r {
+            Some(r) => {
+                let rw = cv.width(r, 15.).min(w as f32 * 0.6);
+                cv.text(l, x, y + 17, 15., w as f32 - rw - 12., col);
+                cv.text_right(r, x + w, y + 17, 15., w as f32 * 0.6, PAPER);
+            }
+            None => {
+                cv.text(l, x, y + 17, 15., w as f32, col);
+            }
+        }
+        24
+    }
+
+    fn pass_card(cv: &mut Canvas, c: &Card, x: i32, y: i32, w: i32, h: i32, focus: bool) {
+        let acc = accent(c.style);
+        for j in 0..h {
+            for i in 0..w {
+                let t = 0.42 - 0.26 * (i as f32 / w as f32) - 0.06 * (j as f32 / h as f32);
+                let stripe = if (i + j) % 18 < 2 { 0.05 } else { 0.0 };
+                let col = mix(mix(BG, acc, t), PAPER, stripe);
+                cv.put(x + i, y + j, col, 1.0);
+            }
+        }
+        // Cut the corners back to the page colour.
+        for (cx, cy) in [(x, y), (x + w - 12, y), (x, y + h - 12), (x + w - 12, y + h - 12)] {
+            for j in 0..12 {
+                for i in 0..12 {
+                    let dx = if cx == x { 12 - i } else { i + 1 } as f32 - 0.5;
+                    let dy = if cy == y { 12 - j } else { j + 1 } as f32 - 0.5;
+                    let d = (dx * dx + dy * dy).sqrt();
+                    if d > 12.0 {
+                        cv.put(cx + i, cy + j, BG, (d - 12.0).clamp(0.0, 1.0));
+                    }
+                }
+            }
+        }
+        // Chip.
+        cv.round(x + w - 62, y + 16, 40, 30, 6, mix(AMBER, PAPER, 0.25), 1.0);
+        for k in 0..3 {
+            cv.rect(x + w - 62, y + 24 + k * 7, 40, 1, mix(AMBER, BG, 0.5), 1.0);
+        }
+        cv.rect(x + w - 43, y + 16, 1, 30, mix(AMBER, BG, 0.5), 1.0);
+        cv.text("LEONIDA FISHING CLUB", x + 18, y + 26, 11., 220., mix(PAPER, acc, 0.4));
+        cv.text(c.title, x + 18, y + 54, 23., (w - 100) as f32, PAPER);
+        let mut fy = y + 64;
+        for f in c.face.iter().take(2) {
+            fy += face_line(cv, f, x + 18, fy, w - 36, mix(PAPER, BG, 0.15), acc);
+        }
+        if !c.badge.is_empty() {
+            let bw = cv.width(c.badge, 14.).ceil() as i32 + 20;
+            cv.round(x + w - bw - 14, y + h - 32, bw, 22, 11, BG, 0.55);
+            cv.text(c.badge, x + w - bw - 4, y + h - 16, 14., 160., PAPER);
+        }
+        if focus {
+            cv.outline(x - 3, y - 3, w + 6, h + 6, 14, 3, PAPER);
+        }
+    }
+
+    fn list(cv: &mut Canvas, t: &Tab, nav: &Nav) {
+        let (x, w, gap) = (14, 404, 10);
+        let heights: Vec<i32> = t.cards.iter().map(card_height).collect();
+        let tops: Vec<i32> = heights.iter().scan(TOP + 4, |y, h| {
+            let top = *y;
+            *y += h + gap;
+            Some(top)
+        }).collect();
+        let focus = nav.item.min(t.cards.len() - 1);
+        let total = tops.last().unwrap() + heights.last().unwrap() - TOP;
+        let room = BOTTOM - TOP - 8;
+        let mut offset = (tops[focus] + heights[focus] - TOP - room + 4).max(0);
+        // Keep the card above the focus partly in view so the list reads as a list.
+        offset = offset.min((tops[focus] - TOP - 4).max(0));
+        cv.clip = (TOP, BOTTOM);
+        for (n, c) in t.cards.iter().enumerate() {
+            let y = tops[n] - offset;
+            let h = heights[n];
+            if y > BOTTOM || y + h < TOP {
+                continue;
+            }
+            let on = n == focus;
+            if c.style.starts_with("pass") {
+                pass_card(cv, c, x + 4, y, w - 8, h, on);
+                continue;
+            }
+            let acc = accent(c.style);
+            let locked = c.locked();
+            cv.round(x, y, w, h, 10, tint(c.style, if on { 0.34 } else { 0.16 }), 1.0);
+            cv.round(x, y, 6, h, 3, acc, if on { 1.0 } else { 0.85 });
+            if on {
+                cv.outline(x, y, w, h, 10, 2, acc);
+            }
+            let mut tx = x + 20;
+            if locked {
+                cv.lock(tx, y + 13, FAINT);
+                tx += 22;
+            }
+            let bw = if c.badge.is_empty() { 0.0 } else { cv.width(c.badge, 18.).min(150.) + 16. };
+            cv.text(c.title, tx, y + 30, 20., (x + w - tx) as f32 - bw - 12., if locked { DIM } else { PAPER });
+            if !c.badge.is_empty() {
+                cv.text_right(c.badge, x + w - 14, y + 30, 18., 150., if locked { FAINT } else { acc });
+            }
+            let mut fy = y + 42;
+            for f in &c.face {
+                fy += face_line(cv, f, x + 20, fy, w - 34, if locked { FAINT } else { DIM }, acc);
+            }
+        }
+        if total > room {
+            let track = BOTTOM - TOP - 12;
+            let len = (track * room / total).max(24);
+            let pos = (track - len) * offset / (total - room).max(1);
+            cv.round(424, TOP + 6, 4, track, 2, [30, 46, 54], 1.0);
+            cv.round(424, TOP + 6 + pos, 4, len, 2, DIM, 1.0);
+        }
+        cv.clip = (0, H as i32);
+    }
+
+    /// Decode `symbol[count]...` run-length text into cells.
+    pub fn rle(s: &str, n: usize) -> Vec<u8> {
+        let mut out = Vec::with_capacity(n);
+        let b = s.as_bytes();
+        let mut i = 0;
+        while i < b.len() && out.len() < n {
+            let sym = b[i];
+            i += 1;
+            let mut k = 0usize;
+            while i < b.len() && b[i].is_ascii_digit() {
+                k = k * 10 + (b[i] - b'0') as usize;
+                i += 1;
+            }
+            for _ in 0..k.max(1) {
+                out.push(sym)
+            }
+        }
+        out.resize(n, b'.');
+        out
+    }
+    fn map_spec(s: &str) -> Option<(usize, usize, &str)> {
+        let mut w = s.splitn(3, ' ');
+        let cw: usize = w.next()?.parse().ok()?;
+        let ch: usize = w.next()?.parse().ok()?;
+        (cw > 0 && ch > 0 && cw * ch <= 20000).then_some((cw, ch, w.next().unwrap_or("")))
+    }
+    /// Map figure size for the space available.
+    fn map_size(spec: &str, maxw: i32, maxh: i32) -> (i32, i32, i32) {
+        let Some((cw, ch, _)) = map_spec(spec) else { return (0, 0, 0) };
+        let cell = (maxw / cw as i32).min(maxh / ch as i32).max(1);
+        (cell * cw as i32, cell * ch as i32, cell)
+    }
+    fn map(cv: &mut Canvas, spec: &str, base: Option<&str>, x: i32, y: i32, maxw: i32, maxh: i32, acc: [u8; 3]) -> (i32, i32) {
+        let Some((cw, ch, data)) = map_spec(spec) else { return (0, 0) };
+        let (w, h, cell) = map_size(spec, maxw, maxh);
+        let n = cw * ch;
+        let over = rle(data, n);
+        let under = base.and_then(map_spec).filter(|b| b.0 == cw && b.1 == ch).map(|b| rle(b.2, n));
+        cv.round(x - 4, y - 4, w + 8, h + 8, 6, [8, 18, 24], 1.0);
+        let mut pins = Vec::new();
+        for r in 0..ch {
+            for q in 0..cw {
+                let i = r * cw + q;
+                let water = under.as_ref().is_some_and(|u| u[i] == b'w');
+                let (px, py) = (x + q as i32 * cell, y + r as i32 * cell);
+                let col = match over[i] {
+                    b'f' => Some(acc),
+                    b'h' | b'p' | b't' => {
+                        pins.push((over[i], px, py));
+                        None
+                    }
+                    _ => None,
+                };
+                match col {
+                    Some(c) => cv.rect(px, py, cell, cell, mix([32, 78, 98], c, 0.8), 1.0),
+                    None if water => cv.rect(px, py, cell, cell, [32, 78, 98], 1.0),
+                    None => cv.rect(px, py, cell, cell, [20, 34, 40], 1.0),
+                }
+            }
+        }
+        // Hotspots first, then the marker you follow, then you on top.
+        pins.sort_by_key(|p| match p.0 { b'h' => 0, b't' => 1, _ => 2 });
+        for (k, px, py) in pins {
+            let (cx, cy) = (px as f32 + cell as f32 / 2.0, py as f32 + cell as f32 / 2.0);
+            let r = (cell as f32 * 1.1).max(4.0);
+            cv.disc(cx, cy, r + 1.5, BG, 1.0);
+            cv.disc(cx, cy, r, pin_colour(k), 1.0);
+            if k == b'p' {
+                cv.disc(cx, cy, r * 0.45, BG, 1.0);
+            }
+        }
+        (w, h)
+    }
+
+    fn pin_colour(k: u8) -> [u8; 3] {
+        match k {
+            b'p' => PAPER,
+            b'h' => AMBER,
+            _ => [255, 110, 160],
+        }
+    }
+    fn legend(cv: &mut Canvas, x: i32, y: i32, acc: [u8; 3]) {
+        for (n, (c, label)) in [(PAPER, "You"), (pin_colour(b't'), "Marker"), (AMBER, "Club hotspot"), (acc, "Spawns here")].iter().enumerate() {
+            let yy = y + n as i32 * 18;
+            cv.disc(x as f32 + 6.0, yy as f32 + 6.0, 5.0, *c, 1.0);
+            if n == 0 {
+                cv.disc(x as f32 + 6.0, yy as f32 + 6.0, 2.2, BG, 1.0);
+            }
+            cv.text(label, x + 18, yy + 11, 13., 120., DIM);
+        }
+    }
+    /// Fish silhouette in a w x h box. Shapes: 0 classic, 1 long, 2 deep, 3 eel, 4 heavy.
+    pub fn fish(cv: &mut Canvas, x: i32, y: i32, w: i32, h: i32, c: [u8; 3], shape: u8) {
+        let (wf, hf) = (w as f32, h as f32);
+        let (lenf, depth) = match shape {
+            1 => (0.40, 0.17),
+            2 => (0.30, 0.40),
+            3 => (0.46, 0.10),
+            4 => (0.36, 0.33),
+            _ => (0.36, 0.26),
+        };
+        let cx = x as f32 + wf * 0.44;
+        let cy = y as f32 + hf * 0.52;
+        let (rx, ry) = (wf * lenf, hf * depth);
+        let back = mix(c, BG, 0.35);
+        let belly = mix(c, PAPER, 0.45);
+        // Tail.
+        let tx = cx + rx * 0.86;
+        if shape == 3 {
+            cv.tri([(tx - 6.0, cy - ry * 0.7), (x as f32 + wf * 0.97, cy), (tx - 6.0, cy + ry * 0.7)], back, 1.0);
+        } else {
+            let spread = hf * if shape == 2 { 0.34 } else { 0.28 };
+            cv.tri([(tx - 4.0, cy), (x as f32 + wf * 0.98, cy - spread), (x as f32 + wf * 0.90, cy)], back, 1.0);
+            cv.tri([(tx - 4.0, cy), (x as f32 + wf * 0.98, cy + spread), (x as f32 + wf * 0.90, cy)], back, 1.0);
+        }
+        // Dorsal and belly fins.
+        if shape != 3 {
+            cv.tri([(cx - rx * 0.35, cy - ry * 0.85), (cx + rx * 0.05, cy - ry * 1.45), (cx + rx * 0.45, cy - ry * 0.8)], back, 1.0);
+            cv.tri([(cx - rx * 0.05, cy + ry * 0.8), (cx + rx * 0.25, cy + ry * 1.25), (cx + rx * 0.4, cy + ry * 0.75)], back, 0.9);
+        } else {
+            cv.rect((cx - rx * 0.6) as i32, (cy - ry * 1.35) as i32, (rx * 1.4) as i32, 3, back, 1.0);
+        }
+        // Body with countershading.
+        for j in (cy - ry - 1.0) as i32..=(cy + ry + 1.0) as i32 {
+            for i in (cx - rx - 1.0) as i32..=(cx + rx + 1.0) as i32 {
+                let nx = (i as f32 + 0.5 - cx) / rx;
+                // Blunter head, tapering tail.
+                let squash = if nx > 0.0 { 1.0 - 0.35 * nx * nx } else { 1.0 };
+                let ny = (j as f32 + 0.5 - cy) / (ry * squash.max(0.2));
+                let d = nx * nx + ny * ny;
+                if d <= 1.06 {
+                    let edge = ((1.06 - d) * 12.0).clamp(0.0, 1.0);
+                    let t = ((ny + 1.0) / 2.0).clamp(0.0, 1.0);
+                    cv.put(i, j, mix(back, belly, t * t), edge);
+                }
+            }
+        }
+        // Gill line and eye.
+        let gx = cx - rx * 0.45;
+        for j in (cy - ry * 0.55) as i32..(cy + ry * 0.45) as i32 {
+            cv.put(gx as i32, j, BG, 0.35);
+        }
+        let er = (ry * 0.2).clamp(2.5, 6.0);
+        cv.disc(cx - rx * 0.68, cy - ry * 0.22, er, PAPER, 1.0);
+        cv.disc(cx - rx * 0.69, cy - ry * 0.22, er * 0.55, BG, 1.0);
+    }
+
+    /// A row's height on a card page.
+    fn row_height(s: &str) -> i32 {
+        if s.starts_with("# ") {
+            28
+        } else if s.starts_with("%bar") {
+            22
+        } else if s.contains('|') {
+            30
+        } else {
+            25
+        }
+    }
+    fn is_figure(s: &str) -> bool {
+        s.starts_with("%fish") || s.starts_with("%map")
+    }
+    const ACTION_H: i32 = 42;
+    const ACTIONS_SHOWN: usize = 4;
+
+    /// Where page rows end on a card page with `actions` actions.
+    pub fn body_bottom(actions: usize) -> i32 {
+        let n = actions.min(ACTIONS_SHOWN) as i32;
+        BOTTOM - n * (ACTION_H + 6) - if n > 0 { 6 } else { 0 }
+    }
+    /// Height the page rows need, figures included (for tests and layout).
+    pub fn body_height(c: &Card) -> i32 {
+        let mut h = 0;
+        let mut i = 0;
+        while i < c.rows.len() {
+            if is_figure(c.rows[i]) {
+                let mut band = 0;
+                let pair = i + 1 < c.rows.len() && is_figure(c.rows[i + 1]);
+                for r in &c.rows[i..if pair { i + 2 } else { i + 1 }] {
+                    band = band.max(if r.starts_with("%fish") { 92 } else {
+                        let maxw = if pair { 236 } else { 300 };
+                        map_size(r.trim_start_matches("%map").trim(), maxw, 176).1 + 8
+                    });
+                }
+                h += band + 10;
+                i += if pair { 2 } else { 1 };
+            } else {
+                h += row_height(c.rows[i]);
+                i += 1;
+            }
+        }
+        h
+    }
+    pub const PAGE_TOP: i32 = TOP + 76;
+
+    fn page(cv: &mut Canvas, t: &Tab, c: &Card, nav: &Nav, base: Option<&str>) {
+        let acc = accent(c.style);
+        // Header band.
+        cv.rect(0, TOP - 6, W as i32, 70, tint(c.style, 0.30), 1.0);
+        cv.rect(0, TOP + 62, W as i32, 3, acc, 1.0);
+        let bw = if c.badge.is_empty() { 0.0 } else { cv.width(c.badge, 19.).min(160.) + 16. };
+        cv.text(c.title, 20, TOP + 24, 24., 392. - bw, PAPER);
+        if !c.badge.is_empty() {
+            cv.text_right(c.badge, 412, TOP + 24, 19., 160., acc);
+        }
+        let open: Vec<usize> = (0..t.cards.len()).filter(|&i| !t.cards[i].locked()).collect();
+        let mut room = 392.;
+        if open.len() > 1 {
+            let at = open.iter().position(|&i| i == nav.item).unwrap_or(0);
+            let label = format!("{} / {}", at + 1, open.len());
+            room -= cv.text_right(&label, 412, TOP + 50, 13., 80., mix(PAPER, acc, 0.3)) + 14.;
+        }
+        if let Some(f) = c.face.iter().find(|f| !f.starts_with('%')) {
+            let (l, r) = split(f);
+            let line = match r {
+                Some(r) => format!("{l}  ·  {r}"),
+                None => l.to_string(),
+            };
+            cv.text(&line, 20, TOP + 50, 15., room, mix(PAPER, acc, 0.3));
+        }
+        // Rows.
+        let bottom = body_bottom(c.buttons.len());
+        cv.clip = (PAGE_TOP - 4, bottom);
+        let mut y = PAGE_TOP;
+        let mut i = 0;
+        while i < c.rows.len() {
+            let s = c.rows[i];
+            if is_figure(s) {
+                let pair = i + 1 < c.rows.len() && is_figure(c.rows[i + 1]);
+                let figs = &c.rows[i..if pair { i + 2 } else { i + 1 }];
+                let mut x = 20;
+                let mut band = 0;
+                for f in figs {
+                    if let Some(rest) = f.strip_prefix("%fish") {
+                        let mut w = rest.split_whitespace();
+                        let col = accent(w.next().unwrap_or("t1"));
+                        let shape: u8 = w.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                        let fw = if pair { 150 } else { 220 };
+                        cv.round(x, y, fw, 92, 10, tint("t1", 0.08), 1.0);
+                        fish(cv, x + 8, y + 6, fw - 16, 80, col, shape);
+                        x += fw + 12;
+                        band = band.max(92);
+                    } else if let Some(rest) = f.strip_prefix("%map") {
+                        let maxw = if pair { 236 } else { 300 };
+                        let spec = rest.trim();
+                        let (mw, _, _) = map_size(spec, maxw, 176);
+                        let mx = if pair { x + (412 - x - mw) / 2 } else { (W as i32 - mw) / 2 };
+                        let (_, mh) = map(cv, spec, base, mx, y + 4, maxw, 176, acc);
+                        band = band.max(mh + 8);
+                        if pair && figs[0].starts_with("%fish") {
+                            legend(cv, 22, y + 104, acc);
+                        }
+                    }
+                }
+                y += band + 10;
+                i += figs.len();
+                continue;
+            }
+            if let Some(h) = s.strip_prefix("# ") {
+                cv.text(h, 20, y + 20, 13., 392., acc);
+            } else if let Some((a, b)) = bar_values(s) {
+                bar(cv, 20, y + 6, 392, 10, a / b, acc);
+            } else {
+                let (l, r) = split(s);
+                match r {
+                    Some(r) => {
+                        let rw = cv.width(r, 17.).min(250.);
+                        cv.text(l, 20, y + 20, 16., 392. - rw - 14., DIM);
+                        cv.text_right(r, 412, y + 20, 17., 250., PAPER);
+                        cv.rect(20, y + 28, 392, 1, [30, 50, 58], 1.0);
+                    }
+                    None => {
+                        cv.text(l, 20, y + 18, 16., 392., PAPER);
+                    }
+                }
+            }
+            y += row_height(s);
+            i += 1;
+        }
+        cv.clip = (0, H as i32);
+        // Actions, a window of four around the focus.
+        let n = c.buttons.len();
+        if n == 0 {
+            return;
+        }
+        let first = nav.action.saturating_sub(ACTIONS_SHOWN - 1).min(n.saturating_sub(ACTIONS_SHOWN));
+        let mut y = bottom + 6;
+        for (k, b) in c.buttons.iter().enumerate().skip(first).take(ACTIONS_SHOWN) {
+            let on = k == nav.action;
+            let disabled = b.id.is_empty();
+            let confirm = on && nav.confirm.as_deref() == Some(b.id) && !disabled;
+            let (fill, text) = if disabled {
+                ([28, 36, 40], FAINT)
+            } else if confirm {
+                ([214, 84, 74], PAPER)
+            } else if on {
+                (acc, BG)
+            } else {
+                ([26, 44, 52], PAPER)
+            };
+            cv.round(16, y, 400, ACTION_H, 12, fill, 1.0);
+            if on && disabled {
+                cv.outline(16, y, 400, ACTION_H, 12, 2, DIM);
+            }
+            let (label, reason) = b.label.split_once('|').unwrap_or((b.label, ""));
+            let label = if confirm { format!("Press A again: {label}") } else { label.to_string() };
+            if disabled {
+                cv.lock(30, y + 12, FAINT);
+                let rw = cv.width(reason, 13.).min(170.);
+                cv.text(&label, 52, y + 27, 17., 400. - 56. - rw - 20., text);
+                cv.text_right(reason, 404, y + 26, 13., 170., FAINT);
+            } else {
+                cv.text(&label, 30, y + 28, 18., 340., text);
+                if b.instant && !confirm {
+                    cv.text_right("›", 402, y + 29, 22., 20., text);
+                }
+            }
+            y += ACTION_H + 6;
+        }
+        if n > ACTIONS_SHOWN {
+            let label = format!("{} / {}", nav.action + 1, n);
+            cv.text_right(&label, 412, bottom - 2, 12., 80., FAINT);
+        }
+    }
+
+    pub fn render(font: &Font, logo: &[u8], title: &str, tabs: &[Tab], nav: &Nav, message: &str) -> Vec<u8> {
+        let mut cv = Canvas::new(font);
+        let t = &tabs[nav.tab];
+        let rows = || tabs.iter().flat_map(|t| t.rows.iter());
+        let head = rows().find_map(|r| r.strip_prefix("%head ")).unwrap_or("");
+        let base = rows().find_map(|r| r.strip_prefix("%base "));
+        // Compact header: small logo, title, one status figure on the right.
+        for y in 0..30 {
+            for x in 0..30 {
+                let q = ((y * 256 / 30) * 256 + x * 256 / 30) * 4;
+                if logo[q + 3] > 127 {
+                    cv.put(20 + x as i32, 26 + y as i32, [logo[q], logo[q + 1], logo[q + 2]], 1.0)
+                }
+            }
+        }
+        let hw = if head.is_empty() { 0.0 } else { cv.width(head, 20.).min(170.) + 12. };
+        cv.text(title, 60, 50, 21., 352. - hw, PAPER);
+        if !head.is_empty() {
+            cv.text_right(head, 412, 50, 20., 170., MINT);
+        }
+        // Tabs.
+        let stride = 404 / tabs.len() as i32;
+        cv.rect(14, 96, 404, 1, [43, 69, 76], 1.0);
+        for (n, tb) in tabs.iter().enumerate() {
+            let label = match tb.name {
+                "Overview" => "Home",
+                "Competition" => "Cup",
+                name => name,
+            };
+            let x0 = 14 + stride * n as i32;
+            let lw = cv.width(label, 15.).min((stride - 8) as f32);
+            let on = n == nav.tab;
+            cv.text(label, x0 + (stride - lw.ceil() as i32) / 2, 86, 15., (stride - 8) as f32, if on { MINT } else { DIM });
+            if on {
+                cv.round(x0 + 10, 94, stride - 20, 4, 2, MINT, 1.0);
+            }
+        }
+        let card = nav.open_card(tabs);
+        match card {
+            Some(c) => page(&mut cv, t, c, nav, base),
+            None if !t.cards.is_empty() => list(&mut cv, t, nav),
+            None => {
+                let mut y = TOP + 24;
+                for r in t.rows.iter().filter(|r| !r.starts_with('%')) {
+                    cv.text(r, 20, y, 17., 392., PAPER);
+                    y += 28;
+                }
+            }
+        }
+        let hint = if !message.is_empty() {
+            message.to_string()
+        } else if nav.confirm.is_some() {
+            "A  Confirm        B  Cancel".into()
+        } else if let Some(c) = card {
+            let pages = t.cards.iter().filter(|c| !c.locked()).count() > 1;
+            match (c.buttons.is_empty(), pages) {
+                (false, true) => "A  Select    ↑↓  Choose    ←→  Next    B  Back".into(),
+                (false, false) => "A  Select    ↑↓  Choose    B  Back".into(),
+                (true, true) => "←→  Next card        B  Back".into(),
+                (true, false) => "B  Back".into(),
+            }
+        } else if tabs.len() > 1 {
+            "A  Open    ↑↓  Select    ←→  Tabs    B  Close".into()
+        } else {
+            "A  Open    ↑↓  Select    B  Close".into()
+        };
+        cv.rect(0, BOTTOM + 2, W as i32, 1, [30, 46, 54], 1.0);
+        cv.text(&hint, 20, 752, 14., 392., if message.is_empty() { DIM } else { AMBER });
+        cv.buf
+    }
+}
+
 /// Draw one frame. Lists arrive already in display order (see `display`).
 fn render(font: &Font, i: usize, title: &str, tabs: &[Tab], nav: &Nav, sort: usize, message: &str) -> Vec<u8> {
+    if tabs.iter().any(|t| !t.cards.is_empty()) {
+        let logo: &[u8] = if i == 0 { include_bytes!("../../club.rgba") } else { include_bytes!("../../log.rgba") };
+        return cards::render(font, logo, title, tabs, nav, message);
+    }
     let mut buf = [36, 27, 10, 255u8].repeat(432 * 768);
     let tab = &tabs[nav.tab];
     let row = nav.item % 7;

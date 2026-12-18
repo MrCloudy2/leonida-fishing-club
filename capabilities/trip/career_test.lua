@@ -82,6 +82,23 @@ local function addSpecies(n)
     assert(L.save(store, cat, v, lines))
 end
 
+-- The black market opens after two completed club orders: no dealer offer and no off-book keep
+-- before that. The legal serial (advanced only on completion) is the count; fixture it to 2 done.
+do
+    local s0 = st()
+    local none, why, left = career:offer(s0, "dealer", T.ctx(view().state, s0))
+    assert(not none and why == "locked" and left == 2 and not career:marketOpen(s0))
+    assert(select(2, career:keep(s0, career.key["Stoplight Parrotfish"], false, {rank=1, level=1})) == "Black market locked")
+    local lines = {}
+    for _, l in ipairs(view().club) do
+        lines[#lines+1] = l:match("^career order legal ") and l:gsub("^career order legal 1 ", "career order legal 3 ") or l
+    end
+    local found = false
+    for _, l in ipairs(lines) do if l:match("^career order legal 3 ") then found = true end end
+    if not found then lines[#lines+1] = "career order legal 3 0 - 0 0 - -" end
+    assert(L.save(store, cat, view(), lines))
+    assert(career:marketOpen(st()) and career:clubDone(st()) == 2)
+end
 -- Starter: both tracks offer a feasible, known-species recipe.
 local s = st()
 local c0 = T.ctx(view().state, s)

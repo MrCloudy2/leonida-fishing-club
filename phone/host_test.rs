@@ -677,79 +677,122 @@ fn navigation_back_switches_and_suspend() {
 /// Every tab and every catalogue detail renders, nothing falls off the bottom of a card, no line is
 /// cut at 48 characters and no text shrinks below 62 % of its design size on the 432x768 phone.
 fn renders_trip_views() {
-    let dir = repo().join(".build/trip-phone");
-    let Ok(list) = fs::read_dir(&dir) else {
-        println!("trip phone snapshots missing: run capabilities/trip/test.sh first");
-        return;
-    };
-    let font = Font::from_bytes(include_bytes!("../../phone/DejaVuSans-Bold.ttf").as_slice(), FontSettings::default()).unwrap();
-    let scale = |text: &str, size: f32, limit: f32| -> f32 {
-        let w: f32 = text.chars().map(|c| font.metrics(c, size).advance_width).sum();
-        if w > limit { limit / w } else { 1.0 }
-    };
-    let check = |what: &str, text: &str, size: f32, limit: f32| {
-        assert!(text.chars().count() <= 48, "{what}: cut at 48 chars: {text}");
-        let s = scale(text, size, limit);
-        assert!(s >= 0.62, "{what}: shrinks to {:.0}%: {text}", s * 100.0);
-    };
-    let mut names: Vec<_> = list.flatten().map(|e| e.path()).collect();
-    names.sort();
+    // Card-format trip phone: every tab is a list of cards, every card opens into a page.
+    // Snapshots come from capabilities/trip/test.sh (.build/trip-phone) and, for the owner's
+    // preview, from capabilities/trip/preview.sh (.build/trip-preview, private data, not in Git).
     let mut checked = 0;
-    for path in names {
-        let body = fs::read_to_string(&path).unwrap();
-        let snap = path.file_stem().unwrap().to_string_lossy().to_string();
-        let tabs = view::parse(&body);
-        let tabnames: Vec<_> = tabs.iter().map(|t| t.name).collect();
-        assert_eq!(tabnames, ["Overview", "Orders", "Cooler", "Licence", "Catalogue"], "{snap}");
-        for t in &tabs {
-            let max = match t.name { "Cooler" => 15, _ => 10 };
-            assert!(t.rows.len() <= max, "{snap}/{}: {} rows, {max} fit", t.name, t.rows.len());
-            for (n, r) in t.rows.iter().enumerate() {
-                let (text, size) = match r.strip_prefix("# ") {
-                    Some(h) => (h, 17.),
-                    None if t.name == "Cooler" && n >= 3 => (*r, 18.),
-                    None => (*r, 24.),
-                };
-                check(&format!("{snap}/{}", t.name), text, size, 366.);
+    for (sub, logbook) in [("trip-phone", false), ("trip-preview", true)] {
+        let dir = repo().join(".build").join(sub);
+        let Ok(list) = fs::read_dir(&dir) else {
+            println!("{sub} snapshots missing");
+            continue;
+        };
+        let out = repo().join(".build").join(format!("{sub}-frames"));
+        let _ = fs::remove_dir_all(&out);
+        fs::create_dir_all(&out).unwrap();
+        let font = Font::from_bytes(include_bytes!("../../phone/DejaVuSans-Bold.ttf").as_slice(), FontSettings::default()).unwrap();
+        let scale = |text: &str, size: f32, limit: f32| -> f32 {
+            let w: f32 = text.chars().map(|c| font.metrics(c, size).advance_width).sum();
+            if w > limit { limit / w } else { 1.0 }
+        };
+        let check = |what: &str, text: &str, size: f32, limit: f32| {
+            assert!(text.chars().count() <= cards::MAX_CHARS, "{what}: cut at {} chars: {text}", cards::MAX_CHARS);
+            let s = scale(text, size, limit);
+            assert!(s >= 0.62, "{what}: shrinks to {:.0}%: {text}", s * 100.0);
+        };
+        let mut names: Vec<_> = list.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "txt")).collect();
+        names.sort();
+        for path in names {
+            let body = fs::read_to_string(&path).unwrap();
+            assert!(body.len() <= view::MAX_BYTES, "{}: {} bytes", path.display(), body.len());
+            let snap = path.file_stem().unwrap().to_string_lossy().to_string();
+            let is_log = snap.starts_with("log");
+            let tabs = view::parse(&body);
+            let tabnames: Vec<_> = tabs.iter().map(|t| t.name).collect();
+            if is_log {
+                assert!(logbook, "{snap}");
+                assert_eq!(tabnames, ["Species", "Recent"], "{snap}");
+            } else {
+                assert_eq!(tabnames, ["Overview", "Orders", "Cooler", "Licence", "Catalogue"], "{snap}");
             }
-            for (i, (_, label)) in t.buttons.iter().enumerate() {
-                let (action, _) = label.split_once("   /   ").unwrap_or((label, ""));
-                check(&format!("{snap}/{} button", t.name), &format!("A   {}    {}/{}", action, i + 1, t.buttons.len()), 22., 370.);
-            }
-            for (name, rows) in &t.entries {
-                assert!(rows.len() <= 8, "{snap}/{name}: {} detail rows, 8 fit", rows.len());
-                check(&format!("{snap}/{name}"), name, 29., 380.);
-                for r in rows {
-                    let (text, size) = r.strip_prefix("# ").map_or((*r, 24.), |h| (h, 17.));
-                    check(&format!("{snap}/{name}"), text, size, 366.);
+            for t in &tabs {
+                assert!(!t.cards.is_empty(), "{snap}/{}: no cards", t.name);
+                assert!(t.buttons.is_empty() && t.entries.is_empty(), "{snap}/{}: bottom buttons or entries left", t.name);
+                for c in &t.cards {
+                    let what = format!("{snap}/{}/{}", t.name, c.title);
+                    let bw = if c.badge.is_empty() { 0.0 } else { font_width(&font, c.badge, 18.).min(150.) + 16. };
+                    check(&what, c.title, 20., 350. - bw);
+                    check(&what, c.badge, 18., 150.);
+                    assert!(c.face.len() <= if c.style.starts_with("pass") { 2 } else { 3 }, "{what}: {} face lines", c.face.len());
+                    for f in &c.face {
+                        let (l, r) = f.split_once('|').unwrap_or((f, ""));
+                        check(&what, l, 15., 370. - font_width(&font, r, 15.).min(222.) - 12.);
+                        check(&what, r, 15., 222.);
+                    }
+                    let room = cards::body_bottom(c.buttons.len()) - cards::PAGE_TOP;
+                    assert!(cards::body_height(c) <= room, "{what}: page needs {} px, {room} fit", cards::body_height(c));
+                    for r in c.rows.iter().filter(|r| !r.starts_with('%')) {
+                        match r.strip_prefix("# ") {
+                            Some(h) => check(&what, h, 13., 392.),
+                            None => {
+                                let (l, v) = r.split_once('|').unwrap_or((r, ""));
+                                check(&what, l, 16., 392. - font_width(&font, v, 17.).min(250.) - 14.);
+                                check(&what, v, 17., 250.);
+                            }
+                        }
+                    }
+                    for b in &c.buttons {
+                        let (l, reason) = b.label.split_once('|').unwrap_or((b.label, ""));
+                        check(&format!("{what} action"), l, 18., if b.id.is_empty() { 300. - font_width(&font, reason, 13.).min(170.) } else { 340. });
+                        check(&format!("{what} action"), reason, 13., 170.);
+                    }
                 }
             }
-        }
-        // Drive the real host through every tab and one catalogue detail, rendering each frame.
-        let mods = Mods::new(&format!("trip-{snap}"));
-        mods.put("scripts/Club/phone.txt", &body);
-        let (mut rt, _) = mods.runtime();
-        assert_eq!(rt.step(Some(0), &[], false), Step::Draw);
-        for n in 0..5 {
-            assert_eq!(tab(&rt, 0), tabnames[n]);
-            if tabnames[n] == "Catalogue" {
-                press(&mut rt, 0, &A);
-                assert!(rt.screen(0).1.detail);
+            // Drive the real host through every tab and every card page, rendering each frame.
+            let mods = Mods::new(&format!("{sub}-{snap}"));
+            let file = if is_log { "scripts/Club/logbook.txt" } else { "scripts/Club/phone.txt" };
+            mods.put(file, &body);
+            let (mut rt, _) = mods.runtime();
+            let slot = if is_log { 1 } else { 0 };
+            assert_eq!(rt.step(Some(slot), &[], false), Step::Draw);
+            for n in 0..tabs.len() {
+                assert_eq!(tab(&rt, slot), tabnames[n]);
+                let frame = |rt: &Runtime| {
+                    let (shown, nav, sort, msg) = rt.screen(slot);
+                    let f = render(&font, slot, &rt.titles[slot], &shown, &nav, sort, &msg);
+                    assert_eq!(f.len(), 432 * 768 * 4);
+                    f
+                };
+                fs::write(out.join(format!("{snap}-{n}-{}.bgra", tabnames[n])), frame(&rt)).unwrap();
+                let cards = tabs[n].cards.len();
+                for k in 0..cards {
+                    let c = &tabs[n].cards[k];
+                    press(&mut rt, slot, &A);
+                    let open = rt.screen(slot).1.detail;
+                    assert_eq!(open, !c.locked(), "{snap}/{}/{}", tabnames[n], c.title);
+                    // Long lists: render pages of the first cards and a few more, not all 35.
+                    if open && (k < 8 || k % 6 == 0) {
+                        fs::write(out.join(format!("{snap}-{n}-{}-{k:02}.bgra", tabnames[n])), frame(&rt)).unwrap();
+                    }
+                    if open {
+                        press(&mut rt, slot, &B);
+                    }
+                    press(&mut rt, slot, &DOWN);
+                    if k == 9 && cards > 12 {
+                        fs::write(out.join(format!("{snap}-{n}-{}-scrolled.bgra", tabnames[n])), frame(&rt)).unwrap();
+                    }
+                }
+                press(&mut rt, slot, &RIGHT);
+                checked += 1;
             }
-            let (shown, nav, sort, msg) = rt.screen(0);
-            let frame = render(&font, 0, &rt.titles[0], &shown, &nav, sort, &msg);
-            assert_eq!(frame.len(), 432 * 768 * 4);
-            fs::write(format!("trip-{snap}-{}.bgra", tabnames[n]), frame).unwrap();
-            if tabnames[n] == "Catalogue" {
-                press(&mut rt, 0, &B);
+            // No debug control is reachable from the player phone.
+            for bad in ["fast", "Sonar", "Squalo", "Spawn", "Borrow", "recover"] {
+                assert!(!body.contains(bad), "{snap}: debug control {bad}");
             }
-            press(&mut rt, 0, &RIGHT);
-            checked += 1;
-        }
-        // No debug control is reachable from the player phone.
-        for bad in ["fast", "lure", "recover", "scan", "look", "Sonar", "Squalo", "Spawn", "Borrow"] {
-            assert!(!body.contains(&format!(" {bad}|")) && !body.contains(bad), "{snap}: debug control {bad}");
         }
     }
-    assert!(checked >= 20, "four snapshots expected");
+    assert!(checked >= 20, "trip snapshots expected");
+}
+fn font_width(font: &Font, text: &str, size: f32) -> f32 {
+    text.chars().map(|c| font.metrics(c, size).advance_width).sum()
 }

@@ -3,9 +3,11 @@ local dir=...
 local pristine={}
 for _,name in ipairs({"main.lua","supplier.lua","shopview.lua","dot.lua","quest.lua","shop.lua","ledger.lua",
     "counter.lua","registry.lua","sites.lua","desk.lua","markers.lua","sitehooks.lua","species.txt","guide.txt","locations.txt",
-    "club.txt","shop-anchor.txt","career.lua"}) do
+    "club.txt","shop-anchor.txt","career.lua","fishinfo.lua"}) do
     local f=assert(io.open(dir.."/"..name)); pristine[name]=f:read("a"); f:close()
 end
+-- The private spawn map is present only in the owner preview package.
+do local f=io.open(dir.."/habitat.txt"); if f then pristine["habitat.txt"]=f:read("a"); f:close() end end
 local files,now,pad,frame,callbacks,texts,logs,writes,adds,removes,styles,natives
 local pos   -- {x,y,z,h (degrees), water}
 local mission,spawns=false,0
@@ -52,7 +54,7 @@ local function launch(session)
             draw={rect=function() end,line=function() end,poly=function() end,
                 text=function(t) texts[#texts+1]=t end},
             native=function(n,a,b,c)
-                if n=="MAP::BLIP_ADD_FOR_RADIUS" then assert(c==25);return 1234 end
+                if n=="MAP::BLIP_ADD_FOR_RADIUS" then assert(PREVIEW or c==25);return 1234 end
                 if n=="MAP::BLIP_ADD_MODIFIER" then assert(a==1234);return true end
                 if n=="HUD::REMOVE_BLIP" then assert(a.v==1234);a.v=0;return end
                 if n=="WATER::GET_WATER_HEIGHT_NO_WAVES" then b.v=1;return true end
@@ -76,7 +78,7 @@ local function launch(session)
                 if n=="MAP::_BLIP_ADD_STYLE" then natives[#natives+1]=n.." "..a.." "..b; return true end
                 if n=="GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD" then b.v,c.v=0.5,0.45; return true end
                 if n:match("^INTERIOR::") then return 0 end
-                local clock={YEAR=2026,MONTH=5,DAY_OF_MONTH=10,HOURS=12,MINUTES=0}
+                local clock={YEAR=2026,MONTH=5,DAY_OF_MONTH=10,HOURS=12,MINUTES=0,DAY_OF_WEEK=2}
                 return assert(clock[n:match("CLOCK::GET_CLOCK_(.*)")],n)
             end,
         }
@@ -118,16 +120,28 @@ end
 
 local PARROT,MACK,PORGY,GRUNT="55583DCC6F7F4F4D","C70D3751ADB2F360","4B600D7CC43F914B","20A01E0A3DFB74DF"
 local HOG,YELLOW,SNAPPER="F9E6D0D00315F95F","16F688DD327AB1AF","150551C453EA7AF1"
-pos={x=60,y=200,z=3,h=270}
+-- Owner preview (capabilities/trip/preview.sh): the private atlas, places and spawn map, rendered
+-- to .build/trip-preview only. TRIP_PREVIEW="home x,y,z;shop x,y,z;dealer x,y,z".
+local PREVIEW
+if os.getenv("TRIP_PREVIEW") then
+    PREVIEW={}
+    local i=0
+    for x,y,z in os.getenv("TRIP_PREVIEW"):gmatch("([%d.-]+),([%d.-]+),([%d.-]+)") do
+        i=i+1
+        PREVIEW[({"home","shop","dealer"})[i]]={x=tonumber(x),y=tonumber(y),z=tonumber(z)}
+    end
+    assert(PREVIEW.dealer,"TRIP_PREVIEW needs three places")
+end
+pos=PREVIEW and {x=PREVIEW.home.x,y=PREVIEW.home.y,z=PREVIEW.home.z,h=270} or {x=60,y=200,z=3,h=270}
 launch(4242)({["trip.on"]="practice"})
 settle(12)
 local function press(id)
     local phone=files["phone.txt"]
-    local cmd=assert(phone:match("!([^\n|]+ "..id..")|"),phone.." missing "..id)
+    local cmd=assert(phone:match("!%+?([^\n|+]+ "..id..")|"),phone.." missing "..id)
     files["action.txt"]=cmd
     settle(3)
 end
-local function has(id) return files["phone.txt"]:match("!([^\n|]+ "..id..")|")~=nil end
+local function has(id) return files["phone.txt"]:match("!%+?([^\n|+]+ "..id..")|")~=nil end
 local landed=0
 local function land(key,lb)
     landed=landed+1
@@ -149,6 +163,46 @@ local function snap(name)
     local f=assert(io.open(dir.."/"..name..".txt","w")); f:write(files["phone.txt"]); f:close()
 end
 snap("start")
+if PREVIEW then
+    local P=PREVIEW
+    local function snapLog(name)
+        local dir=os.getenv("TRIP_PHONE_OUT")
+        local f=assert(io.open(dir.."/"..name..".txt","w")); f:write(files["logbook.txt"]); f:close()
+    end
+    local function catchAll(r,skip)
+        for i,f in ipairs(r.fish) do
+            for n=1,f.count do
+                if not (skip and i==1 and n==1) then land(f.key,1.2+n*0.35);press("legal") end
+            end
+        end
+    end
+    T.gridStep(1e9)
+    settle(3)
+    snap("p1-start")
+    press("take_legal")
+    local L=T.career.recipes[st().orders.legal.recipe]
+    land(L.fish[1].key,1.6);press("legal")
+    snap("p2-order")
+    catchAll(L,true)
+    sell(P.shop.x+1,P.shop.y,P.shop.z);confirm()
+    for _=1,1600 do tick(nil,200) end
+    walk(P.home.x,P.home.y,P.home.z,0)
+    press("take_legal")
+    catchAll(T.career.recipes[st().orders.legal.recipe])
+    sell(P.shop.x+1,P.shop.y,P.shop.z);confirm()
+    walk(P.home.x,P.home.y,P.home.z,0)
+    assert(T.career:marketOpen(st()))
+    press("take_dealer")
+    local D=T.career.recipes[st().orders.dealer.recipe]
+    land(D.fish[1].key,2.1);press("dealer")
+    land(PARROT,1.9);press("legal")
+    land(MACK,3.4)
+    snap("p3-market")
+    press("release")
+    snapLog("log-p3")
+    print("Trip preview snapshots written")
+    os.exit(0)
+end
 
 -- The player phone: five tabs, no debug actions, nothing spawns on its own.
 local tabs={}
@@ -171,33 +225,37 @@ dbg.actions[1].fn();assert(#dbg.actions==1)
 assert(T.price(PARROT,24,true)==74 and T.price(PARROT,24,false)==92,T.price(PARROT,24,false))
 assert(T.price(PARROT,33,true)==72+4+18)                      -- challenge weight premium kept
 assert(T.price(HOG,0,true)==32*8*3//2 and T.price(YELLOW,0,false)==18*8*125//100*130//100)
-assert(tab("Catalogue"):find("Small saltwater  /  Free to keep",1,true))
+-- Card format: every panel is a card; the catalogue shows tier colours and the lure.
+assert(tab("Catalogue"):find("\n*t1|"..PARROT.."|Stoplight Parrotfish|Common\n:Small saltwater|Club $72",1,true),tab("Catalogue"))
+for line in files["phone.txt"]:gmatch("[^\n]+") do
+    if line:sub(1,1)=="*" then assert(select(2,line:gsub("|",""))==3,"card header: "..line) end
+    assert(not line:find("  /  ",1,true),"old slash layout: "..line)
+end
+assert(files["phone.txt"]:find("\n%head $1,000\n",1,true))
 
--- Both order tracks offer a reachable starter recipe; accept both.
+-- The black market is locked until two club orders are done: no dealer offer, no off-book keep.
 local o=tab("Orders")
-assert(o:find("# LEGAL OFFER",1,true) and o:find("# DEALER OFFER",1,true),o)
+assert(o:find(":Club order|New",1,true) and o:find("*lock|market|Black market|Locked",1,true),o)
 local ctx=T.ctx({level=1},st())
-local legalOffer,dealerOffer=T.career:offer(st(),"legal",ctx),T.career:offer(st(),"dealer",ctx)
-assert(legalOffer.stage==1 and dealerOffer.stage==1)
+assert(not T.career:offer(st(),"dealer",ctx))
+land(PARROT,1.5);assert(files["trip-offer.txt"]:match(" 3\n$") and logged("Black market locked"))
+assert(not has("dealer") and has("legal"));press("release")
+local legalOffer=T.career:offer(st(),"legal",ctx)
+assert(legalOffer.stage==1)
 press("skip_legal")
 local second=T.career:offer(st(),"legal",ctx)
 assert(second.id~=legalOffer.id,"skip gives another recipe at once")
-press("take_legal");press("take_dealer")
+press("take_legal")
 local s1=st()
-assert(s1.orders.legal.recipe==second.id and s1.orders.dealer.recipe==dealerOffer.id)
-assert(tab("Overview"):find("Need ",1,true),tab("Overview"))
+assert(s1.orders.legal.recipe==second.id)
+assert(tab("Overview"):find(":Catch ",1,true),tab("Overview"))
 local L=T.career.recipes[second.id]
-local D=T.career.recipes[dealerOffer.id]
--- Catch the legal order and one fish of the dealer order, all as native Store presses.
+-- Catch the club order, all as native Store presses, and sell it at the Clubhouse.
 for _,f in ipairs(L.fish) do for _=1,f.count do land(f.key,1.5);press("legal") end end
-land(D.fish[1].key,1.5)
 snap("landing")
-press("dealer")
-snap("orders")
 assert(#vh.club_trip.lines()>0)
 local legalBonus=s1.orders.legal.bonus
 assert(legalBonus==40*T.career:total(L)*(100+25*(#L.fish-1))//100)
--- Clubhouse: the confirm screen shows the order and the bonus before the sale.
 local before=cash
 sell(99,200,3);see("count toward");see("bonus +$"..legalBonus);see("into your wallet")
 confirm()
@@ -206,7 +264,27 @@ for _,f in ipairs(L.fish) do legalCash=legalCash+f.count*T.price(f.key,24,true) 
 assert(cash==before+legalCash+legalBonus,cash-before)
 local s2=st()
 assert(not s2.orders.legal.recipe and s2.orders.legal["until"]>s2.clock and #s2.done==1)
-assert(tab("Orders"):find("Next order in",1,true))
+assert(tab("Orders"):find("Next order in",1,true) and tab("Orders"):find("Finish 1 more club order to unlock",1,true))
+-- Active play time runs the cooldown down; the second club order opens the black market.
+local left=s2.orders.legal["until"]-s2.clock
+for _=1,(left//200)+40 do tick(nil,200) end
+assert(tab("Orders"):find(":Club order|New",1,true),tab("Orders"))
+local third=T.career:offer(st(),"legal",T.ctx({level=1},st()))
+assert(third.id~=second.id)
+press("take_legal")
+local L2=T.career.recipes[third.id]
+for _,f in ipairs(L2.fish) do for _=1,f.count do land(f.key,1.5);press("legal") end end
+sell(99,200,3);confirm()
+assert(#st().done==2 and T.career:marketOpen(st()))
+assert(tab("Orders"):find(":Black market order|New",1,true),tab("Orders"))
+local dealerOffer=T.career:offer(st(),"dealer",T.ctx({level=1},st()))
+assert(dealerOffer.stage==1)
+press("take_dealer")
+assert(st().orders.dealer.recipe==dealerOffer.id)
+local D=T.career.recipes[dealerOffer.id]
+land(D.fish[1].key,1.5)
+press("dealer")
+snap("orders")
 -- The dealer order took one fish of its first species: a partial delivery.
 before=cash
 sell(898,200,10);see("1 fish count toward "..D.name);confirm()
@@ -216,26 +294,29 @@ assert(st().orders.dealer.progress[1]==1 and #st().deliver==1)
 local saved=files;launch(4243)(saved);settle(8)
 T=vh.club_trip
 local s3=st()
-assert(s3.orders.dealer.progress[1]==1 and s3.orders.legal["until"]>0 and #s3.done==1,files["club.txt"])
-assert(cash==before+T.price(D.fish[1].key,24,false) and claims==2,claims)
--- Active play time runs the early cooldown down; the next legal offer is a fresh recipe.
+assert(s3.orders.dealer.progress[1]==1 and s3.orders.legal["until"]>0 and #s3.done==2,files["club.txt"])
+assert(cash==before+T.price(D.fish[1].key,24,false) and claims==3,claims)
+-- The catch journal keeps time and place for the cooler and the log, never positions.
+assert(files["trip-journal.txt"]:match("^4242 1 "..PARROT.." 24 Tue 06:05 Isla pier\n"),files["trip-journal.txt"])
+assert(not files["trip-journal.txt"]:find("%d+%.%d"))
+assert(files["logbook.txt"]:find("@Species\n%head ",1,true) and files["logbook.txt"]:find("\n@Recent\n",1,true))
 landed,files["landings.txt"]=0,nil
-local left=s3.orders.legal["until"]-s3.clock
-for _=1,(left//200)+40 do tick(nil,200) end
-assert(tab("Orders"):find("# LEGAL OFFER",1,true),tab("Orders"))
-assert(T.career:offer(st(),"legal",T.ctx({level=1},st())).id~=second.id)
 
 -- Protected and prohibited fish: rank gates the dealer, permits and tags gate legal keeps.
-land(HOG,2);assert(logged("Trip offer 1 "..HOG.." 32 lock 1"),table.concat(logs,"\n"))
-assert(files["trip-offer.txt"]:match(" 1\n$") and not has("legal") and not has("dealer"))
+-- Two club orders already reached Regular here, so the dealer takes a Hogfish (lock 2: legal needs a
+-- Coastal permit and a tag). At Starter the same landing is refused outright (lock 1).
+land(HOG,2)
+local hogLock=st().rankNow>=2 and 2 or 1
+assert(logged("Trip offer 1 "..HOG.." 32 lock "..hogLock),hogLock.."\n"..table.concat(logs,"\n"))
+assert(files["trip-offer.txt"]:match(" "..hogLock.."\n$") and not has("legal"))
 press("release")
 for _,k in ipairs({PORGY,GRUNT,MACK}) do land(k,1);press("release") end
 assert(T.rank()==2 and logged("Career rank Regular first reached"))
-land(YELLOW,2);assert(files["trip-offer.txt"]:match(" 2\n$") and logged("No legal tag exists: X Off-book"))
+land(YELLOW,2);assert(files["trip-offer.txt"]:match(" 2\n$") and logged("No legal tag exists: X Black market"))
 press("dealer")
 land(HOG,2);assert(files["trip-offer.txt"]:match(" 2\n$"))
 -- Save sales for a Hogfish tag: the dealer sale pays it, the rest goes to the wallet.
-assert(tab("Licence"):find("Coastal permit $2,500",1,true))
+assert(tab("Licence"):find("*pass2|permit2|Coastal permit|$2,500",1,true),tab("Licence"))
 press("buy_tag:"..HOG)
 assert(st().reserve[1].item=="tag:"..HOG and tab("Licence"):find("Hogfish tag",1,true))
 press("dealer")
@@ -256,12 +337,12 @@ before=cash
 local six=6*T.price(YELLOW,32,false)
 sell(898,200,10);see("saved for Coastal permit");confirm()
 assert(cash==before and files["club.txt"]:match("^v1 %d+ %d+ %d+ "..six.." "),files["club.txt"]:sub(1,60))
-assert(tab("Licence"):find("of $2,500",1,true) and tab("Overview"):find("(saving)",1,true))
+assert(tab("Licence"):find("of $2,500",1,true) and tab("Overview"):find(":Saving for Coastal permit|",1,true))
 -- The second trip completes it; the remainder pays out at once.
 for _=1,6 do land(YELLOW,2);press("dealer") end
 sell(898,200,10);see("Pays saved Coastal permit");confirm()
 assert(cash==before+2*six-2500 and files["club.txt"]:find("\nmember 2 ",1,true),cash-before)
-assert(tab("Licence"):find("Coastal permit: legal tier 1-2",1,true) and tab("Licence"):find("Offshore permit $6,000",1,true))
+assert(tab("Licence"):find("*pass2|permit2|Coastal permit|OWNED",1,true) and tab("Licence"):find("*pass3|permit3|Offshore permit|$6,000",1,true))
 -- A protected Hogfish now keeps legally and spends exactly one tag.
 land(HOG,2);assert(files["trip-offer.txt"]:match(" 0\n$"));press("legal")
 assert((st().tags[HOG] or 0)==0 and files["club.txt"]:find("\nkept "..HOG.." 32 1",1,true))
@@ -280,11 +361,11 @@ assert(cash==5000+legalHog-100 and files["club.txt"]:match("^v1 %d+ %d+ %d+ 0 ")
 assert(st().orders.dealer.progress[1]==1)
 press("drop_dealer")
 assert(not st().orders.dealer.recipe and #st().deliver==0 and st().orders.dealer.prev==D.id)
-assert(tab("Orders"):find("# DEALER OFFER",1,true))
+assert(tab("Orders"):find(":Black market order|New",1,true))
 -- Restart keeps tags, permit, receipts and the done orders; no payment repeats.
 local paid=claims
 saved=files;launch(4244)(saved);settle(8);T=vh.club_trip
-assert(claims==paid and files["club.txt"]:find("\nmember 2 ",1,true) and #st().done==1 and st().rank==2)
+assert(claims==paid and files["club.txt"]:find("\nmember 2 ",1,true) and #st().done==2 and st().rank==2)
 assert(files["phone.txt"]:find("Coastal permit",1,true))
 snap("late")
 print("LOOP2 career trip passed: phone, debug page, orders, partial delivery, skip, cooldown, tags, permits, wallet cap, restart")
