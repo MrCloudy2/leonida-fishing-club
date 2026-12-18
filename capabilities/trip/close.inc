@@ -15,7 +15,9 @@ std::atomic<uint64_t> sequence{0};
 uint64_t session, generation, lastLanding;
 struct Screen {
     uint64_t landing, ped[2], opened, deadline, nextRead, sent, until;
-    bool armed, locked, finish;
+    bool armed, finish;
+    // 0 open, 1 locked, 2 legal Store refused (X only), 3 off-book refused (A only). LOOP2.
+    unsigned locked;
     char request[192];
 };
 Screen active{};
@@ -83,14 +85,14 @@ void showStore(uint64_t now) {
     if(n!=4 || run!=session || id!=active.landing || end<=now ||
        end>now+90000 || end+10000<active.opened+90000) return;
     active.deadline=end;
-    active.locked=locked!=0;
+    active.locked=locked<=3?unsigned(locked):1u;
     promptGeneration=generation;
     storePrompt=uint32_t(call(create,{0x1837D675,0,0,active.ped[0],active.ped[1],0,0,1,0,0,0}));
     if(!storePrompt) return;
     call(0x6377BDA09140EF83ull,{storePrompt,0x487E79D9});
     call(0x48226A6B6C29437Cull,{storePrompt,0x0176E28B});
     call(0x48226A6B6C29437Cull,{storePrompt,0x82F8D523});
-    if(active.locked) call(0x5CFF2D77BF7C43F5ull,{storePrompt});
+    if(active.locked==1) call(0x5CFF2D77BF7C43F5ull,{storePrompt});
     vhLog("Trip: Store prompt %llu locked %llu",id,locked);
 }
 
@@ -131,11 +133,12 @@ void tick() {
         active.nextRead=now+100;
         showStore(now);
     }
-    if(!storePrompt || active.locked) return;
+    if(!storePrompt || active.locked==1) return;
     if(!buttons) { active.armed=true; return; }
     if(!active.armed) return;
     active.armed=false;
     if(buttons!=0x1000 && buttons!=0x4000) return;
+    if((buttons==0x1000 && active.locked==2) || (buttons==0x4000 && active.locked==3)) return;
     snprintf(active.request,sizeof active.request,"%llu %llu %llu %u %llu %llu %llu\n",
         (unsigned long long)session,(unsigned long long)active.landing,(unsigned long long)now,
         buttons==0x1000?1u:0u,(unsigned long long)generation,

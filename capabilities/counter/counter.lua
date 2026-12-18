@@ -621,6 +621,14 @@ offerLines = function(self, q, paid)
         if not paid then
             local cash = (q.payout or 0) > 0
             lines[#lines+1] = "Sell "..#q.items.." fish for $"..(cash and q.payout.." cash" or q.credit)
+            -- LOOP2 trip: order progress, completion bonus and saved purchases, before confirming.
+            local trip = self.cat.trip
+            if trip and trip.saleLines and self.env then
+                local ok, extra = pcall(trip.saleLines, q, self.env.state)
+                if ok and type(extra) == "table" then
+                    for _, l in ipairs(extra) do lines[#lines+1] = l end
+                end
+            end
         end
         for _, it in ipairs(q.items) do
             lines[#lines+1] = "  "..(self.cat.fish[it.key] or it.key).."   "..weight(it.oz).."   $"..it.price
@@ -636,6 +644,7 @@ end
 
 -- A plain view model: title, info lines, focusable rows, focus id, notice and hint.
 function M:render(env, why, rows, info, metres)
+    self.env = env
     local v = {screen=self.screen, title="Club tackle counter", info=info or {}, rows=rows or {},
         focus=self.focus}
     if self.screen == "closed" then

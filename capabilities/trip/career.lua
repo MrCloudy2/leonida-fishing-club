@@ -1,0 +1,433 @@
+-- LOOP2 career: two repeatable order tracks, variety ranks, permits, harvest tags and reserved
+-- purchases for the disposable cash trip. Pure Lua 5.4, no I/O. State lives in "career ..." lines
+-- of club.txt and only changes inside one ledger commit (ledger.lua apply), so a sale, its order
+-- progress, its completion bonus and any reserved purchase it funds land together or not at all.
+-- Prices and timings are playtest values (docs/fishing-progression.md, capabilities/trip/balance.py).
+local C = {}
+
+-- Variety ranks: distinct species landed (releases count). Dealer bids and dealer access rise
+-- with rank. Cooldowns are active play time in ms after a completed order: halved at Regular,
+-- removed from Specialist (endless rerolls).
+C.RANKS = {
+    {name="Starter", species=0, dealer=125, dealerTier=1, cool={legal=300000, dealer=180000}},
+    {name="Regular", species=3, dealer=160, dealerTier=2, cool={legal=150000, dealer=90000}},
+    {name="Specialist", species=8, dealer=200, dealerTier=3, cool={legal=0, dealer=0}},
+    {name="Pro", species=15, dealer=250, dealerTier=3, cool={legal=0, dealer=0}},
+}
+-- Legal list price per guide dollar by species tier, and the permit that unlocks legal keeps.
+C.LEGAL = {6, 8, 10}
+C.PER_LB = 2
+C.PERMITS = {{name="Basic pass", cost=0}, {name="Coastal permit", cost=1500}, {name="Offshore permit", cost=4000}}
+C.PROTECTED_PREMIUM = 150   -- percent of list for a tagged (certified) legal harvest
+C.RESTRICTED_PREMIUM = 130  -- percent extra the dealer pays for a prohibited species
+C.TAG_SHARE = 55            -- tag price, percent of the certified legal list, rounded to $25
+-- Club fiction only. Separate from real conservation status and the game's population rules.
+C.PROTECTED = {"Hogfish", "Northern Red Snapper", "Black Grouper", "Common Snook", "Permit", "Cobia"}
+C.PROHIBITED = {"Yellowtail Snapper", "Spotted Moray Eel", "Atlantic Tarpon"}
+-- Challenge weights in ounces: +25% of list above them (LOOP1 trial rule, unchanged).
+C.TARGETS = {["Stoplight Parrotfish"]=32, ["Channel Catfish"]=98, ["Atlantic Spadefish"]=96, Permit=322, Cobia=337}
+-- Species landed live in LOOP1 (owner play). Starter recipes use only these.
+C.KNOWN = {["Stoplight Parrotfish"]=true, ["Littlehead Porgy"]=true, ["Northern Red Snapper"]=true,
+    ["Yellowtail Snapper"]=true, Hogfish=true, ["Bluestriped Grunt"]=true, ["Atlantic Spanish Mackerel"]=true}
+C.LEGAL_BONUS = {120, 250, 400, 600}       -- fixed completion reward by rank
+C.DEALER_BONUS = {40, 50, 60, 75}          -- percent of the order's dealer bids, by rank
+C.VARIETY = 25                             -- percent more bonus per extra species in a bundle
+C.KEEP_DONE, C.KEEP_BUYS, C.MAX_RESERVE = 6, 6, 3
+C.RECIPES = {
+    legal = {
+        {id="pier", name="Pier Pair", stage=1, fish={{"Stoplight Parrotfish", 2}}},
+        {id="porgy", name="Porgy Plate", stage=1, fish={{"Littlehead Porgy", 2}}},
+        {id="mackparrot", name="Mackerel & Parrot", stage=1, fish={{"Atlantic Spanish Mackerel", 1}, {"Stoplight Parrotfish", 2}}},
+        {id="grunt", name="Grunt Supper", stage=1, fish={{"Bluestriped Grunt", 2}, {"Littlehead Porgy", 1}}},
+        {id="basket", name="Freshwater Basket", stage=2, fish={{"Bluegill", 2}, {"Largemouth Bass", 1}}},
+        {id="striped", name="Striped Bass Pair", stage=2, fish={{"Striped Bass", 2}}},
+        {id="spade", name="Spadefish Feast", stage=2, fish={{"Atlantic Spadefish", 2}, {"Striped Bass", 1}}},
+        {id="coastal", name="Coastal Catch", stage=2, fish={{"Rock Sea Bass", 2}, {"Tiger Grouper", 1}}},
+        {id="market", name="Market Mix", stage=3, fish={{"Channel Catfish", 1}, {"American Eel", 1}, {"Leonida Gar", 1}}},
+        {id="cull", name="Lionfish Cull", stage=3, fish={{"Red Lionfish", 3}}},
+        {id="saltfish", name="Salt Fish Special", stage=4, fish={{"Salt Fish", 2}, {"Red Lionfish", 1}}},
+    },
+    dealer = {
+        {id="backdoor", name="Back-door Mackerel", stage=1, fish={{"Atlantic Spanish Mackerel", 2}, {"Bluestriped Grunt", 1}}},
+        {id="parrot", name="Parrot Run", stage=1, fish={{"Stoplight Parrotfish", 2}, {"Littlehead Porgy", 1}}},
+        {id="snapper", name="Snapper Drop", stage=2, fish={{"Yellowtail Snapper", 2}, {"Bluestriped Grunt", 1}}},
+        {id="hogbox", name="Hog Box", stage=2, fish={{"Hogfish", 2}, {"Northern Red Snapper", 1}}},
+        {id="reef", name="Reef Trio", stage=2, fish={{"Hogfish", 1}, {"Yellowtail Snapper", 1}, {"Black Grouper", 1}}},
+        {id="redbox", name="Red Box", stage=3, fish={{"Northern Red Snapper", 2}, {"Common Snook", 1}, {"Tiger Grouper", 1}}},
+        {id="chef", name="Chef's Table", stage=3, fish={{"Hogfish", 1}, {"Northern Red Snapper", 1}, {"Yellowtail Snapper", 1},
+            {"Black Grouper", 1}, {"Spotted Moray Eel", 1}}},
+        {id="moray", name="Moray Contract", stage=4, fish={{"Spotted Moray Eel", 2}, {"Yellowtail Snapper", 2}}},
+        {id="banquet", name="Private Banquet", stage=4, fish={{"Red Lionfish", 2}, {"Spotted Moray Eel", 1}, {"Hogfish", 1},
+            {"Northern Red Snapper", 1}}},
+    },
+}
+C.TRACKS = {"legal", "dealer"}
+C.BUYER = {legal="Clubhouse", dealer="Dealer 9"}
+
+-- Lure class from the guide text. "Small or large saltwater*" bites on the small lure.
+local function lureClass(lure)
+    if lure:match("^Candy") then return "candy" end
+    local size, water = lure:match("^(%a+).-(%a+water)")
+    if lure:match("^Small or large") then size = "Small" end
+    return size and (size:lower().." "..water:lower()) or lure:lower()
+end
+C.lureClass = lureClass
+
+local function int(v) return math.tointeger(tonumber(v)) end
+
+function C.new(cat)
+    local self = setmetatable({cat=cat, key={}, protected={}, prohibited={}}, {__index=C})
+    for key, name in pairs(cat.fish) do self.key[name] = key end
+    for _, n in ipairs(C.PROTECTED) do if self.key[n] then self.protected[self.key[n]] = true end end
+    for _, n in ipairs(C.PROHIBITED) do if self.key[n] then self.prohibited[self.key[n]] = true end end
+    self.recipes = {}
+    for _, track in ipairs(C.TRACKS) do
+        self.recipes[track] = {}
+        for _, r in ipairs(C.RECIPES[track]) do
+            local fish, ok = {}, true
+            for _, f in ipairs(r.fish) do
+                local key = self.key[f[1]]
+                if not key or not cat.guide[key] then ok = false break end
+                fish[#fish+1] = {key=key, count=f[2]}
+            end
+            if ok then
+                self.recipes[track][#self.recipes[track]+1] = {id=r.id, name=r.name, stage=r.stage, fish=fish}
+                self.recipes[r.id] = self.recipes[track][#self.recipes[track]]
+            end
+        end
+    end
+    return self
+end
+
+-- Ranks and prices ---------------------------------------------------------------------------
+function C:rank(distinct)
+    local r = 1
+    for i, t in ipairs(C.RANKS) do if distinct >= t.species then r = i end end
+    return r
+end
+function C:tier(key) return self.cat.guide[key] and self.cat.guide[key].tier or 3 end
+-- Legal list for one fish before weight. Protected species carry the certified premium.
+function C:list(key)
+    local g = self.cat.guide[key]
+    if not g then return 0 end
+    local list = g.price*C.LEGAL[g.tier]
+    if self.protected[key] then list = list*C.PROTECTED_PREMIUM//100 end
+    return list
+end
+function C:dealerList(key, rank)
+    local g = self.cat.guide[key]
+    if not g then return 0 end
+    local list = g.price*C.LEGAL[g.tier]*C.RANKS[rank].dealer//100
+    if self.prohibited[key] then list = list*C.RESTRICTED_PREMIUM//100 end
+    return list
+end
+function C:price(key, oz, legal, rank)
+    local base = legal and self:list(key) or self:dealerList(key, rank)
+    if base < 1 then return 0 end
+    local t = C.TARGETS[self.cat.fish[key]]
+    local extra = (oz//16)*C.PER_LB + ((t and oz > t) and (self:list(key)+2)//4 or 0)
+    return base + extra
+end
+function C:tagCost(key)
+    if not self.protected[key] then return nil end
+    return math.max(25, (self:list(key)*C.TAG_SHARE//100+12)//25*25)
+end
+
+-- State ---------------------------------------------------------------------------------------
+-- career clock <ms>                          active play time
+-- career rank <n>                            highest rank seen (first appearance is logged once)
+-- career order <track> <serial> <skips> <recipe|-> <until> <bonus> <prev|-> <progress|->
+-- career deliver <track> <serial> <item id> <receipt>
+-- career done <track> <serial> <recipe> <receipt> <bonus>
+-- career tag <key> <count>
+-- career reserve <item> <cost>               item: permit2, permit3 or tag:<key>
+-- career buy <item> <cost> <n>
+function C:parse(lines)
+    local st = {clock=0, rank=1, orders={}, deliver={}, done={}, tags={}, reserve={}, buys={}, distinct=0}
+    for _, line in ipairs(lines) do
+        if line:match("^fish %x+ ") then st.distinct = st.distinct+1 end
+        local w = {}
+        for word in line:gmatch("%S+") do w[#w+1] = word end
+        if w[1] == "career" then
+            local k = w[2]
+            if k == "clock" then st.clock = int(w[3]) or 0
+            elseif k == "rank" then st.rank = int(w[3]) or 1
+            elseif k == "order" and (w[3] == "legal" or w[3] == "dealer") then
+                local prog = {}
+                if w[10] and w[10] ~= "-" then for n in w[10]:gmatch("%d+") do prog[#prog+1] = int(n) end end
+                st.orders[w[3]] = {serial=int(w[4]) or 1, skips=int(w[5]) or 0, recipe=w[6] ~= "-" and w[6] or nil,
+                    ["until"]=int(w[7]) or 0, bonus=int(w[8]) or 0, prev=w[9] ~= "-" and w[9] or nil, progress=prog}
+            elseif k == "deliver" then st.deliver[#st.deliver+1] = {track=w[3], serial=int(w[4]), id=w[5], receipt=w[6]}
+            elseif k == "done" then st.done[#st.done+1] = {track=w[3], serial=int(w[4]), recipe=w[5], receipt=w[6], bonus=int(w[7])}
+            elseif k == "tag" then st.tags[w[3]] = int(w[4]) or 0
+            elseif k == "reserve" then st.reserve[#st.reserve+1] = {item=w[3], cost=int(w[4])}
+            elseif k == "buy" then st.buys[#st.buys+1] = {item=w[3], cost=int(w[4]), n=int(w[5])} end
+        end
+    end
+    for _, t in ipairs(C.TRACKS) do
+        st.orders[t] = st.orders[t] or {serial=1, skips=0, ["until"]=0, bonus=0, progress={}}
+    end
+    st.rankNow = self:rank(st.distinct)
+    return st
+end
+
+function C:lines(st)
+    local out = {"career clock "..math.max(0, st.clock), "career rank "..st.rank}
+    for _, t in ipairs(C.TRACKS) do
+        local o = st.orders[t]
+        out[#out+1] = ("career order %s %d %d %s %d %d %s %s"):format(t, o.serial, o.skips, o.recipe or "-",
+            o["until"], o.bonus, o.prev or "-", #o.progress > 0 and table.concat(o.progress, ",") or "-")
+    end
+    for _, d in ipairs(st.deliver) do out[#out+1] = ("career deliver %s %d %s %s"):format(d.track, d.serial, d.id, d.receipt) end
+    for _, d in ipairs(st.done) do out[#out+1] = ("career done %s %d %s %s %d"):format(d.track, d.serial, d.recipe, d.receipt, d.bonus) end
+    local keys = {}
+    for k in pairs(st.tags) do keys[#keys+1] = k end
+    table.sort(keys)
+    for _, k in ipairs(keys) do if st.tags[k] > 0 then out[#out+1] = "career tag "..k.." "..st.tags[k] end end
+    for _, r in ipairs(st.reserve) do out[#out+1] = "career reserve "..r.item.." "..r.cost end
+    for _, b in ipairs(st.buys) do out[#out+1] = ("career buy %s %d %d"):format(b.item, b.cost, b.n) end
+    return out
+end
+
+-- Replace the career lines in a club line array in place. Everything else stays where it is.
+function C:write(club, st)
+    local keep = {}
+    for _, line in ipairs(club) do if not line:match("^career ") then keep[#keep+1] = line end end
+    for i = #club, 1, -1 do club[i] = nil end
+    for i, line in ipairs(keep) do club[i] = line end
+    for _, line in ipairs(self:lines(st)) do club[#club+1] = line end
+end
+
+-- Feasibility ---------------------------------------------------------------------------------
+-- ctx: {rank=, level=, lures={["small saltwater"]=true, ...}}
+function C:canLegal(key, level)
+    if self.prohibited[key] then return nil, "No legal tag exists" end
+    local tier = self:tier(key)
+    if tier > (level or 1) then return nil, "Needs "..C.PERMITS[tier].name end
+    return true
+end
+function C:canDealer(key, rank)
+    local tier = self:tier(key)
+    if tier <= C.RANKS[rank].dealerTier then return true end
+    for _, r in ipairs(C.RANKS) do
+        if r.dealerTier >= tier then return nil, "Dealer buys it at "..r.name.." rank" end
+    end
+    return nil, "Dealer will not buy it"
+end
+function C:catchable(key, lures)
+    local g = self.cat.guide[key]
+    return g and lures[lureClass(g.lure)] == true
+end
+function C:feasible(track, r, ctx)
+    for _, f in ipairs(r.fish) do
+        if not self:catchable(f.key, ctx.lures) then return false end
+        if track == "legal" then
+            if not self:canLegal(f.key, ctx.level) or self.protected[f.key] then return false end
+        elseif not self:canDealer(f.key, ctx.rank) then return false end
+        if r.stage == 1 and not C.KNOWN[self.cat.fish[f.key]] then return false end
+    end
+    return r.stage <= ctx.rank
+end
+local function mix(a, b, c)
+    local h = 2166136261
+    for _, v in ipairs({a, b, c}) do
+        for i = 1, #tostring(v) do h = ((h ~ tostring(v):byte(i))*16777619) & 0xFFFFFFFF end
+    end
+    return h
+end
+-- The current offer for a track: deterministic from serial, skips, rank and feasibility, so it is
+-- never stored and a stale ticket simply no longer matches. Prefers the current stage.
+function C:offer(st, track, ctx)
+    local o = st.orders[track]
+    if o.recipe then return nil, "active" end
+    if o["until"] > st.clock then return nil, "cooldown", o["until"]-st.clock end
+    local all, near = {}, {}
+    for _, r in ipairs(self.recipes[track]) do
+        if self:feasible(track, r, ctx) then
+            all[#all+1] = r
+            if r.stage >= ctx.rank-1 then near[#near+1] = r end
+        end
+    end
+    local list = #near > 0 and near or all
+    if #list == 0 then return nil, "none" end
+    local i = mix(track, o.serial, o.skips) % #list + 1
+    if list[i].id == o.prev and #list > 1 then i = i % #list + 1 end
+    return list[i]
+end
+function C:total(r)
+    local n = 0
+    for _, f in ipairs(r.fish) do n = n+f.count end
+    return n
+end
+function C:bonus(track, r, rank)
+    local variety = 100+C.VARIETY*(#r.fish-1)
+    if track == "legal" then return C.LEGAL_BONUS[rank]*variety//100 end
+    local bids = 0
+    for _, f in ipairs(r.fish) do bids = bids+f.count*self:dealerList(f.key, rank) end
+    return bids*C.DEALER_BONUS[rank]//100*variety//100
+end
+-- What an active order still needs: {{key=, left=}, ...} in recipe order.
+function C:missing(st, track)
+    local o = st.orders[track]
+    local r = o.recipe and self.recipes[o.recipe]
+    if not r then return {} end
+    local out = {}
+    for i, f in ipairs(r.fish) do
+        local left = f.count-(o.progress[i] or 0)
+        if left > 0 then out[#out+1] = {key=f.key, left=left} end
+    end
+    return out
+end
+
+-- Operations (run inside a ledger commit) -----------------------------------------------------
+-- Returns st, debit, note | nil, reason. Never touches money except the returned debit.
+function C:op(st, op, ctx, pending)
+    local track = op.track
+    if op.kind == "accept" or op.kind == "skip" then
+        local r = self:offer(st, track, ctx)
+        if not r or r.id ~= op.recipe then return nil, "Offer changed" end
+        local o = st.orders[track]
+        if op.kind == "skip" then
+            o.skips, o.prev = o.skips+1, r.id
+            return st, 0, "skip "..r.id
+        end
+        o.recipe, o.bonus, o.progress = r.id, self:bonus(track, r, ctx.rank), {}
+        for i = 1, #r.fish do o.progress[i] = 0 end
+        return st, 0, "accept "..r.id.." bonus "..o.bonus
+    elseif op.kind == "abandon" then
+        local o = st.orders[track]
+        if not o.recipe or o.recipe ~= op.recipe then return nil, "No active order" end
+        o.prev, o.recipe, o.bonus, o.progress, o.skips = o.recipe, nil, 0, {}, o.skips+1
+        local kept = {}
+        for _, d in ipairs(st.deliver) do if d.track ~= track then kept[#kept+1] = d end end
+        st.deliver = kept
+        return st, 0, "abandon "..o.prev
+    elseif op.kind == "reserve" then
+        local cost, why = self:cost(st, op.item, ctx)
+        if not cost then return nil, why end
+        for _, r in ipairs(st.reserve) do if r.item == op.item then return nil, "Already saving for it" end end
+        if #st.reserve >= C.MAX_RESERVE then return nil, "Saving list full" end
+        st.reserve[#st.reserve+1] = {item=op.item, cost=cost}
+        local debit = self:fund(st, ctx, pending)
+        return st, debit, "reserve "..op.item.." "..cost
+    elseif op.kind == "cancel" then
+        for i, r in ipairs(st.reserve) do
+            if r.item == op.item then table.remove(st.reserve, i) return st, 0, "cancel "..op.item end
+        end
+        return nil, "Not saving for it"
+    end
+    return nil, "unknown career action"
+end
+-- Price of a purchasable item now, or nil and why it cannot be bought.
+function C:cost(st, item, ctx)
+    local tier = int(item:match("^permit(%d)$"))
+    if tier then
+        if not C.PERMITS[tier] or tier < 2 then return nil, "Unknown permit" end
+        if ctx.level >= tier then return nil, "Already held" end
+        if tier == 3 and ctx.level < 2 then return nil, "Needs Coastal permit first" end
+        return C.PERMITS[tier].cost
+    end
+    local key = item:match("^tag:(%x+)$")
+    if key and self.protected[key] then return self:tagCost(key) end
+    return nil, key and self.prohibited[key] and "No legal tag exists" or "Unknown item"
+end
+-- Pay reserved purchases in order while the unsettled proceeds cover them. Grants apply to st
+-- and ctx.grant(level). Returns the total debit. Never goes below zero, never partial.
+function C:fund(st, ctx, pending)
+    local debit = 0
+    while st.reserve[1] do
+        local r = st.reserve[1]
+        if pending-debit < r.cost then break end
+        local tier = int(r.item:match("^permit(%d)$"))
+        local key = r.item:match("^tag:(%x+)$")
+        if tier and ctx.level < tier then ctx.level = tier
+        elseif key then st.tags[key] = (st.tags[key] or 0)+1
+        elseif tier then table.remove(st.reserve, 1) goto continue end
+        debit = debit+r.cost
+        local n = (st.buys[#st.buys] and st.buys[#st.buys].n or 0)+1
+        st.buys[#st.buys+1] = {item=r.item, cost=r.cost, n=n}
+        while #st.buys > C.KEEP_BUYS do table.remove(st.buys, 1) end
+        table.remove(st.reserve, 1)
+        ::continue::
+    end
+    return debit
+end
+function C:itemName(item)
+    local tier = int(item:match("^permit(%d)$"))
+    if tier then return C.PERMITS[tier] and C.PERMITS[tier].name or item end
+    local key = item:match("^tag:(%x+)$")
+    return key and ((self.cat.fish[key] or key).." tag") or item
+end
+function C:reserved(st)
+    local n = 0
+    for _, r in ipairs(st.reserve) do n = n+r.cost end
+    return n
+end
+
+-- A legal keep of a protected species spends one tag. Returns st or nil, reason.
+function C:keep(st, key, legal, ctx)
+    if legal then
+        local ok, why = self:canLegal(key, ctx.level)
+        if not ok then return nil, why end
+        if self.protected[key] then
+            if (st.tags[key] or 0) < 1 then return nil, "Needs a "..self.cat.fish[key].." tag" end
+            st.tags[key] = st.tags[key]-1
+        end
+        return st
+    end
+    local ok, why = self:canDealer(key, ctx.rank)
+    if not ok then return nil, why end
+    return st
+end
+
+-- A committed sale. items: {{id=, key=, legal=}, ...} in receipt order. Delivers matching fish to
+-- the active order of that buyer, once per item id, and pays one bonus per completed order id.
+-- Returns st, bonus, notes.
+function C:settle(st, items, receipt, ctx)
+    local bonus, notes, delivered = 0, {}, 0
+    local seen = {}
+    for _, d in ipairs(st.deliver) do seen[d.id] = true end
+    for _, it in ipairs(items) do
+        local track = it.legal and "legal" or "dealer"
+        local o = st.orders[track]
+        local r = o.recipe and self.recipes[o.recipe]
+        if r and not seen[it.id] then
+            for i, f in ipairs(r.fish) do
+                if f.key == it.key and (o.progress[i] or 0) < f.count then
+                    o.progress[i] = (o.progress[i] or 0)+1
+                    seen[it.id] = true
+                    delivered = delivered+1
+                    st.deliver[#st.deliver+1] = {track=track, serial=o.serial, id=it.id, receipt=receipt}
+                    break
+                end
+            end
+        end
+    end
+    for _, track in ipairs(C.TRACKS) do
+        local o = st.orders[track]
+        local r = o.recipe and self.recipes[o.recipe]
+        if r and #self:missing(st, track) == 0 then
+            bonus = bonus+o.bonus
+            st.done[#st.done+1] = {track=track, serial=o.serial, recipe=r.id, receipt=receipt, bonus=o.bonus}
+            while #st.done > C.KEEP_DONE do table.remove(st.done, 1) end
+            notes[#notes+1] = track.." "..r.id.." complete +"..o.bonus
+            local kept = {}
+            for _, d in ipairs(st.deliver) do if d.track ~= track then kept[#kept+1] = d end end
+            st.deliver = kept
+            o.prev, o.recipe, o.progress, o.bonus = r.id, nil, {}, 0
+            o.serial, o.skips = o.serial+1, 0
+            o["until"] = st.clock+C.RANKS[ctx.rank].cool[track]
+        end
+    end
+    return st, bonus, notes, delivered
+end
+
+-- Preview of a sale before confirmation: how many items count toward an order and the bonus due.
+function C:preview(st, items)
+    local copy = self:parse(self:lines(st))
+    copy.clock = st.clock
+    local _, bonus, _, delivered = self:settle(copy, items, "preview", {rank=1})
+    return delivered, bonus
+end
+
+return C

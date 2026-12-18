@@ -64,24 +64,104 @@ function T.markers()
     end
     return wanted
 end
--- Game challenge targets in whole ounces. The premium is a Club trial rule.
-local targets={["Stoplight Parrotfish"]=32,["Channel Catfish"]=98,
-    ["Atlantic Spadefish"]=96,Permit=322,Cobia=337}
--- Cash prices. Keep in step with capabilities/trip/balance.py (MULT, PER_LB, DEALER, TROPHY).
--- Guide prices rank the species from $10 to $150. A sale pays guide x 6, $2 per whole pound,
--- a quarter of the base above the game's challenge weight, and the dealer 25% more off-book.
+-- LOOP2 career (career.lua): permits, harvest tags, variety ranks and two order tracks. Prices
+-- come from there and must match capabilities/trip/balance.py.
+local Career=assert(load(assert(vh.read_file("career.lua")),"=career.lua","t"))()
 T.base={}
-T.cash=#points.areas>0   -- open catalogue: every sale is paid into story cash
-local MULT,PER_LB=6,2
-function T.listed(key)
-    return (T.base[key] or 0)*MULT
+T.cash=true   -- every sale is paid into story cash
+-- The committed ledger lines, set by main.lua. The rank is read from them on every quote.
+T.lines=function() return {} end
+local function careerState()
+    local st=T.career:parse(T.lines() or {})
+    st.clock=math.max(st.clock,T.now())
+    return st
 end
+T.state=function() return careerState() end
+function T.rank() return T.career:rank(T.career:parse(T.lines() or {}).distinct) end
+function T.listed(key) return T.career and T.career:list(key) or 0 end
 function T.price(key,oz,legal)
-    if #points.areas==0 then return legal and 85 or 306 end
-    local list=T.listed(key)
-    local threshold=targets[cat.fish[key]]
-    local cash=list+(oz//16)*PER_LB+(threshold and oz>threshold and (list+2)//4 or 0)
-    return legal and cash or cash*5//4
+    return T.career:price(key,oz,legal,T.rank())
+end
+-- Lure classes the player can use. Small and medium saltwater are proven live (LOOP1 catches).
+-- Others count only when the inventory read shows the lure, so no order needs missing gear.
+local LURE_IDS={["small freshwater"]=0xFDFF976A,["medium freshwater"]=0xD6BB7C59,
+    ["large saltwater"]=0x145128D1,candy=0x4FFA2A05}
+local gearAt,gear=-1e9,nil
+function T.lures()
+    local now=vh.ticks()
+    if gear and now-gearAt<10000 then return gear end
+    gear={["small saltwater"]=true,["medium saltwater"]=true}
+    local ped=vh.native("PLAYER::PLAYER_PED_ID")
+    local inv=ped and vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED",ped)
+    if inv and inv~=0 then
+        for class,id in pairs(LURE_IDS) do
+            local n=vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID",inv,id,true)
+            if type(n)=="number" and n>0 then gear[class]=true end
+        end
+    end
+    gearAt=now
+    return gear
+end
+function T.ctx(base,st)
+    return {rank=st.rankNow,level=base.level,lures=T.lures()}
+end
+-- Active play time for cooldowns: advances only on frames in free roam, at most 1 s per frame,
+-- so pauses, menus and missions never run a cooldown down. Saved with the Club about once a minute.
+local active={ms=nil,last=nil,saved=0}
+function T.now()
+    if not active.ms then
+        active.ms=T.career and T.career:parse(T.lines() or {}).clock or 0
+        active.saved=active.ms
+    end
+    return active.ms
+end
+function T.tick()
+    local now=vh.ticks()
+    T.now()
+    if active.last and clear then
+        local d=now-active.last
+        if d>0 and d<=1000 then active.ms=active.ms+d end
+    end
+    active.last=now
+end
+function T.clockDue() return T.now()-active.saved>=60000 end
+function T.held(pending)
+    return math.min(pending,T.career:reserved(careerState()))
+end
+-- Counter preview: what this sale does to the orders and any saved purchase, before confirming.
+function T.saleLines(q,state)
+    local st=careerState()
+    local byId={}
+    for _,e in ipairs(state and state.cooler or {}) do byId[e.id]=e end
+    local items={}
+    for _,it in ipairs(q.items or {}) do
+        local e=byId[it.id]
+        if e then items[#items+1]={id=e.id,key=e.key,legal=e.legal} end
+    end
+    local delivered,bonus=T.career:preview(st,items)
+    local out={}
+    if delivered>0 then
+        local names={}
+        for _,track_ in ipairs(Career.TRACKS) do
+            local o=st.orders[track_]
+            if o.recipe then names[#names+1]=T.career.recipes[o.recipe].name end
+        end
+        out[#out+1]=delivered.." fish count toward "..table.concat(names," and ")
+    end
+    if bonus>0 then out[#out+1]="Order complete: bonus +"..T.money(bonus) end
+    local pending=(state and state.pending or 0)+(q.credit or 0)+bonus
+    local copy=T.career:parse(T.career:lines(st))
+    local ctx={level=state and state.level or 1}
+    local debit=T.career:fund(copy,ctx,pending)
+    for _,b in ipairs(copy.buys) do
+        local seen=false
+        for _,old in ipairs(st.buys) do if old.n==b.n then seen=true end end
+        if not seen then out[#out+1]="Pays saved "..T.career:itemName(b.item).." -"..T.money(b.cost) end
+    end
+    local held=math.min(pending-debit,T.career:reserved(copy))
+    if held>0 then out[#out+1]="Keeps "..T.money(held).." saved for "..T.career:itemName(copy.reserve[1].item) end
+    out[#out+1]="Then pays "..T.money(pending-debit-held).." into your wallet"
+    return out
 end
 function T.configure(c)
     cat=c
@@ -94,18 +174,19 @@ function T.configure(c)
         if cat.fish[p.key]=="Stoplight Parrotfish" then points.free=p end
         if cat.fish[p.key]=="Atlantic Spanish Mackerel" then points.paid=p end
     end
+    -- The career prices from the guide dollars and real tiers. The shop sees the legal list.
+    local guide={}
     for key,g in pairs(cat.guide) do
         T.base[key]=T.base[key] or g.price
-        g.tier=1
-        g.price=#points.areas>0 and T.listed(key) or 85
+        guide[key]={tier=g.tier,price=T.base[key],lure=g.lure,spot=g.spot}
     end
+    T.career=Career.new({fish=cat.fish,guide=guide})
+    cat.trip.career=T.career
+    for key,g in pairs(cat.guide) do g.price=T.career:list(key) end
 end
 function T.buyer(id)
     if site==id then return end
     site=id
-    if #points.areas==0 then
-        for _,g in pairs(cat.guide) do g.price=id=="port_gellhorn" and 306 or 85 end
-    end
 end
 function T.accept(e)
     return not e.id:match("^legacy:") and
@@ -114,8 +195,24 @@ end
 function T.owned(lines)
     for _,line in ipairs(lines) do if line=="trip lead "..T.cost then return true end end
 end
+-- main.lua rebuilds club.txt from its own fields. Career lines are carried over from the
+-- committed revision unchanged, except the active clock and the highest rank seen.
 function T.copyLead(view,lines)
-    if view and T.owned(view.club) then lines[#lines+1]="trip lead "..T.cost end
+    if not view then return end
+    if T.owned(view.club) then lines[#lines+1]="trip lead "..T.cost end
+    local st=T.career:parse(view.club)
+    local distinct=0
+    for _,line in ipairs(lines) do if line:match("^fish %x+ ") then distinct=distinct+1 end end
+    local rank=T.career:rank(distinct)
+    if rank>st.rank then
+        local r=Career.RANKS[rank]
+        vh.log("Career rank",r.name,"first reached",distinct,"species, dealer bid",r.dealer.."%","dealer tier",r.dealerTier)
+        vh.notify("Rank up: "..r.name..". Dealer bids now "..r.dealer.."% of list")
+        st.rank=rank
+    end
+    st.clock=math.max(st.clock,T.now())
+    active.saved=st.clock
+    for _,line in ipairs(T.career:lines(st)) do lines[#lines+1]=line end
 end
 
 -- Require one fresh, contiguous journal event. A backlog at mod load never creates stock.
@@ -144,7 +241,6 @@ vh.club_evidence={
 -- The rod is Equipment 3/3 on the tested checkpoint. Neither spawned hull supplies one.
 -- Never move a story vehicle. Only a trial spawn may be recalled at Isla.
 local model=0x1894B0C683E7E218 -- Squalo
-local attempted=false
 local function moor()
     local dock=points.dock
     if not clear or not pos or distance(dock)>85 or not freeRoam() then return vh.notify("Return to the starting pier") end
@@ -234,7 +330,7 @@ local function giveLure()
     vh.log("Trip lure request",tostring(before),lureCounts())
     lureCheck={before=before,at=vh.ticks()+2000}
 end
-local nextUpdate,lastFlow,nextFlow=0,nil,0
+local nextUpdate,lastFlow,nextFlow,nextCool,nextCash,lastCash=0,nil,0,0,0,nil
 local nextScan=0
 local function scan(now)
     if not sonar or now<nextScan then return end
@@ -269,11 +365,6 @@ function T.poll()
             or "Lure count unchanged ("..tostring(after)..")")
         lureCheck=nil
     end
-    if not attempted and clear and distance(points.dock)<65 and distance(points.dock)>9 then
-        attempted=true
-        local ok,err=pcall(moor)
-        if not ok then vh.log("Loaner unavailable",tostring(err)) end
-    end
     if boat and vh.native("ENTITY::DOES_ENTITY_EXIST",boat) and vh.model_key(boat)==model then
         points.boat=vh.native("ENTITY::GET_ENTITY_COORDS",boat,true)
     else
@@ -283,6 +374,20 @@ function T.poll()
     if target=="boat" and points.boat and distance(points.boat)<4 and distance(points.dock)<85
         and vh.native("PED::IS_PED_IN_ANY_VEHICLE",ped,false,false,false) then
         track("free")
+    end
+    -- Refresh the phone when the wallet changes (cash shown, payout room).
+    if vh.ticks()>=nextCash then
+        nextCash=vh.ticks()+2000
+        local c=wallet()
+        if c~=lastCash then lastCash=c; return true end
+    end
+    -- Refresh the phone while an order cooldown counts down, and once when it ends.
+    if T.career and vh.ticks()>=nextCool then
+        nextCool=vh.ticks()+5000
+        local st=careerState()
+        local waiting=false
+        for _,o in pairs(st.orders) do if o["until"]>st.clock-5000 and o["until"]>0 then waiting=true end end
+        if waiting then return true end
     end
     if vh.ticks()>=nextUpdate then
         nextUpdate=vh.ticks()+4000
@@ -575,34 +680,180 @@ function T.choice(offer,blocked)
     q.last=input
     local run,id,t,legal=input:match("^(%d+) (%d+) (%d+) ([01]) %d+ %d+ %d+\n$")
     if run~=session or tonumber(id)~=offer.landing or now<tonumber(t) or now-tonumber(t)>500 then return end
-    if blocked or not clear or q.reason then return vh.notify(q.reason or "Free roam required") end
+    local why=q.reason or (legal=="1" and q.legalWhy or legal=="0" and q.dealerWhy)
+    if blocked or not clear or why then return vh.notify(why or "Free roam required") end
     quick=nil
     local commit=legal=="1" and q.legal or q.dealer
     return function() commit(input) end
 end
+
+-- Player phone ---------------------------------------------------------------------------------
+local function money(n)
+    local s=tostring(math.floor(n))
+    while true do
+        local a,b=s:gsub("^(%d+)(%d%d%d)","%1,%2")
+        s=a
+        if b==0 then return "$"..s end
+    end
+end
+T.money=money
+local function weight(oz)
+    if oz<16 then return oz.." oz" end
+    return (oz//16).." lb "..(oz%16).." oz"
+end
+local SHORT={["Atlantic Spanish Mackerel"]="Spanish Mackerel",["Stoplight Parrotfish"]="Parrotfish",
+    ["Northern Red Snapper"]="Red Snapper",["Littlehead Porgy"]="Porgy",["Bluestriped Grunt"]="Grunt",
+    ["Spotted Moray Eel"]="Moray Eel",["Yellowtail Snapper"]="Yellowtail",["Atlantic Spadefish"]="Spadefish"}
+local function fishList(list,short)
+    local out={}
+    for _,f in ipairs(list) do
+        local name=cat.fish[f.key]
+        out[#out+1]=(f.left or f.count).." "..(short and SHORT[name] or name)
+    end
+    local text=table.concat(out," + ")
+    if not short and #text>34 then return fishList(list,true) end
+    return text
+end
+local function clockText(ms)
+    local sec=math.max(0,ms//1000)
+    return ("%d:%02d"):format(sec//60,sec%60)
+end
+-- Why each keep class is refused for this catch now, or nil.
+local function keepReasons(s,st,key)
+    local ctx=T.ctx(s,st)
+    local _,legalWhy=T.career:keep(T.career:parse(T.career:lines(st)),key,true,ctx)
+    local _,dealerWhy=T.career:keep(st,key,false,ctx)
+    return legalWhy,dealerWhy
+end
+-- Fishing Debug: a separate, opt-in ViceMenu page. Nothing here is reachable from the phone.
+local debugPage,debugOn
+local function debugBuild()
+    if not debugPage then return end
+    debugPage:clear()
+    debugPage:info("Testing tools for the disposable trial. Not part of the player flow.")
+    debugPage:toggle("Enable debug tools",debugOn==true,function(on)
+        debugOn=on
+        vh.log("Fishing Debug",on and "enabled" or "disabled")
+        debugBuild()
+    end)
+    if not debugOn then return end
+    local function act(label,fn)
+        debugPage:action(label,function()
+            local ok,err=pcall(fn)
+            if not ok then vh.log("Fishing Debug failed",label,tostring(err)) end
+            debugBuild()
+        end)
+    end
+    act("Spawn "..fastModels[fastPick][2].." ahead",spawnFast)
+    act("Switch quick boat to "..fastModels[fastPick%#fastModels+1][2],function() fastPick=fastPick%#fastModels+1 end)
+    act(boat and "Recall empty Squalo to Isla" or "Borrow Squalo at Isla",moor)
+    act("Large saltwater lure grant attempt (not a working unlock)",giveLure)
+    act((sonar and "Hide" or "Show").." sonar fish pings",function()
+        sonar=not sonar
+        echoes,nextScan={},0
+        vh.log("Trip sonar",tostring(sonar))
+    end)
+    act("Area marker style: "..({"Centre","Plain","Radar"})[look],function()
+        look=look%#looks+1
+        if areaTarget then track(areaTarget) end
+    end)
+    act("Track Isla pier",function() track("dock") end)
+    if points.boat then act("Track Squalo",function() track("boat") end) end
+end
+function T.debug()
+    if debugPage or not vh.page then return end
+    debugPage=vh.page("Fishing Debug")
+    debugBuild()
+end
+
 function T.phone(view,offer,minute,add,button,change,consume,payout)
     local s=view.state
-    local paid=T.owned(view.club)
+    local st=careerState()
+    local rank=st.rankNow
+    local R=Career.RANKS[rank]
     local cash=wallet()
-    add("# CASH ON YOU")
-    add("$"..tostring(cash or "?"))
-    add("# COOLER")
-    add(#s.cooler.." of "..s.capacity.." fish")
-    add("# LAST CATCH")
-    add(view.club[2]~="Practice only" and view.club[2] or "None yet")
-    add("# FISHING XP")
-    add(tostring(s.total*10))
-    local lures=lureCount()
-    add("# LARGE SALTWATER LURE")
-    add(lures and lures>0 and "Owned" or "Not owned")
-    if s.claim~="idle" then add("Paying sale into wallet...")
-    elseif s.pending>0 and #points.areas>0 then
-        button("payout","Pay $"..s.pending.." into wallet",payout)
+    local held=math.min(s.pending,T.career:reserved(st))
+    local function act(op) return function() change(op) end end
+    local function route(id,name)
+        button("go_"..id,(target==id and "Tracking " or "Track ")..name..nav(id),function() track(id) end)
     end
+    -- What each order needs and what the cooler already holds for it.
+    local orders={}
+    for _,track_ in ipairs(Career.TRACKS) do
+        local o=st.orders[track_]
+        local r=o.recipe and T.career.recipes[o.recipe]
+        local entry={track=track_,o=o,r=r,missing=T.career:missing(st,track_)}
+        if r then
+            local have,need={},{}
+            for _,e in ipairs(s.cooler) do
+                if e.legal==(track_=="legal") then have[e.key]=(have[e.key] or 0)+1 end
+            end
+            for _,m in ipairs(entry.missing) do
+                local left=math.max(0,m.left-(have[m.key] or 0))
+                if left>0 then need[#need+1]={key=m.key,left=left} end
+            end
+            entry.need=need
+            local done=0
+            for i=1,#r.fish do done=done+(o.progress[i] or 0) end
+            entry.done,entry.total=done,T.career:total(r)
+        else
+            entry.offer,entry.why,entry.wait=T.career:offer(st,track_,T.ctx(s,st))
+        end
+        orders[track_]=entry
+    end
+    -- Cooler value at each buyer, priced as the counter will.
+    local legalValue,dealerValue,legalN,dealerN=0,0,0,0
+    for _,e in ipairs(s.cooler) do
+        if e.legal then legalValue=legalValue+T.price(e.key,e.oz,true); legalN=legalN+1
+        else dealerValue=dealerValue+T.price(e.key,e.oz,false); dealerN=dealerN+1 end
+    end
+
+    -- main.lua opens the body with @Overview.
+    add("# CASH ON YOU  /  UNPAID")
+    local unpaid=s.claim~="idle" and "paying..." or held>0 and money(s.pending).." (saving)" or money(s.pending).." unpaid"
+    add((cash and money(cash) or "$?").."  /  "..unpaid)
+    add("# COOLER  /  RANK")
+    add(#s.cooler.." of "..s.capacity.." fish  /  "..R.name)
+    add("# NEXT OBJECTIVE")
+    local lines={}
+    local nextKey
     if offer then
-        add("# KEEP / "..cat.fish[offer.key])
-        add("Release in game first")
-        button("release","Release / no stock",function() consume(); vh.log("Trip release",offer.landing) end)
+        lines={"Keep or release your "..cat.fish[offer.key],"Native prompt: A Store / X Off-book","B releases. Choose within 90 s"}
+    elseif #s.cooler>=s.capacity then
+        lines={"Cooler full: sell before fishing on",legalN>0 and ("Clubhouse "..money(legalValue).." for "..legalN) or "No legal fish aboard",
+            dealerN>0 and ("Dealer 9 "..money(dealerValue).." for "..dealerN) or "No off-book fish aboard"}
+    else
+        for _,track_ in ipairs(Career.TRACKS) do
+            local e=orders[track_]
+            if e.r and #lines==0 then
+                if #e.need>0 then
+                    nextKey=e.need[1].key
+                    lines={(track_=="legal" and "Legal" or "Dealer").." · "..e.r.name.."  "..e.done.."/"..e.total,
+                        "Need "..fishList(e.need),Career.BUYER[track_].." pays +"..money(e.o.bonus).." bonus"}
+                else
+                    lines={"Deliver "..e.r.name.." at "..Career.BUYER[track_],"All fish are in your cooler",
+                        "Bonus +"..money(e.o.bonus).." on completion"}
+                end
+            end
+        end
+        if #lines==0 and #s.cooler>0 then
+            lines={"Sell "..#s.cooler.." fish",legalN>0 and ("Clubhouse "..money(legalValue).." legal") or "Nothing for the Clubhouse",
+                dealerN>0 and ("Dealer 9 "..money(dealerValue).." off-book") or "Nothing for Dealer 9"}
+        elseif #lines==0 then
+            local l,d=orders.legal.offer,orders.dealer.offer
+            if l or d then
+                lines={"Pick an order on the Orders tab",l and ("Legal: "..l.name.." +"..money(T.career:bonus("legal",l,rank))) or "Legal: none right now",
+                    d and ("Dealer: "..d.name.." +"..money(T.career:bonus("dealer",d,rank))) or "Dealer: none right now"}
+            else
+                lines={"Catch any fish and sell it","Parrotfish bite at the home pier","Both buyers pay without an order"}
+            end
+        end
+    end
+    for i=1,3 do add(lines[i] or "") end
+    add(offer and ("# KEEP  /  "..cat.fish[offer.key]) or "# LAST CATCH")
+    add(offer and weight(offer.oz) or (view.club[2]~="Practice only" and view.club[2] or "None yet"))
+    if offer then
+        local legalWhy,dealerWhy=keepReasons(s,st,offer.key)
         local function keep(legal,close)
             return function(request)
                 consume()
@@ -612,105 +863,190 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
                     catch={session=session,landing=id,key=offer.key,oz=offer.oz},
                     ctx={owner=s.owner,session=session,minute=minute,area={session=session,landing=id,permitted=true}}}
                 if ok then
-                    if close then
-                        vh.write_file("trip-close.txt",request)
-                    end
+                    if close then vh.write_file("trip-close.txt",request) end
                     if not areaTarget or #s.cooler+1>=s.capacity then track(legal and "shop" or "dealer9") end
-                    if close then vh.notify(legal and "Stored in Club cooler" or "Stored off-book") end
+                    if close then vh.notify(legal and "Stored legally for the Clubhouse" or "Stored off-book for Dealer 9") end
                 end
             end
         end
         local reason=#s.cooler>=s.capacity and "Cooler full"
-            or s.level==0 and "No fishing licence"
+            or s.level==0 and "No fishing pass"
             or not minute and "Clock unavailable"
-            or minute>=s.expiry and "Licence expired"
+            or minute>=s.expiry and "Pass expired"
             or not clear and "Free roam required"
+            or (legalWhy and dealerWhy) and legalWhy
+        local legalPrice,dealerPrice=T.price(offer.key,offer.oz,true),T.price(offer.key,offer.oz,false)
         if not offer.quick then
             offer.quick=true
-            vh.write_file("trip-offer.txt",session.." "..offer.landing.." "..offer.untilTick.." "..(reason and "1" or "0").."\n")
-            vh.notify(reason or "A Store   /   X Off-book   /   B Release")
+            local lock=reason and 1 or legalWhy and 2 or dealerWhy and 3 or 0
+            vh.write_file("trip-offer.txt",session.." "..offer.landing.." "..offer.untilTick.." "..lock.."\n")
+            vh.notify(reason or legalWhy and (legalWhy..": X Off-book "..money(dealerPrice).." / B Release")
+                or dealerWhy and ("A Store "..money(legalPrice).." / "..dealerWhy.." / B Release")
+                or ("A Store "..money(legalPrice).." / X Off-book "..money(dealerPrice).." / B Release"))
+            vh.log("Trip offer",offer.landing,offer.key,offer.oz,"lock",lock,legalPrice,dealerPrice,legalWhy or "-",dealerWhy or "-")
             quick={offer=offer,legal=keep(true,true),dealer=keep(false,true),
-                reason=reason,untilTick=offer.untilTick}
+                reason=reason,legalWhy=legalWhy,dealerWhy=dealerWhy,untilTick=offer.untilTick}
         end
-        if not reason then
-            button("legal","Legal keep / $"..T.price(offer.key,offer.oz,true),keep(true))
-            button("dealer","Off-book keep / $"..T.price(offer.key,offer.oz,false),keep(false))
-        else add(reason) end
+        if not reason and not legalWhy then button("legal","Keep legal (Clubhouse "..money(legalPrice)..")",keep(true)) end
+        if not reason and not dealerWhy then button("dealer","Keep off-book (Dealer 9 "..money(dealerPrice)..")",keep(false)) end
+        if reason or legalWhy then add("!|Keep legal   /   "..(reason or legalWhy)) end
+        button("release","Release (no stock)",function() consume(); vh.log("Trip release",offer.landing) end)
     end
-    local function route(id,name)
-        button(id,(target==id and "> " or "")..name..nav(id),function() track(id) end)
+    if s.claim=="idle" and s.pending-held>0 then
+        local room=cash and math.max(0,20000-cash) or 0
+        if room>0 then button("payout","Pay "..money(math.min(room,s.pending-held)).." into wallet",payout)
+        else add("!|Pay into wallet   /   Wallet full at $20,000") end
     end
-    add("@Navigate")
-    add("# DIRECT BEARING / NO GPS")
-    route("free","Parrotfish")
-    route("shop","1 Clubhouse")
-    route("dealer9","9 Dealer")
-    route("home","Home pier")
-    if points.boat then route("boat","Squalo") end
-    route("dock","Isla pier")
+    if nextKey then
+        for i,p in ipairs(points.areas) do
+            if p.key==nextKey then button("next","Mark next fish area: "..cat.fish[nextKey],function() track("area_"..i) end) end
+        end
+    end
+    route("shop","Clubhouse")
+    route("dealer9","Dealer 9")
+    route("home","home pier")
     if target then button("hide","Hide marker",function() track(nil) end) end
-    add("# FAST BOAT")
-    button("fast","Spawn "..fastModels[fastPick][2].." ahead",function() local ok,err=pcall(spawnFast); if not ok then vh.log("Trip fast boat failed",tostring(err)) end end)
-    button("fastpick","Switch to "..fastModels[fastPick%#fastModels+1][2],function() fastPick=fastPick%#fastModels+1 end)
-    add("# LARGE LURE TEST")
-    button("lure","Get Large saltwater lure",function() local ok,err=pcall(giveLure); if not ok then vh.log("Trip lure failed",tostring(err)) end end)
-    if pos and distance(points.dock)<85 then
-        button("recover",boat and "Recall empty loaner" or "Borrow Squalo",function()
-            local ok,err=pcall(moor)
-            if not ok then vh.log("Loaner unavailable",tostring(err)) end
-        end)
+
+    add("@Orders")
+    for _,track_ in ipairs(Career.TRACKS) do
+        local e=orders[track_]
+        local label=track_=="legal" and "LEGAL" or "DEALER"
+        local buyer=Career.BUYER[track_]:upper()
+        if e.r then
+            add("# "..label.."  /  "..buyer.."  /  +"..money(e.o.bonus))
+            add(e.r.name.."  "..e.done.." of "..e.total.." delivered")
+            add("# STILL TO CATCH")
+            add(#e.need>0 and fishList(e.need) or "Nothing. Sell at "..Career.BUYER[track_])
+        elseif e.offer then
+            local bonus=T.career:bonus(track_,e.offer,rank)
+            add("# "..label.." OFFER  /  "..buyer.."  /  +"..money(bonus))
+            add(e.offer.name.."  ("..T.career:total(e.offer).." fish)")
+            add("# WANTS")
+            add(fishList(e.offer.fish))
+        else
+            add("# "..label.."  /  "..buyer)
+            add(e.why=="cooldown" and ("Next order in "..clockText(e.wait)) or "No order fits your gear yet")
+            add("# MEANWHILE")
+            add(e.why=="cooldown" and "Ordinary sales pay as usual" or "Rank up or buy a permit")
+        end
     end
+    local nextRank=Career.RANKS[rank+1]
+    add("# RANK  /  "..R.name:upper().."  /  DEALER "..R.dealer.."%")
+    add(nextRank and (st.distinct.." species / "..(nextRank.species-st.distinct).." more for "..nextRank.name) or (st.distinct.." species / top rank"))
+    for _,track_ in ipairs(Career.TRACKS) do
+        local e=orders[track_]
+        local who=track_=="legal" and "legal" or "dealer"
+        if e.r then
+            for i,p in ipairs(points.areas) do
+                if e.need[1] and p.key==e.need[1].key then
+                    button("next_"..who,"Mark next "..who.." fish: "..cat.fish[p.key],function() track("area_"..i) end)
+                end
+            end
+            button("drop_"..who,"Abandon "..e.r.name.." ("..e.done.."/"..e.total..", bonus lost)",
+                act{kind="career",track=track_,recipe=e.r.id,op="abandon"})
+        elseif e.offer then
+            button("take_"..who,"Accept "..who..": "..e.offer.name,act{kind="career",track=track_,recipe=e.offer.id,op="accept"})
+            button("skip_"..who,"Skip "..who.." offer (free)",act{kind="career",track=track_,recipe=e.offer.id,op="skip"})
+        end
+    end
+    route("shop","Clubhouse")
+    route("dealer9","Dealer 9")
+
+    add("@Cooler")
+    add("# COOLER  /  "..#s.cooler.." of "..s.capacity)
+    add(#s.cooler==0 and "Empty. Catch, then press A or X to keep" or
+        (money(legalValue).." Clubhouse  /  "..money(dealerValue).." Dealer 9"))
+    add("# FISH ABOARD")
+    local wanted={}
+    for _,track_ in ipairs(Career.TRACKS) do
+        for _,m in ipairs(orders[track_].missing) do wanted[(track_=="legal" and "L" or "D")..m.key]=m.left end
+    end
+    for _,e in ipairs(s.cooler) do
+        local tag=e.legal and "L" or "D"
+        local order=(wanted[tag..e.key] or 0)>0
+        if order then wanted[tag..e.key]=wanted[tag..e.key]-1 end
+        add((e.legal and "Legal " or "Off-book ")..cat.fish[e.key].."  "..weight(e.oz).."  "..money(T.price(e.key,e.oz,e.legal))..(order and "  order" or ""))
+    end
+    local sold=0
+    for _,r in ipairs(s.receipts) do sold=sold+r.credit end
+    add("# SOLD "..money(sold).."  /  UNPAID "..money(s.pending))
+    for i=#s.receipts,math.max(1,#s.receipts-2),-1 do
+        local r=s.receipts[i]
+        add("Sale "..r.id:match("(%d+)$").."  +"..money(r.credit).."  /  "..#r.items.." fish")
+    end
+    for i=#st.done,math.max(1,#st.done-1),-1 do
+        local d=st.done[i]
+        local r=T.career.recipes[d.recipe]
+        add("Order "..(r and r.name or d.recipe).."  bonus +"..money(d.bonus))
+    end
+    if s.claim=="idle" and s.pending-held>0 and cash and cash<20000 then
+        button("payout2","Pay "..money(math.min(20000-cash,s.pending-held)).." into wallet",payout)
+    end
+
+    add("@Licence")
+    add("# YOUR PERMIT")
+    add(Career.PERMITS[math.max(1,s.level)].name..": legal tier "..(s.level<=1 and "1 fish" or s.level==2 and "1-2 fish" or "1-3 fish"))
+    local nextPermit=Career.PERMITS[s.level+1]
+    add("# NEXT PERMIT")
+    add(nextPermit and (nextPermit.name.." "..money(nextPermit.cost)..": legal tier "..(s.level+1)) or "All permits held")
+    add("# HARVEST TAGS  /  ONE PER LEGAL KEEP")
+    local tags={}
+    for key in pairs(T.career.protected) do
+        if (st.tags[key] or 0)>0 then tags[#tags+1]=(SHORT[cat.fish[key]] or cat.fish[key]).." "..st.tags[key] end
+    end
+    table.sort(tags)
+    add(#tags>0 and table.concat(tags,"  /  ") or "None. Protected fish need a tag")
+    add("# NO LEGAL TAG  /  DEALER ONLY")
+    local banned={}
+    for key in pairs(T.career.prohibited) do banned[#banned+1]=SHORT[cat.fish[key]] or cat.fish[key] end
+    table.sort(banned)
+    add(table.concat(banned,", "))
+    add("# SAVING FROM SALES")
+    if #st.reserve>0 then
+        local r=st.reserve[1]
+        add(T.career:itemName(r.item).."  "..money(math.min(s.pending,r.cost)).." of "..money(r.cost))
+    else add("Nothing reserved. Sales pay out in full") end
+    local function offerItem(item,label)
+        local cost,why=T.career:cost(st,item,T.ctx(s,st))
+        for _,r in ipairs(st.reserve) do
+            if r.item==item then
+                button("cancel_"..item,"Stop saving for "..label.."  (pays out)",act{kind="career",item=item,op="cancel"})
+                return
+            end
+        end
+        if not cost then return end
+        local text=(s.pending>=cost and "Buy " or "Save sales for ")..label.." "..money(cost)
+        button("buy_"..item,text,act{kind="career",item=item,op="reserve"})
+    end
+    if nextPermit then offerItem("permit"..(s.level+1),nextPermit.name) end
+    local prot={}
+    for key in pairs(T.career.protected) do prot[#prot+1]=key end
+    table.sort(prot,function(a,b) return cat.fish[a]<cat.fish[b] end)
+    for _,key in ipairs(prot) do
+        if T.career:catchable(key,T.lures()) then offerItem("tag:"..key,cat.fish[key].." tag") end
+    end
+
     if #points.areas>0 then add("@Catalogue") end
     for i,p in ipairs(points.areas) do
         local id="area_"..i
-        add(">"..cat.fish[p.key])
-        add("# LURE")
-        add(p.lure)
+        local key=p.key
+        add(">"..cat.fish[key])
+        add("# LURE  /  RULE")
+        local tag=T.career:tagCost(key)
+        local rule=T.career.prohibited[key] and "Dealer only" or tag and ("Tag "..money(tag))
+            or (T.career:tier(key)>s.level and Career.PERMITS[T.career:tier(key)].name) or "Free to keep"
+        add(p.lure.."  /  "..rule)
         add("# FISHING HOTSPOT")
         add(p.guide)
+        add("# AREA")
         add(("%.0f m radius"):format(p.radius)..nav(id))
-        add("# CASH PRICE")
-        local list=T.listed(p.key)
-        add(("$%d legal / $%d dealer"):format(list,list*5//4))
-        local limit=targets[cat.fish[p.key]]
-        add("+$2 per lb"..(limit and (" / +$%d over %d lb %d oz"):format((list+2)//4,limit//16,limit%16) or ""))
+        add("# CASH  LEGAL  /  DEALER")
+        local legal=T.career.prohibited[key] and "none" or money(T.price(key,0,true))
+        add(legal.."  /  "..money(T.price(key,0,false)).."  +$2/lb")
         button(id,areaTarget==id and "Clear area" or "Mark location",function()
             if areaTarget==id then track(nil) else track(id) end
         end)
     end
-    -- Old trials retain paid entitlements. All areas are free in the open catalogue.
-    if #points.areas==0 then
-        add("@Leads")
-        if paid then route("paid","Mackerel")
-        elseif s.pending>=T.cost then button("buy","Buy Mackerel lead / $"..T.cost,function() change{kind="lead"} end) end
-    end
-    add("@Stock")
-    local sold=0
-    for _,r in ipairs(s.receipts) do sold=sold+r.credit end
-    add("# SOLD  $"..sold.."   /   UNPAID  $"..s.pending)
-    for i=#s.receipts,math.max(1,#s.receipts-2),-1 do
-        local r=s.receipts[i]
-        add("Sale "..r.id:match("(%d+)$").."  +$"..r.credit.."  /  "..#r.items.." fish")
-    end
-    for _,e in ipairs(s.cooler) do add((e.legal and "Legal " or "Off-book ")..cat.fish[e.key]) end
-    if vh.read_file("trip.on") then
-        add("@Sonar")
-        add("# NATIVE MAP")
-        button("look","Area style / "..({"Centre","Plain","Radar"})[look],function()
-            look=look%#looks+1
-            if areaTarget then track(areaTarget) end
-        end)
-        add("# NEARBY FISH / 80 m")
-        add("Up to 3 fishing pings")
-        add("Only recent sightings")
-        add("Unseen fish may still bite")
-        button("scan",sonar and "Hide fish pings" or "Show fish pings",function()
-            sonar=not sonar
-            echoes,nextScan={},0
-            vh.log("Trip sonar",tostring(sonar))
-        end)
-    end
-
 end
 vh.club_supplier=points.shop
 vh.club_fixture=true

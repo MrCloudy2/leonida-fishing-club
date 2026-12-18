@@ -50,9 +50,9 @@ int main() {
     uint64_t cells[5]{};
     NativeContext ctx{cells,5};
     Slot make{create},release{flag},hide{screen};
-    auto open=[&](uint64_t id,uint64_t first=10,uint64_t second=20,bool locked=false) {
+    auto open=[&](uint64_t id,uint64_t first=10,uint64_t second=20,int locked=0) {
         sequence=id;
-        offer="7 "+std::to_string(id)+" "+std::to_string(clockMs+90000)+(locked?" 1":" 0");
+        offer="7 "+std::to_string(id)+" "+std::to_string(clockMs+90000)+" "+std::to_string(locked);
         cells[0]=0x7FBDC842;cells[3]=first;cells[4]=second;
         observe(&ctx,&make);
     };
@@ -100,7 +100,7 @@ int main() {
     open(12);ack=request();tick();clockMs+=151;assert(passes());tick();assert(!clears);
 
     const int before=requests;
-    open(13,10,20,true);
+    open(13,10,20,1);
     for(int b:{0,0x1000,0,0x4000,0}) {buttons=b;tick();}
     assert(disabled==1 && requests==before && storePrompt && !tripBackUntil);
     buttons=0x2000;tick();assert(!storePrompt && passes());
@@ -116,6 +116,21 @@ int main() {
     assert(passes(11,20) && passes(10,22) && !passes());
     tick();tick();assert(clears==1 && !tripBackUntil && passes());
 
+    // LOOP2: a legal-only refusal (no tag, prohibited) still takes X; an off-book refusal takes A.
+    {
+        open(30,10,20,2);
+        const int r0=requests;
+        for(int b:{0,0x1000,0}) {buttons=b;tick();}
+        assert(requests==r0 && storePrompt && disabled==1);
+        buttons=0x4000;tick();assert(requests==r0+1 && std::string(active.request).find(" 0 ")!=std::string::npos);
+        buttons=0;close();
+        open(31,10,20,3);
+        const int r1=requests;
+        for(int b:{0,0x4000,0}) {buttons=b;tick();}
+        assert(requests==r1 && storePrompt);
+        buttons=0x1000;tick();assert(requests==r1+1);
+        buttons=0;close();tick();
+    }
     // Snap probe: the flag call is recorded only while hooked; tension keeps its peak.
     snap::enabled=true;
     assert(passes() && snap::head==0);
