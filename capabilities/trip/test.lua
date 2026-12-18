@@ -127,7 +127,7 @@ if files["phone.txt"]:find("@Catalogue") then
     assert(vh.club_trip.price("55583DCC6F7F4F4D",32,true)==76)
     assert(vh.club_trip.price("55583DCC6F7F4F4D",33,true)==94)
     assert(vh.club_trip.price("55583DCC6F7F4F4D",24,false)==92)
-    assert(files["phone.txt"]:find("$72 legal / $90 dealer",1,true) and files["phone.txt"]:find("WALLET   $1000",1,true))
+    assert(files["phone.txt"]:find("$72 legal / $90 dealer",1,true) and files["phone.txt"]:find("# CASH ON YOU\n$1000",1,true) and files["phone.txt"]:find("0 of 6 fish",1,true))
     local loaners=spawns;press("fast");assert(spawns==loaners+1 and logged("Trip fast boat Dinghy 1002"))
     press("fast");assert(spawns==loaners+1)   -- an empty fast boat is moved, never duplicated
     press("lure");settle(12);assert(lures==1 and logged("Trip lure count 0 1"))
