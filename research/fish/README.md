@@ -88,7 +88,11 @@ Shared function 0x723073 rolls the weight of a hooked fish:
 2. It asks two helpers (0x4531DD, 0x453342) for the lower and upper bound. Both start from the species range. They change it when the player is in the hotspot and at dawn (05:00–09:00) or dusk (17:00–21:00) on the game clock. One branch returns the maximum × 0.97, a near-trophy floor.
 3. It rolls between the bounds.
 
-The exact branch arithmetic is **not decoded yet**. The trial logs the clock and position of every fight in `catch-context.txt` to settle it.
+The exact branch arithmetic is **not decoded yet**. The trial logs the clock and position of every fight in `catch-context.txt` to settle it. Live evidence so far:
+
+- **Inside the species hotspot.** Three Yellowtail Snapper from the island reef, which lies inside the Yellowtail hotspot, weighed 1.02, 1.08 and 1.11 kg. All three are in the top quarter of the 0.4–1.2 kg range, as the decoded lower bound, maximum − range / 4, predicts.
+- **Outside every hotspot, at night.** Four fish caught at the pier between 22:15 and 01:07 game time sat at 10–35 % of their range.
+- **Dawn and dusk.** Not tested yet.
 
 There is no separate trophy species. A trophy is the same model rolled near the top of its range, and its fight is harder by the formula above.
 
