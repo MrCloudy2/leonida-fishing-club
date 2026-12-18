@@ -320,14 +320,17 @@ end
 -- lure class matches the lure in use (VI_CREATE_PED_ASYNC). So the spawns around the cast
 -- (spawns.txt, fight.inc) are what bites now, and the other ambient fish nearby (sonar.txt,
 -- sonar.inc) are what another lure would bring. Shown only while the lure is out.
-local A={next=0,bite={},other={},lure=nil}
+local A={next=0,bite={},other={},lure=nil,cast=0,seen=0}
 local function near(x,y,r) return pos and (tonumber(x)-pos.x)^2+(tonumber(y)-pos.y)^2<=r^2 end
 function T.around(now)
+    -- A new cast starts when the panel was not drawn for a while: only its own spawns count.
+    if now-A.seen>1500 then A.cast=now; A.next=0 end
+    A.seen=now
     if now>=A.next then
         A.next=now+1000
         local counts,order,classes={},{},{}
         for run,ms,key,x,y in (vh.read_file("spawns.txt") or ""):gmatch("(%d+) (%d+) (%x+) ([%d.-]+) ([%d.-]+)") do
-            if run==session and cat.fish[key] and now-tonumber(ms)<=120000 and near(x,y,100) then
+            if run==session and cat.fish[key] and tonumber(ms)>=A.cast-2000 and near(x,y,100) then
                 if not counts[key] then counts[key]=0; order[#order+1]=key end
                 counts[key]=counts[key]+1
                 local g=cat.guide[key]

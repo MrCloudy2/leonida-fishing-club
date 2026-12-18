@@ -226,6 +226,78 @@ void traceSpawn(const snap::Spawn& e) {
     if(f) fclose(f);
     vhLog("%s",text.c_str());
 }
+// Species research, armed by a private lookup.on beside the Club: hook the engine's model
+// registry lookup (key -> archetype, 0x1400BF810, 293 callers) and record, per distinct call
+// chain, how often a fish key went through it. The ambient fish spawner is one of those chains.
+// Records are written to lookup-stacks.txt every 10 s. The game function always runs unchanged.
+namespace lookup {
+constexpr uintptr_t rva=0xbf810;
+constexpr unsigned char prologue[16]={0x56,0x57,0x55,0x53,0x48,0x85,0xc9,0x74,0x4b,0x44,0x8b,0x15,0xb4,0x64,0x61,0x07};
+using Fn=void*(*)(uint64_t,void*,uint64_t);
+Fn orig;
+struct Rec { uint64_t sig, model; void* frames[14]; uint16_t depth; std::atomic<uint32_t> count; };
+Rec recs[512];
+std::atomic<uint32_t> used{0}, dropped{0}, budget{0};
+std::atomic<uint64_t> second{0};
+SRWLOCK lock=SRWLOCK_INIT;
+void record(uint64_t key) {
+    // At most 400 stack captures a second.
+    const uint64_t s=GetTickCount64()/1000;
+    if(second.exchange(s)!=s) budget=0;
+    if(budget.fetch_add(1)>=400) return;
+    void* f[15];
+    const uint16_t d=RtlCaptureStackBackTrace(2,15,f,nullptr);
+    uint64_t sig=key*0x9E3779B97F4A7C15ull;
+    for(unsigned i=0;i<d && i<14;i++) sig=(sig^uint64_t(f[i]))*0x100000001B3ull;
+    AcquireSRWLockExclusive(&lock);
+    const uint32_t n=used.load();
+    for(uint32_t i=0;i<n;i++) if(recs[i].sig==sig) { recs[i].count++; ReleaseSRWLockExclusive(&lock); return; }
+    if(n<512) {
+        auto& r=recs[n]; r.sig=sig; r.model=key; r.depth=d<14?d:14;
+        for(unsigned i=0;i<r.depth;i++) r.frames[i]=f[i];
+        r.count=1; used=n+1;
+    } else dropped++;
+    ReleaseSRWLockExclusive(&lock);
+}
+void* hook(uint64_t key,void* out,uint64_t flags) {
+    if(snap::fishModels.count(key)) record(key);
+    return orig(key,out,flags);
+}
+std::wstring path;
+uint64_t nextDump;
+void dump(uint64_t now) {
+    if(!orig || now<nextDump) return;
+    nextDump=now+10000;
+    const auto base=uintptr_t(image);
+    std::string text;
+    AcquireSRWLockShared(&lock);
+    for(uint32_t i=0;i<used.load();i++) {
+        const auto& r=recs[i];
+        char b[64];
+        snprintf(b,sizeof b,"%u %016llX",r.count.load(),(unsigned long long)r.model);
+        text+=b;
+        for(unsigned k=0;k<r.depth;k++) {
+            const auto a=uintptr_t(r.frames[k]);
+            if(a>=base && a<base+0xb06d000) snprintf(b,sizeof b," +%llx",(unsigned long long)(a-base));
+            else snprintf(b,sizeof b," x");
+            text+=b;
+        }
+        text+="\n";
+    }
+    ReleaseSRWLockShared(&lock);
+    char tail[64]; snprintf(tail,sizeof tail,"dropped %u\n",dropped.load()); text+=tail;
+    write(path,text.c_str());
+}
+void start(const std::wstring& dir) {
+    if(GetFileAttributesW((dir+L"lookup.on").c_str())==INVALID_FILE_ATTRIBUTES || snap::fishModels.empty()) return;
+    auto target=reinterpret_cast<unsigned char*>(uintptr_t(image)+rva);
+    if(std::memcmp(target,prologue,sizeof prologue)) { vhLog("Trip lookup probe: prologue mismatch"); return; }
+    path=dir+L"lookup-stacks.txt";
+    if(MH_CreateHook(target,reinterpret_cast<void*>(&hook),reinterpret_cast<void**>(&orig))!=MH_OK
+       || MH_QueueEnableHook(target)!=MH_OK) { orig=nullptr; vhLog("Trip lookup probe: hook failed"); return; }
+    vhLog("Trip lookup probe on");
+}
+}
 // Fish the script spawned around the lure: the 24 latest for the Lua readout, and a bounded
 // private journal for the spawn map ("session ms model x y z").
 void drainSpawns() {
@@ -251,6 +323,7 @@ void tick() {
     const auto now=GetTickCount64();
     lure(now);
     drainSpawns();
+    lookup::dump(now);
     if(fault || now<next) return;
     next=now+50;   // 20 Hz: the readout follows a 12 s struggle cycle and 0.5 s tension releases
     Row r;
@@ -312,6 +385,7 @@ void start(const std::wstring& dir) {
     if(auto create=slotOf(snap::createPed); create && !snap::fishModels.empty())
         snap::spawnOn=MH_QueueEnableHook(create->target)==MH_OK;
     vhLog("Trip spawn watch %s, %zu species",snap::spawnOn?"on":"unavailable",snap::fishModels.size());
+    lookup::start(dir);
     auto slot=slotOf(snap::tension);
     snap::enabled=slot && MH_QueueEnableHook(slot->target)==MH_OK;
     vhLog("Trip fight readout ready, snap probe %s",snap::enabled?"on":"unavailable");
