@@ -17,6 +17,7 @@ uint64_t GetTickCount64() {return clockMs;}
 int buttons;
 int padButtonsRaw() {return buttons;}
 int nativeLastFault() {return 0;}
+unsigned short RtlCaptureStackBackTrace(unsigned,unsigned,void**,void*) {return 0;}
 void vhLog(const char*,...) {}
 int GetFileAttributesW(const wchar_t*) {return -1;}
 constexpr int INVALID_FILE_ATTRIBUTES=-1,MH_OK=0;

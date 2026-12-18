@@ -191,6 +191,41 @@ DWORD WINAPI memscan(void*) {
     scanBusy=false;
     return 0;
 }
+// Species research: for the first fish spawns of a run, log the call stack as image RVAs and
+// dump 4 KB of code around each image frame (codedump.txt), to find the species picker.
+std::wstring codePath;
+unsigned stacksLogged;
+void dumpCode(FILE* f,uintptr_t a,uintptr_t base) {
+    __try {
+        for(uintptr_t j=a-2048;j<a+2048;j+=32) {
+            fprintf(f,"%llx ",(unsigned long long)(j-base));
+            for(uintptr_t q=j;q<j+32;q++) fprintf(f,"%02x",*reinterpret_cast<const unsigned char*>(q));
+            fputc('\n',f);
+        }
+    } __except(EXCEPTION_EXECUTE_HANDLER) { fprintf(f,"unreadable\n"); }
+}
+void traceSpawn(const snap::Spawn& e) {
+    if(stacksLogged>=3) return;
+    ++stacksLogged;
+    const auto base=uintptr_t(image);
+    std::string text="Trip spawn stack";
+    FILE* f=nullptr;
+    if(stacksLogged==1) _wfopen_s(&f,codePath.c_str(),L"wb");
+    for(unsigned k=0;k<e.depth;k++) {
+        const auto a=uintptr_t(e.frames[k]);
+        char b[40];
+        if(a>=base && a<base+0xb06d000) {
+            snprintf(b,sizeof b," +0x%llx",(unsigned long long)(a-base));
+            if(f) {
+                fprintf(f,"frame %u rva 0x%llx\n",k,(unsigned long long)(a-base));
+                dumpCode(f,a,base);
+            }
+        } else snprintf(b,sizeof b," ext:%llx",(unsigned long long)a);
+        text+=b;
+    }
+    if(f) fclose(f);
+    vhLog("%s",text.c_str());
+}
 // Fish the script spawned around the lure: the 24 latest for the Lua readout, and a bounded
 // private journal for the spawn map ("session ms model x y z").
 void drainSpawns() {
@@ -201,6 +236,7 @@ void drainSpawns() {
         char line[128];
         snprintf(line,sizeof line,"%llu %llu %016llX %.1f %.1f %.1f\n",tripClose::session,e.ms,e.model,e.x,e.y,e.z);
         recent[recentAt++%24]=line;
+        traceSpawn(e);
         if(spawnRows<200000) { log+=line; ++spawnRows; }
         fresh=true;
     }
@@ -270,6 +306,7 @@ void start(const std::wstring& dir) {
     scanDir=dir;
     scanArmed=GetFileAttributesW((dir+L"memscan.on").c_str())!=INVALID_FILE_ATTRIBUTES;
     spawnPath=dir+L"spawns.txt";
+    codePath=dir+L"codedump.txt";
     spawnLog=dir+L"spawn-log.txt";
     snap::fishModels=sonar::species;
     if(auto create=slotOf(snap::createPed); create && !snap::fishModels.empty())
