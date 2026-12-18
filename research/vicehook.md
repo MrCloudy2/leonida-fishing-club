@@ -1,3 +1,9 @@
+# LOOP2 · Club on ViceHook 0.18.0 · 19 December 2026
+
+LOOP2 moves the build pins to [0.18.0](https://github.com/0x000NULL/vicehook/releases/tag/v0.18.0) at `a822b7b`. The archive SHA-256 matches GitHub's asset digest, and ViceMenu.asi matches the release notes. The Club patches to trace.cpp, overlay.cpp, trampoline.c and input.cpp apply unchanged. The trial's local `giveItemCount` patch is dropped: upstream `giveItem(ped, item, count)` exists since 0.14 and has sent counts correctly since 0.17. The build adds upstream's hidpad, audio, present and textlabel sources. The Lua API from 0.13 to 0.18 only adds calls, and none that the Club uses changed. Offline suites pass; the live check is the next guarded trial.
+
+New since 0.13, worth adopting in later rounds: `vh.hud` prompts and choices for the keep decision, `vh.text_label` for game prompt text, `vh.marker_colour`, `vh.marker_sprite` and `vh.marker_scale` for area markers, `vh.audio`, `vh.on_unload` for marker cleanup, the 0.14.2 mission-poll stutter fix and `vh.texture("game-picture:…")`. Exported `moneyAdd` debits the story wallet as a game transaction, but adopting it needs the same session-bound, idempotent payment rules as the wallet bridge.
+
 # V02 · Club on ViceHook 0.13.0 · 17 December 2026
 
 Compared [0.11.0](https://github.com/0x000NULL/vicehook/releases/tag/v0.11.0), [0.12.0](https://github.com/0x000NULL/vicehook/releases/tag/v0.12.0) and [0.13.0](https://github.com/0x000NULL/vicehook/releases/tag/v0.13.0) against V01. Verified tags, GitHub attestations, archive and binary SHA-256. [Build pins](../scripts/build-release.sh) select source `253970c` and the matching stock menu. [Notices](../NOTICE.md) cover the MIT release and compatibility headers. Keep the Club patches and V01 landing rules. 0.13 adds compatibility hosts, ped kits and archive jobs. Skip installers, loaders, extra plugins and game-file changes.

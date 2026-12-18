@@ -4,7 +4,7 @@
 // Rod +0x98 tension (0..1, rod shake above the 0.5 tunable), +0x94 per-burst pull, rod flags
 // +0x2C (bit 3 struggle, bit 1 line broken per EasyFishing's comments), line length through
 // the task's own getter. Build 1794606036 only, behind the same FNV-1a fingerprints.
-VH_API BOOL giveItemCount(Ped ped, uint32_t itemKey, int count);   // trial spawn.cpp (prepare.py)
+VH_API BOOL giveItem(Ped ped, uint32_t itemKey, int count);   // upstream spawn.cpp, 0.14+ (count fixed in 0.17)
 namespace fight {
 using Bytes=const unsigned char*;
 Bytes image;
@@ -93,7 +93,7 @@ void lure(uint64_t now) {
     auto res=nativeCall();
     if(nativeLastFault() || !res || !res[0]) return vhLog("Trip lure grant: no player");
     Ped ped{res[0],res[1]};
-    vhLog("Trip lure grant: %s",giveItemCount(ped,0x145128D1u,1)?"submitted":"refused");
+    vhLog("Trip lure grant: %s",giveItem(ped,0x145128D1u,1)?"submitted":"refused");
 }
 // Snap probe (snap.inc): every rod flag call the fishing script makes while hooked, with the
 // script's own tension at that moment, and a summary when the hooked phase ends.
