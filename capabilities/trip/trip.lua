@@ -8,6 +8,11 @@ local cat,site,pos,boat
 local target="home"
 local lastPos,marker
 local clear,valid=false,nil
+-- Flow lookup walks the script heaps. Sample on decisions, not on every phone poll.
+local function freeRoam()
+    local flow=vh.flow_state()
+    return flow~=nil and flow.running==true and flow.ticking==true and flow.busy==false
+end
 local initial=vh.read_file("landings.txt")
 local function distance(p)
     return math.sqrt((p.x-pos.x)^2+(p.y-pos.y)^2)
@@ -47,7 +52,7 @@ end
 -- Require one fresh, contiguous journal event. A backlog at mod load never creates stock.
 function T.inspect(text,seq)
     valid=nil
-    if text==initial or not clear then return end
+    if text==initial then return end
     local prev
     for line in text:gmatch("[^\n]+") do
         if prev then
@@ -58,7 +63,7 @@ function T.inspect(text,seq)
             prev=n
         else prev=0 end
     end
-    if prev==seq+1 then valid=prev end
+    if prev==seq+1 then clear=freeRoam(); if clear then valid=prev end end
 end
 vh.club_evidence={
     identity=function() return {owner="loop1",verified=true} end,
@@ -73,7 +78,7 @@ local model=0xC82C4ABAAC7897A2 -- Bombora S23 CCS
 local spawned=false
 local function moor()
     local dock=points.dock
-    if not clear or not pos or distance(dock)>85 then return vh.notify("Return to the starting pier") end
+    if not clear or not pos or distance(dock)>85 or not freeRoam() then return vh.notify("Return to the starting pier") end
     local buf=vh.buffer(32)
     buf:set_f32(0,-999)
     if not vh.native("WATER::GET_WATER_HEIGHT_NO_WAVES",dock,buf) or
@@ -89,12 +94,17 @@ local function moor()
         spawned=boat~=nil
     end
     vh.log("Trip loaner",tostring(boat),buf:f32(0))
-    if boat then track("boat") end
+    if boat then
+        points.boat=vh.native("ENTITY::GET_ENTITY_COORDS",boat,true)
+        track("boat")
+    end
 end
-local nextUpdate,lastFlow=0
+local nextUpdate,lastFlow,nextFlow=0,nil,0
 function T.poll()
-    local flow=vh.flow_state()
-    clear=flow~=nil and flow.running==true and flow.ticking==true
+    if vh.ticks()>=nextFlow then
+        clear=freeRoam()
+        nextFlow=vh.ticks()+5000
+    end
     if lastFlow~=clear then vh.log("Trip free roam",tostring(clear)); lastFlow=clear end
     local ped=vh.native("PLAYER::PLAYER_PED_ID")
     pos=ped and vh.native("ENTITY::GET_ENTITY_COORDS",ped,true)
@@ -138,7 +148,7 @@ function T.phone(view,offer,minute,add,button,change,consume)
         local function keep(legal)
             return function()
                 consume()
-                if not clear or not minute or vh.ticks()>=offer.untilTick then return end
+                if not clear or not freeRoam() or not minute or vh.ticks()>=offer.untilTick then return end
                 local id=offer.landing
                 change{kind="practice",legal=legal,
                     catch={session=session,landing=id,key=offer.key,oz=offer.oz},
@@ -154,8 +164,8 @@ function T.phone(view,offer,minute,add,button,change,consume)
         button(id,(target==id and "> " or "")..name..nav(id),function() track(id) end)
     end
     if not offer then
-        add("Bombora / rod by console")
-        add("LB at rod after stopping")
+        add("LB / Equipment / cycle RT")
+        add("No rod? Track Home pier")
         add("Release, then choose here")
         add("Right for navigation")
     end
@@ -167,11 +177,12 @@ function T.phone(view,offer,minute,add,button,change,consume)
     route("free","Parrotfish")
     route("shop","1 Clubhouse")
     route("dealer9","9 Dealer")
-    route(points.boat and "boat" or "home","Bombora")
+    route("home","Home pier")
+    if points.boat then route("boat","Bombora") end
     route("dock","Isla pier")
     if target then button("hide","Hide marker",function() track(nil) end) end
     if pos and distance(points.dock)<85 and (not boat or spawned) then
-        button("recover",boat and "Recall empty loaner" or "Borrow Bombora here",function()
+        button("recover",boat and "Recall empty loaner" or "Borrow boat / no rod",function()
             local ok,err=pcall(moor)
             if not ok then vh.log("Loaner unavailable",tostring(err)) end
         end)

@@ -19,7 +19,7 @@ local function launch(session)
         vh={
             session=function() return session end,ticks=function() return now end,
             log=function(...) local l=table.concat({...}," "); assert(not l:match("^Counter stopped"),l); logs[#logs+1]=l end,
-            flow_state=function() return {running=true,ticking=not mission} end,notify=function() end,on_frame=function(fn) frame=fn end,on=function(n,fn) callbacks[n]=fn end,
+            flow_state=function() return {running=true,busy=false,ticking=not mission} end,notify=function() end,on_frame=function(fn) frame=fn end,on=function(n,fn) callbacks[n]=fn end,
             page=function() return {clear=function() end,info=function() end,action=function() end} end,
             read_file=function(n) return files[n] end,
             write_file=function(n,v) if n=="club.txt" then writes=writes+1 end files[n]=v end,
@@ -97,6 +97,7 @@ local function land(n)
     settle(3)
 end
 assert(spawns==0);press("recover")
+assert(files["phone.txt"]:find(" boat|") and files["phone.txt"]:find(" home|"))
 press("recover");assert(spawns==1)
 press("hide");assert(removes>0)
 press("free")
