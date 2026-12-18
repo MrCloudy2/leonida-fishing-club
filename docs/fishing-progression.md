@@ -39,3 +39,21 @@ Place rough shop candidates near reachable docks, roads or buildings. For each, 
 ### First site plan · 18 December 2026
 
 The owner proposed six tackle shops and seven black markets, all with fish drop-off and equipment sales. Treat each pin as a search area. For **every** site, prioritise a short walk from a place where players can actually land a fishing boat and get back aboard. Prefer a dock or accessible bank over a shorter straight-line distance across a fence, cliff or private compound. Check the boat approach, disembarkation, walking route both ways and shop entrance before settling on coordinates. Move the counter locally if needed. No fixed distance cutoff.
+
+### Scouting the interaction points
+
+During a future site survey, use a disposable debug save. The test operator teleports the player to safe ground near each suggested site, one at a time. The owner explores on foot, checks access from a boat and stands where the interaction should trigger. Only after the owner confirms the point should we capture position, height, facing and approach direction. Walk away and return to check the prompt from both sides of walls. Keep teleport controls out of normal play.
+
+### Fishing glasses
+
+Sell reusable fishing glasses at tackle shops. Track a species on the phone and put the glasses on to see a translucent hologram over its fishing area in the game world. Draw a bright rim at water level and a faint patterned fill so the player can see where to cast without obscuring fish. When approaching by boat, show direction and distance to the nearest edge. Fade the display during a fight and let the player toggle it off. Show only the selected area. The glasses reveal promising water without guaranteeing a catch.
+
+### Dealer meetings
+
+Later, give black-market dealers a physical presence at the selected waterfront meeting points. A phone lead can arrange the meeting. Talk to the dealer in person to negotiate a specific order and return for the handoff. Show the guaranteed payout, quantity, acceptable substitutes and any bonus before acceptance. Price the whole trip, including travel and time spent finding uncommon fish. Compare earnings per hour with an ordinary legal run and increase the premium if the detour is rarely worth taking.
+
+### Boat progression
+
+Keep local orders viable with a starter boat. Let fishing profits buy access to a faster hull for longer runs. Test a shallow-draft option for inland routes and a fast offshore option with more storage. Offer a nearby pickup on return trips. Benchmark time from accepting an order to the first cast and back to payment. Avoid cancelling out a speed upgrade by making every subsequent trip longer.
+
+[Brian’s Boatworks & Marina 1.0.4](https://github.com/sjackp/brians-boatworks-marina/tree/b16cc790a32df8d1f84c9167d39218614be05ac0) documents registration at the lift, storage, customization, selling and phone delivery. Its published workflow starts with a boat the player brings. A catalogue purchase and performance tuning remain unverified. Consider optional coexistence before building fleet management. Check controller support, loader compatibility, ownership and wallet behaviour on a disposable profile. Avoid duplicate charges or registering a vessel twice. Research reference only, no code or assets imported.
