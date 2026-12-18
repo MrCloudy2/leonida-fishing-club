@@ -4,7 +4,7 @@ For the next agent (Claude or otherwise) picking up LOOP1. Read [LOOP.md](LOOP.m
 
 ## Where things are
 
-- Branch `feature/loop1-first-trip`, draft PR #43 against `main`. Never merge it, never edit the board. The base is local `main` 52ce8bb with unpublished prerequisites. Never reset to `origin/main`.
+- Branch `feature/loop1-first-trip`, PR #43 against `main`. Never merge it, never edit the board. The original base was local `main` 52ce8bb. Never reset to `origin/main`.
 - Coordinator thread `b60757aa-cf06-4790-b044-b2b63be2241a`. Report the PR, head, live and simulated evidence, limitations and verified slot release there.
 - The private atlas and shop candidates live under the ignored `captures/c02` of the main checkout. Read only. Never commit coordinates.
 - Live tooling sits in a private guard folder beside `vodka-test` (`loop1-guard-*`). `prep.py` creates one fresh `loop1-trial-*` sibling and records `before.json`. `stage-trip.py REPO [--fresh]` builds the clean HEAD and stages it into that sibling only. `launch.py` starts it, `events.py` filters the hook log, `close.py` asks the window to close and `verify.py [--cleanup]` compares originals and removes the sibling once. `stage-trip.py` pins the expected trial DLL hashes. Update them only after rebuilding the DLL from the committed sources.

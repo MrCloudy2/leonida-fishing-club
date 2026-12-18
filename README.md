@@ -18,11 +18,11 @@ The core loop works end to end in the `CLUB_TRIP` trial build: find a fish, figh
 
 <p align="center"><img src="docs/images/store-prompt.jpg" alt="Northern Red Snapper landed with the native STORE A and THROW BACK B prompt" width="49%"> <img src="docs/images/fight-readout.jpg" alt="Fight readout showing REEL, fish energy, line tension and line out" width="49%"></p>
 
-* **Native Store prompt.** A landed fish shows the game's own catch screen with **Store (A)** next to Throw Back (B). Store keeps it in the Club cooler (six slots).
+* **Native Store prompt.** A landed fish shows the game's own catch screen with **Store (A)** next to Throw Back (B). Store records a simulated keep in the six-slot Club cooler. Physical stow is unverified. Use only a disposable save because sales change story cash.
 * **Fight readout**, on by default in the trial. It shows **REEL** or **STOP REELING**, a fight counter, a countdown to the next fight, line tension with the 50 % shake mark, fish energy and line out. Afterwards it reports LANDED, LINE SNAPPED or FISH GOT AWAY. Fish fight in windows: about 5 s of struggle roughly every 12 s, each one weaker than the last. Reel in the calm and ease off during a struggle.
 * **Real story cash.** Selling at the shop or the dealer pays the takings straight into your wallet through the game's own transaction. Each species has a listed price of 6× the field guide value, plus $2 per pound and a 25 % bonus above the challenge weight. The black-market dealer pays 25 % more. The first live sale paid $776.
 * **Catalogue with fishing areas.** Every species lists its cash price and a purple map area to fish in. Navigation uses the native map.
-* **Phone Overview** shows cash on you, cooler fill, last catch, fishing XP and your gear. *Navigate* can spawn a fast boat (Dinghy or Speeder) into the water ahead of you. *Large lure test* requests one Large Saltwater lure.
+* **Phone Overview** shows cash on you, cooler fill, last catch, fishing XP and your gear. *Navigate* can spawn a fast boat (Dinghy or Speeder) into the water ahead of you. *Large lure test* requests a Large Saltwater lure, but the game discarded the early grant.
 * **What bites here.** While the lure is out, a panel lists the fish the game just spawned for your lure, the other fish swimming nearby that another lure would bring, and every species the game's spawn map allows at your spot.
 * **Shop and black market** sit at temporary pins until real vendors are placed.
 
