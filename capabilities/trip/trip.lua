@@ -5,7 +5,7 @@ assert((vh.read_file("club.txt") or ""):match("^[^\n]+\n[^\n]+\nidle\n"))
 local T={cost=75}
 local session=tostring(vh.session())
 local cat,site,pos,boat
-local target="dock"
+local target="home"
 local lastPos,marker
 local clear,valid=false,nil
 local initial=vh.read_file("landings.txt")
@@ -67,7 +67,10 @@ vh.club_evidence={
         if valid==id and clear then return {owner="loop1",session=session,landing=id,verified=true} end
     end
 }
-local model=0x1894B0C683E7E218 -- Squalo
+-- The checkpoint already moors a fishing boat with a usable rod at home.
+-- Never move a story vehicle. Only a trial spawn may be recalled at Isla.
+local model=0xC82C4ABAAC7897A2 -- Bombora S23 CCS
+local spawned=false
 local function moor()
     local dock=points.dock
     if not clear or not pos or distance(dock)>85 then return vh.notify("Return to the starting pier") end
@@ -76,18 +79,19 @@ local function moor()
     if not vh.native("WATER::GET_WATER_HEIGHT_NO_WAVES",dock,buf) or
         not (math.abs(buf:f32(0)-dock.z)<2) then return vh.log("Trip water check failed") end
     if boat and vh.native("ENTITY::DOES_ENTITY_EXIST",boat) then
-        if vh.model_key(boat)~=model then return end
+        if not spawned or vh.model_key(boat)~=model then return end
         for seat=-1,6 do
             if vh.native("VEHICLE::GET_PED_IN_VEHICLE_SEAT",boat,seat) then return vh.notify("Boat occupied") end
         end
         vh.native("ENTITY::SET_ENTITY_COORDS",boat,dock,false,false,false,false,0.0)
     else
         boat=vh.spawn_vehicle(model,dock,0.0)
+        spawned=boat~=nil
     end
     vh.log("Trip loaner",tostring(boat),buf:f32(0))
     if boat then track("boat") end
 end
-local attempted,nextUpdate,lastFlow=false,0
+local nextUpdate,lastFlow=0
 function T.poll()
     local flow=vh.flow_state()
     clear=flow~=nil and flow.running==true and flow.ticking==true
@@ -95,16 +99,20 @@ function T.poll()
     local ped=vh.native("PLAYER::PLAYER_PED_ID")
     pos=ped and vh.native("ENTITY::GET_ENTITY_COORDS",ped,true)
     if not pos or (pos.x==0 and pos.y==0) then return end
-    if clear and not attempted and distance(points.dock)<65 then
-        attempted=true
-        local ok,err=pcall(moor)
-        if not ok then vh.log("Loaner unavailable",tostring(err)) end
+    if not boat and clear and vh.native("PED::IS_PED_IN_ANY_VEHICLE",ped,false,false,false) then
+        local current=vh.native("PED::GET_VEHICLE_PED_IS_USING",ped,false)
+        if current and vh.model_key(current)==model then
+            boat=current
+            spawned=false
+            vh.log("Trip Bombora aboard")
+            if target=="home" then track("boat") end
+        end
     end
     if boat and vh.native("ENTITY::DOES_ENTITY_EXIST",boat) and vh.model_key(boat)==model then
         points.boat=vh.native("ENTITY::GET_ENTITY_COORDS",boat,true)
     else
-        points.boat=nil
-        if target=="boat" then track("dock") end
+        boat,points.boat=nil,nil
+        if target=="boat" then track("home") end
     end
     if vh.ticks()>=nextUpdate then
         nextUpdate=vh.ticks()+4000
@@ -145,7 +153,12 @@ function T.phone(view,offer,minute,add,button,change,consume)
     local function route(id,name)
         button(id,(target==id and "> " or "")..name..nav(id),function() track(id) end)
     end
-    if not offer then add("Release, then choose here"); add("Right for navigation") end
+    if not offer then
+        add("Bombora / rod by console")
+        add("LB at rod after stopping")
+        add("Release, then choose here")
+        add("Right for navigation")
+    end
     add("Starter pass / all fish")
     add("Sport tax / $340 gross")
     add("Legal $85 / dealer $306")
@@ -154,9 +167,15 @@ function T.phone(view,offer,minute,add,button,change,consume)
     route("free","Parrotfish")
     route("shop","1 Clubhouse")
     route("dealer9","9 Dealer")
-    route(points.boat and "boat" or "dock","Loaner")
+    route(points.boat and "boat" or "home","Bombora")
+    route("dock","Isla pier")
     if target then button("hide","Hide marker",function() track(nil) end) end
-    if pos and distance(points.dock)<85 then button("recover","Recall empty loaner",function() pcall(moor) end) end
+    if pos and distance(points.dock)<85 and (not boat or spawned) then
+        button("recover",boat and "Recall empty loaner" or "Borrow Bombora here",function()
+            local ok,err=pcall(moor)
+            if not ok then vh.log("Loaner unavailable",tostring(err)) end
+        end)
+    end
     add("@Leads")
     add("# SMALL SALTWATER")
     add("Trial tax on all fish / $340 gross")

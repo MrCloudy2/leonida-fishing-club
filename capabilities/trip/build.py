@@ -19,7 +19,7 @@ for row in json.loads(atlas.read_text()):
     for name, key in [("Stoplight Parrotfish", "free"), ("Atlantic Spanish Mackerel", "paid")]:
         if row["name"] == name and row["lure"] == "Small saltwater":
             points[key] = [row["x"], row["y"], 0]
-assert set(points) == {"dock", "shop", "dealer9", "free", "paid"}
+assert set(points) == {"home", "dock", "shop", "dealer9", "free", "paid"}
 coords = {}
 for key, (x, y, z) in points.items():
     assert all(abs(n)<20000 for n in (x,y,z))

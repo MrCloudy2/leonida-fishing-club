@@ -1,7 +1,4 @@
--- N05 · The packaged fixture with the location registry: a measured door counter (Key Lento's
--- counter moved by a private locations.txt) and a second synthetic site, one ledger, one
--- marker per site, generation checks through commit, water and wall refusals, restart.
--- lua5.4 capabilities/storefront/sites.lua PACKAGED_CLUB_DIR
+-- Packaged phone, ledger, XInput counter and marker replay with synthetic locations.
 local dir=...
 local pristine={}
 for _,name in ipairs({"main.lua","supplier.lua","shopview.lua","dot.lua","quest.lua","shop.lua","ledger.lua",
@@ -9,13 +6,10 @@ for _,name in ipairs({"main.lua","supplier.lua","shopview.lua","dot.lua","quest.
     "club.txt","shop-anchor.txt"}) do
     local f=assert(io.open(dir.."/"..name)); pristine[name]=f:read("a"); f:close()
 end
--- Synthetic coordinates only. The door faces west (heading 90); the lake jetty has no facing.
-local LOCATIONS="locations v1\n"
-    .."site key_lento 100 200 3 enable radius=3 vertical=1.2 facing=90 arc=60 look=75 pin=1.9 name=Test_clubhouse\n"
-    .."site lake_leonida 900 200 10 enable radius=4\n"
 local files,now,pad,frame,callbacks,texts,logs,writes,adds,removes,styles,natives
 local pos   -- {x,y,z,h (degrees), water}
-local function launch(locations)
+local mission,spawns=false,0
+local function launch(session)
     files={}
     for k,v in pairs(pristine) do files[k]=v end
     files["locations.txt"]=pristine["locations.txt"]
@@ -23,16 +17,18 @@ local function launch(locations)
         if keep then for k,v in pairs(keep) do files[k]=v end end
         now,pad,callbacks,logs,writes,adds,removes,styles,natives=0,{},{},{},0,{},0,{},{}
         vh={
-            session=function() return locations end,ticks=function() return now end,
+            session=function() return session end,ticks=function() return now end,
             log=function(...) local l=table.concat({...}," "); assert(not l:match("^Counter stopped"),l); logs[#logs+1]=l end,
-            flow_state=function() return {running=true,ticking=true} end,notify=function() end,on_frame=function(fn) frame=fn end,on=function(n,fn) callbacks[n]=fn end,
+            flow_state=function() return {running=true,ticking=not mission} end,notify=function() end,on_frame=function(fn) frame=fn end,on=function(n,fn) callbacks[n]=fn end,
             page=function() return {clear=function() end,info=function() end,action=function() end} end,
             read_file=function(n) return files[n] end,
             write_file=function(n,v) if n=="club.txt" then writes=writes+1 end files[n]=v end,
             mouse=function() return {x=0,y=0} end,pad=function() return pad end,
             key_down=function() return false end,key_pressed=function() return false end,block_input=function() end,
             text_width=function(t,size) return #t*size*0.3 end,
-            buffer=function() return {v=0,f32=function(b) return b.v end} end,
+            spawn_vehicle=function(key) spawns=spawns+1; return 1001 end,
+            model_key=function() return 0xC82C4ABAAC7897A2 end,
+            buffer=function() return {v=0,set_f32=function(b,_,v) b.v=v end,f32=function(b) return b.v end} end,
             joaat=function(n) return #n end,
             marker_add=function(p,style)
                 assert(style~="waypoint" and style~=0x85C4987B,"never a waypoint")
@@ -44,6 +40,10 @@ local function launch(locations)
             draw={rect=function() end,line=function() end,poly=function() end,
                 text=function(t) texts[#texts+1]=t end},
             native=function(n,a,b,c)
+                if n=="WATER::GET_WATER_HEIGHT_NO_WAVES" then b.v=1;return true end
+                if n=="ENTITY::DOES_ENTITY_EXIST" then return true end
+                if n=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then return nil end
+                if n=="ENTITY::SET_ENTITY_COORDS" then return end
                 if n=="PLAYER::PLAYER_PED_ID" then return 7 end
                 if n=="ENTITY::GET_ENTITY_COORDS" then return {x=pos.x,y=pos.y,z=pos.z} end
                 if n=="ENTITY::GET_ENTITY_HEADING" then return pos.h and math.rad(pos.h) end
@@ -96,6 +96,10 @@ local function land(n)
     files["landings.txt"]=(files["landings.txt"] or "4242\n")..n.." 55583DCC6F7F4F4D 1.5 "..n.."\n"
     settle(3)
 end
+assert(spawns==0);press("recover")
+press("recover");assert(spawns==1)
+press("hide");assert(removes>0)
+press("free")
 land(1);press("release")
 land(2);press("legal")
 land(3);press("dealer")
@@ -106,9 +110,21 @@ tap("a");tap("up");tap("a");see("CONFIRM");tap("b")
 assert(not files["club.txt"]:find("receipt"))
 tap("a");tick(nil,400);tap("a");see("RECEIPT")
 tap("a");tap("b");press("buy")
+assert(not files["phone.txt"]:find(" buy|",1,true))
+local balance=files["club.txt"]
+settle(5);assert(balance==files["club.txt"])
 walk(898,200,10,0);settle(8);tap("right");tap("a");tap("up");tap("a");tick(nil,400);tap("a");see("RECEIPT")
 land(4);press("legal")
 local saved=files; launch(4243)(saved);settle(8)
 assert(files["phone.txt"]:find("$316",1,true),files["phone.txt"])
 press("paid")
+assert(files["phone.txt"]:find("1 of 6") and files["phone.txt"]:find("SALES  $391",1,true))
+files["landings.txt"]="4243\n"
+mission=true; land(1); mission=false; settle()
+assert(not files["phone.txt"]:find(" legal|",1,true))
+land(2); settle(460)
+assert(not files["phone.txt"]:find(" legal|",1,true))
+for n=3,7 do land(n);press("dealer") end
+land(8)
+assert(files["phone.txt"]:find("6 of 6") and not files["phone.txt"]:find(" dealer|",1,true))
 print("Trip passed")
