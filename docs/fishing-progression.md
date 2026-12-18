@@ -29,3 +29,9 @@ Test income per hour including travel, licence renewal and empty casts. Aim for 
 ## Later experiments
 
 Try rotating buyer premiums before depleting fish. After three premium deliveries from one area, offer an extra premium elsewhere. Keep the first area's ordinary sales open. If players enjoy travelling, test optional local stock and a visible recovery clock. Keep it Club-side until the game's population rules are understood. Never advertise empty water based on a Club counter. Consider better lures and independent illicit shops after the ordinary loop works.
+
+## Planning future species and shops
+
+A future Club hotspot could pair a new species with a search area, preferred lure and a buyer. Draw it on a separate proposed layer, serve a clue through the app and record sightings before promising any catch. Keep proposed areas separate from the 35 game discovery shapes. A map circle alone cannot introduce a new fish or change the spawn pool. No custom areas, population changes or game integration are part of this planning pass.
+
+Place rough shop candidates near reachable docks, roads or buildings. For each, record legal or black market, fish drop-off and equipment sales independently, with notes on boat access and nearby businesses. Review travel from trophy waters and early fishing spots before choosing sites. The planner exports approximate horizontal coordinates only. Check entrance height, facing, access and nearby prompts in person before enabling any site. A proposed pin never grants a licence or creates a shop.
