@@ -191,3 +191,7 @@ E04 tested higher prices and the payment journal offline. Live story money remai
 
 
 N05 verified the Isla clubhouse entrance on a disposable profile. Four receipts left $45 Club credit and 12 cooler slots across three restarts. The first launch hit the previously observed title assert +0x8f67e7. The measured position stays private. A second site was tested offline only. Real money stays off and the live slot is free.
+
+## LOOP1 dispatch
+
+Fresh normal Codex Astra 6.3 Medium owns the build and exclusive live slot. The N05 worker used another provider and covered just the supplier. The merged fixture, short trial handoff and LOOP1 brief cover the useful context without replaying prior investigations. Batch legal, off-book and negative checks in one controller outing. Automate the warm restart where possible.
