@@ -296,7 +296,7 @@ end
 local F={next=0}
 local function fightRead(now)
     local text=vh.read_file("fight.txt") or ""
-    local run,ms,phase,rod,tension,pull,_,line,input=text:match("^(%d+) (%d+) (%-?%d+) (%d+) (%S+) (%S+) (%S+) (%S+) (%S+)\n")
+    local run,ms,phase,rod,tension,pull,_,line,input=text:match("^(%d+) (%d+) (%-?%d+) (%d+) (%S+) (%S+) (%S+) (%S+) (%S+)[^\n]*\n")
     if run~=session or now-tonumber(ms)>1000 then return nil end
     return {ms=tonumber(ms),phase=tonumber(phase),rod=tonumber(rod),tension=tonumber(tension) or 0,
         pull=tonumber(pull) or 0,line=tonumber(line),input=tonumber(input) or 0}
@@ -335,10 +335,16 @@ function T.frame()
             f.maxT=math.max(f.maxT,r.tension)
             f.last=now
             f.broken=f.broken or r.rod&2~=0
-        elseif f and (not r or r.phase~=9) then
-            local outcome=r and r.phase==11 and "landed" or f.broken and "snapped"
-                or (r and r.rod&2~=0) and "snapped" or "lost"
-            if now-f.last>400 or (r and r.phase~=9) then
+        elseif f then
+            -- The broken flag (rod bit 2) and phase 10 can follow the end of phase 9 by a few
+            -- frames, so collect for 600 ms before naming the outcome. Phase 11 is a landing.
+            f.endAt=f.endAt or now
+            if r then
+                f.broken=f.broken or r.rod&2~=0 or r.phase==10
+                f.landed=f.landed or r.phase==11
+            end
+            if f.landed or now-f.endAt>=600 then
+                local outcome=f.landed and "landed" or f.broken and "snapped" or "lost"
                 fightLog(f,outcome)
                 F.done={outcome=outcome,until_=now+4000}
                 F.fight=nil
@@ -356,6 +362,8 @@ function T.frame()
     vh.draw.rect(x-0.01,y-0.01,w+0.02,0.235,0x0B1A24CC)
     local struggle=r.rod&8~=0
     local cue,color
+    -- Owner play and logs: struggles every ~11.7 s, ~5 s long. The one break came while reeling
+    -- through most of a struggle at only 0.43 tension, so the cue follows the struggle, not tension.
     if struggle then cue,color="STOP REELING",0xFF6B6BFF
     else cue,color="REEL",0x6EE7A0FF end
     vh.draw.text(cue,x+w/2,y,0.045,color,1,2)

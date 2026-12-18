@@ -132,12 +132,12 @@ if files["phone.txt"]:find("@Catalogue") then
     press("fast");assert(spawns==loaners+1)   -- an empty fast boat is moved, never duplicated
     press("lure");assert(files["lure-request.txt"]:match("^4242 %d+\n$"));lures=1;settle(12);assert(logged("Trip lure count 0 1"))
     -- Fight readout: calm, then a struggle, then a snapped line; then a landed fight.
-    local function rod(phase,flags,t,pull,line) files["fight.txt"]=("4242 %d %d %d %.3f %.4f 0 %.3f 1\n"):format(now,phase,flags,t,pull,line) end
+    local function rod(phase,flags,t,pull,line) files["fight.txt"]=("4242 %d %d %d %.3f %.4f 0 %.3f 1 0.470 -1200 31000 255\n"):format(now,phase,flags,t,pull,line) end
     rod(9,0,0.05,0.07,30);tick(nil,60);see("REEL");see("LINE TENSION");see("FISH ENERGY");absent("STOP REELING")
     rod(9,8,0.42,0.14,29);tick(nil,60);see("STOP REELING");see("Fish is fighting")
     rod(9,0,0.10,0.07,28);tick(nil,60);see("next fight")
     rod(9,8,0.30,0.126,27);tick(nil,60);see("90%")
-    rod(4,2,0,0,0);tick(nil,60);tick(nil,60);see("LINE SNAPPED")
+    rod(10,0,0,0,0);tick(nil,60);rod(10,2,0,0,0);for _=1,12 do tick(nil,60) end;see("LINE SNAPPED")
     assert(files["fights.txt"]:match(" snapped %d+ 2 0.42 0.140 30.0\n$"),files["fights.txt"])
     rod(9,0,0.05,0.07,20);tick(nil,60);rod(11,0,0,0,0);tick(nil,60);see("LANDED")
     assert(select(2,files["fights.txt"]:gsub("\n",""))==2)

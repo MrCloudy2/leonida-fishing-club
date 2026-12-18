@@ -28,6 +28,7 @@ int _wfopen_s(FILE** out,const wchar_t* name,const wchar_t* mode) {
     fputs((*name==L'o'?offer:ack).c_str(),*out); rewind(*out); return 0;
 }
 #define fscanf_s fscanf
+#include "snap.inc"
 #include "close.inc"
 std::atomic<uint64_t> tripBackUntil{0};
 IMAGE_DOS_HEADER __ImageBase;
@@ -112,4 +113,18 @@ int main() {
     assert(tripBackUntil==clockMs+150 && !storePrompt);
     assert(passes(11,20) && passes(10,22) && !passes());
     tick();tick();assert(clears==1 && !tripBackUntil && passes());
+
+    // Snap probe: the flag call is recorded only while hooked; tension keeps its peak.
+    snap::enabled=true;
+    assert(passes() && snap::head==0);
+    snap::live=true;
+    cells[0]=10;cells[1]=20;cells[2]=2;cells[3]=1;
+    const int c0=calls;observe(&ctx,&release);assert(calls==c0+1);
+    assert(snap::head==1 && snap::ring[0].bit==2 && snap::ring[0].on==1);
+    Slot ten{snap::tension};
+    float v=0.47f;uint32_t b;std::memcpy(&b,&v,4);
+    cells[2]=b;ctx.argc=3;snap::observe(&ctx,&ten);
+    v=0.2f;std::memcpy(&b,&v,4);cells[2]=b;snap::observe(&ctx,&ten);
+    assert(snap::asFloat(snap::peakBits)==0.47f && snap::asFloat(snap::lastBits)==0.2f && snap::calls==2);
+    puts("Close and snap probe simulation passed");
 }

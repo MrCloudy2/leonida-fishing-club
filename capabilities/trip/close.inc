@@ -47,6 +47,7 @@ bool owns(uint64_t id) { return enabled && (id==create || id==screen || id==flag
 
 void observe(NativeContext* c,Slot* s) {
     auto a=c->args;
+    if(s->id==flag) snap::flag(a,c->argc);
     if(a && s->id==create && c->argc>=5 && uint32_t(a[0])==0x7FBDC842) {
         cancel();
         ++generation;

@@ -1,6 +1,7 @@
 Slot* slotOf(uint64_t id);
 #include "prompt.inc"
 #ifdef CLUB_TRIP
+#include "capabilities/trip/snap.inc"
 #include "capabilities/trip/close.inc"
 #endif
 // Included within ViceHook trace.cpp. Reuse its native binding, without enabling console tracing.
@@ -9,13 +10,14 @@ std::mutex fishLock;
 std::atomic<bool> clubActive{false};
 bool clubId(uint64_t id) {
 #ifdef CLUB_TRIP
-    if(tripClose::owns(id)) return true;
+    if(tripClose::owns(id) || snap::owns(id)) return true;
 #endif
     return (prompt::enabled && prompt::find(id)) || id==club::modelId || id==club::boneId || id==club::weightId;
 }
 void observeClub(NativeContext* ctx, Slot* s) {
 #ifdef CLUB_TRIP
     if(tripClose::owns(s->id)) return tripClose::observe(ctx,s);
+    if(snap::owns(s->id)) return snap::observe(ctx,s);
 #endif
     if(prompt::enabled && prompt::find(s->id)) return prompt::observe(ctx,s);
     const int n=ctx->argc;

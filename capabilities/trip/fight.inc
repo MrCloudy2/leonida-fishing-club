@@ -1,5 +1,6 @@
 // LOOP1 fight readout. Read-only port of the F02 probe (capabilities/reeling/trial.cpp,
-// research/fight-trials.md) onto the trial DLL's script fiber. No setters, hooks or input.
+// research/fight-trials.md) onto the trial DLL's script fiber. No setters or input; the snap probe
+// (snap.inc) only observes the tension setter after the game handler ran.
 // Rod +0x98 tension (0..1, rod shake above the 0.5 tunable), +0x94 per-burst pull, rod flags
 // +0x2C (bit 3 struggle, bit 1 line broken per EasyFishing's comments), line length through
 // the task's own getter. Build 1794606036 only, behind the same FNV-1a fingerprints.
@@ -35,7 +36,9 @@ bool supported() {
     return true;
 }
 template<class T> T at(Bytes base,unsigned offset) { T v; std::memcpy(&v,base+offset,sizeof v); return v; }
-struct Row { int phase=-1; unsigned rod=0; float tension=NAN,pull=NAN,f9c=NAN,line=NAN,input=NAN; };
+struct Row { int phase=-1; unsigned rod=0; float tension=NAN,pull=NAN,f9c=NAN,line=NAN,input=NAN,peak=-1; int lx=0,ly=0,rt=0; };
+// Per hooked fight, for the snap log: tension-seconds, seconds above the 0.5 shake mark.
+struct Strain { uint64_t last; double area,over; float peak; int phase; } strain{};
 bool sample(Row& r) {
     nativeInit(0x6471F11FF69D8A77ull);   // PLAYER_PED_ID
     auto res=nativeCall();
@@ -62,6 +65,8 @@ bool sample(Row& r) {
     nativePush64(player[0]); nativePush64(player[1]); nativePush64(uint64_t(out));
     nativeCall();
     if(!nativeLastFault()) r.input=out[0];
+    VhPad pad{};
+    if(getPadState(&pad)) { r.lx=pad.thumbLX; r.ly=pad.thumbLY; r.rt=pad.rightTrigger; }
     return true;
 }
 void write(const std::wstring& path,const char* text) {
@@ -88,6 +93,34 @@ void lure(uint64_t now) {
     Ped ped{res[0],res[1]};
     vhLog("Trip lure grant: %s",giveItemCount(ped,0x4F815757u,1)?"submitted":"refused");
 }
+// Snap probe (snap.inc): every rod flag call the fishing script makes while hooked, with the
+// script's own tension at that moment, and a summary when the hooked phase ends.
+void probe(const Row& r,uint64_t now) {
+    snap::live=r.phase>=8 && r.phase<=13;
+    static bool told;
+    if(snap::calls && !told) {
+        told=true;
+        vhLog("Trip fight probe: tension setter argc %u raw 0x%llx",snap::firstArgc.load(),
+              (unsigned long long)snap::firstRaw.load());
+    }
+    for(uint32_t t=snap::tail.load();t!=snap::head.load();snap::tail=++t) {
+        const auto& f=snap::ring[t%32];
+        vhLog("Trip fight flag %llu=%llu argc %u tension %.3f peak %.3f line %.1f input %.2f stick %d,%d ms %llu",
+              (unsigned long long)f.bit,(unsigned long long)f.on,f.argc,snap::asFloat(f.tension),
+              strain.peak,r.line,r.input,r.lx,r.ly,(unsigned long long)(now-f.ms));
+    }
+    if(r.phase==9) {
+        const float t=r.peak>=0?r.peak:r.tension;
+        if(strain.phase!=9) strain={now,0,0,0,9};
+        const double dt=(now-strain.last)/1000.0;
+        if(t==t) { strain.area+=t*dt; if(t>0.5f) strain.over+=dt; if(t>strain.peak) strain.peak=t; }
+        strain.last=now;
+    } else if(strain.phase==9) {
+        vhLog("Trip fight end: phase %d rod %u strain %.2f over-0.5 %.1fs peak %.3f line %.1f input %.2f stick %d,%d",
+              r.phase,r.rod,strain.area,strain.over,strain.peak,r.line,r.input,r.lx,r.ly);
+        strain.phase=r.phase;
+    }
+}
 void tick() {
     const auto now=GetTickCount64();
     lure(now);
@@ -95,9 +128,14 @@ void tick() {
     next=now+50;   // 20 Hz: the readout follows a 12 s struggle cycle and 0.5 s tension releases
     Row r;
     if(!sample(r)) { vhLog("Trip fight readout stopped: fault"); fault=true; return; }
-    char line[192];
-    snprintf(line,sizeof line,"%llu %llu %d %u %.3f %.4f %.4f %.3f %.3f\n",tripClose::session,now,
-             r.phase,r.rod,r.tension,r.pull,r.f9c,r.line,r.input);
+    if(snap::enabled) {
+        const uint32_t bits=snap::peakBits.exchange(0);
+        if(bits) r.peak=snap::asFloat(bits);
+        probe(r,now);
+    }
+    char line[256];
+    snprintf(line,sizeof line,"%llu %llu %d %u %.3f %.4f %.4f %.3f %.3f %.3f %d %d %d\n",tripClose::session,now,
+             r.phase,r.rod,r.tension,r.pull,r.f9c,r.line,r.input,r.peak,r.lx,r.ly,r.rt);
     const bool active=r.phase>=8 && r.phase<=13;
     if(active) lastFight=now;
     if(active || now-lastFight<3000) {
@@ -115,7 +153,9 @@ void start(const std::wstring& dir) {
     output=dir+L"fight.txt";
     journal=dir+L"fight-log.txt";
     lurePath=dir+L"lure-request.txt";
-    vhLog("Trip fight readout ready");
+    auto slot=slotOf(snap::tension);
+    snap::enabled=slot && MH_QueueEnableHook(slot->target)==MH_OK;
+    vhLog("Trip fight readout ready, snap probe %s",snap::enabled?"on":"unavailable");
     scriptRegister(reinterpret_cast<HMODULE>(&__ImageBase),[]{for(;;){tick();scriptWait(0);}});
 }
 }
