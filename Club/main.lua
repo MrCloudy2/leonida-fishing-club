@@ -861,7 +861,12 @@ local function landed(id,key,lb)
     if total==1 then vh.notify("First catch! Open Fishing Club on your phone.") end
 end
 local nextRead=0
+local fightOff=false
 vh.on_frame(function()
+    if trip and trip.frame and not fightOff then
+        local ok,err=pcall(trip.frame)
+        if not ok then fightOff=true; vh.log("Trip fight readout stopped",tostring(err)) end
+    end
     if binding or rawget(vh,"club_supplier") then
         local ok,err=pcall(counterFrame)
         if not ok then

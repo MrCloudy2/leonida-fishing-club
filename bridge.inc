@@ -1,6 +1,7 @@
 #include "wallet.inc"
 #ifdef CLUB_TRIP
 #include "capabilities/trip/sonar.inc"
+#include "capabilities/trip/fight.inc"
 #endif
 void clubTick() {
     static bool started=false;
@@ -25,6 +26,7 @@ void clubTick() {
 #ifdef CLUB_TRIP
         tripClose::start(dir,session);
         sonar::start(dir);
+        fight::start(dir);
 #endif
         if(MH_ApplyQueued()!=MH_OK) {vhLog("Fishing Club: observer unavailable"); return;}
         clubActive=true;

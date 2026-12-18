@@ -130,7 +130,18 @@ if files["phone.txt"]:find("@Catalogue") then
     assert(files["phone.txt"]:find("$72 legal / $90 dealer",1,true) and files["phone.txt"]:find("# CASH ON YOU\n$1000",1,true) and files["phone.txt"]:find("0 of 6 fish",1,true))
     local loaners=spawns;press("fast");assert(spawns==loaners+1 and logged("Trip fast boat Dinghy 1002"))
     press("fast");assert(spawns==loaners+1)   -- an empty fast boat is moved, never duplicated
-    press("lure");settle(12);assert(lures==1 and logged("Trip lure count 0 1"))
+    press("lure");assert(files["lure-request.txt"]:match("^4242 %d+\n$"));lures=1;settle(12);assert(logged("Trip lure count 0 1"))
+    -- Fight readout: calm, then a struggle, then a snapped line; then a landed fight.
+    local function rod(phase,flags,t,pull,line) files["fight.txt"]=("4242 %d %d %d %.3f %.4f 0 %.3f 1\n"):format(now,phase,flags,t,pull,line) end
+    rod(9,0,0.05,0.07,30);tick(nil,60);see("REEL");see("LINE TENSION");see("FISH ENERGY");absent("STOP REELING")
+    rod(9,8,0.42,0.14,29);tick(nil,60);see("STOP REELING");see("Fish is fighting")
+    rod(9,0,0.10,0.07,28);tick(nil,60);see("next fight")
+    rod(9,8,0.30,0.126,27);tick(nil,60);see("90%")
+    rod(4,2,0,0,0);tick(nil,60);tick(nil,60);see("LINE SNAPPED")
+    assert(files["fights.txt"]:match(" snapped %d+ 2 0.42 0.140 30.0\n$"),files["fights.txt"])
+    rod(9,0,0.05,0.07,20);tick(nil,60);rod(11,0,0,0,0);tick(nil,60);see("LANDED")
+    assert(select(2,files["fights.txt"]:gsub("\n",""))==2)
+    files["fight.txt"]=nil;settle(30);absent("LANDED");absent("LINE TENSION")
     for n=1,6 do land(n);press("legal") end
     walk(99,200,3,270);settle();tap("right");tap("a");tap("up");tap("a");see("CONFIRM");see("UNPAID CASH");see("Sell 6 fish for $444")
     tick(nil,400);tap("a");see("RECEIPT");tap("a");tap("b");settle()
