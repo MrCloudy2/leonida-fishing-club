@@ -309,6 +309,14 @@ local function fightLog(f,outcome)
     vh.write_file("fights.txt",old..("%d %s %d %d %.2f %.3f %.1f\n"):format(f.start,outcome,f.last-f.start,
         f.bursts,f.maxT,f.firstPull or 0,f.line0 or 0))
     vh.log("Trip fight",outcome,f.last-f.start,f.bursts,f.maxT,f.firstPull or 0)
+    -- Weight-roll research: the game clock and where the fish was fought. The weight roll
+    -- reads both (species hotspot and dawn/dusk windows, research/fish/README.md).
+    local h,m=vh.native("CLOCK::GET_CLOCK_HOURS"),vh.native("CLOCK::GET_CLOCK_MINUTES")
+    local ctx=vh.read_file("catch-context.txt") or ""
+    if #ctx<200000 and pos then
+        vh.write_file("catch-context.txt",ctx..("%s %d %s %02d:%02d %.1f %.1f\n"):format(session,f.start,outcome,
+            tonumber(h) or -1,tonumber(m) or -1,pos.x,pos.y))
+    end
 end
 local function bar(x,y,w,h,v,color,mark)
     vh.draw.rect(x,y,w,h,0x00000088)

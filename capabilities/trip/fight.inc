@@ -358,12 +358,13 @@ void tick() {
     char line[256];
     snprintf(line,sizeof line,"%llu %llu %d %u %.3f %.4f %.4f %.3f %.3f %.3f %d %d %d\n",tripClose::session,now,
              r.phase,r.rod,r.tension,r.pull,r.f9c,r.line,r.input,r.peak,r.lx,r.ly,r.rt);
-    const bool active=r.phase>=8 && r.phase<=13;
+    const bool active=r.phase>=7 && r.phase<=13;
     if(active) lastFight=now;
     if(active || now-lastFight<3000) {
         write(output,line);
         // Bounded private trace for per-species difficulty: about 3 h of hooked play at 10 Hz.
-        if(r.phase>=9 && rows<100000 && (rows++&1)==0) {
+        // From phase 7 on, so the bite and hook-set windows are timed too.
+        if(r.phase>=7 && rows<100000 && (rows++&1)==0) {
             FILE* f=nullptr;
             if(!_wfopen_s(&f,journal.c_str(),L"ab") && f) { fputs(line,f); fclose(f); }
         }

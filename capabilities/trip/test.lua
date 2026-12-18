@@ -51,6 +51,8 @@ local function launch(session)
                 if n=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then return nil end
                 if n=="ENTITY::SET_ENTITY_COORDS" then return end
                 if n=="PLAYER::PLAYER_PED_ID" then return 7 end
+                if n=="CLOCK::GET_CLOCK_HOURS" then return 6 end
+                if n=="CLOCK::GET_CLOCK_MINUTES" then return 5 end
                 if n=="INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED" then assert(a==7); return 9 end
                 if n=="INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID" then
                     assert(a==9 and c==true)
@@ -141,6 +143,7 @@ if files["phone.txt"]:find("@Catalogue") then
     rod(10,0,0,0,0);tick(nil,60);rod(10,2,0,0,0);for _=1,12 do tick(nil,60) end;see("LINE SNAPPED")
     assert(files["fights.txt"]:match(" snapped %d+ 2 0.70 0.140 30.0\n$"),files["fights.txt"])
     rod(9,0,0.05,0.07,20);tick(nil,60);rod(11,0,0,0,0);tick(nil,60);see("LANDED")
+    assert(files["catch-context.txt"]:match(" landed 06:05 [%d.-]+ [%d.-]+\n$"),files["catch-context.txt"])
     assert(select(2,files["fights.txt"]:gsub("\n",""))==2)
     files["fight.txt"]=nil;settle(30);absent("LANDED");absent("LINE TENSION")
     -- Lure out: the fish the script spawned nearby, most first; far or old spawns are left out.
