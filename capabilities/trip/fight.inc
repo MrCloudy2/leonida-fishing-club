@@ -81,7 +81,32 @@ void write(const std::wstring& path,const char* text) {
     bool ok=fputs(text,f)>=0;
     if(!fclose(f) && ok) MoveFileExW(tmp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING);
 }
-// One large saltwater lure per fresh Lua request ("session stamp"), on this script fiber.
+// The game's unlock table (research/fish/README.md, "Large lure"). UNLOCK_IS_UNLOCKED (0x1500390)
+// reads the manager at image 0xA922F90 and asks 0x93E950 (manager, hash), which takes the
+// manager's own lock, for a pointer to the unlock's flag byte: bit 0x2 unlocked, 0x4 visible.
+// Both functions are fingerprinted. Returns the flag byte before the change, or -1.
+int unlockItem(unsigned hash) {
+    struct Check { unsigned rva,size,hash; };
+    constexpr Check checks[]={{0x1500390,0x40,0xc477838b},{0x93e950,0x30,0x6c268412}};
+    __try {
+        for(auto c:checks) {
+            unsigned h=2166136261u;
+            for(unsigned i=0;i<c.size;++i) h=(h^image[c.rva+i])*16777619u;
+            if(h!=c.hash) { vhLog("Trip unlock: check failed rva=0x%x",c.rva); return -1; }
+        }
+        auto mgr=*reinterpret_cast<void* const*>(image+0xA922F90);
+        if(!mgr) { vhLog("Trip unlock: no unlock manager"); return -1; }
+        auto find=reinterpret_cast<unsigned char*(*)(void*,unsigned)>(uintptr_t(image)+0x93e950);
+        unsigned char* flags=find(mgr,hash);
+        if(!flags) { vhLog("Trip unlock: 0x%08X not in the unlock table",hash); return -1; }
+        const int before=*flags;
+        *flags=static_cast<unsigned char>(before|6);
+        vhLog("Trip unlock: 0x%08X flags 0x%02x -> 0x%02x",hash,before,*flags);
+        return before;
+    } __except(EXCEPTION_EXECUTE_HANDLER) { vhLog("Trip unlock: fault"); return -1; }
+}
+// One large saltwater lure per fresh Lua request ("session stamp"), on this script fiber:
+// its unlock first, then one item through the give task.
 void lure(uint64_t now) {
     if(now<lureNext) return;
     lureNext=now+500;
@@ -96,6 +121,7 @@ void lure(uint64_t now) {
     auto res=nativeCall();
     if(nativeLastFault() || !res || !res[0]) return vhLog("Trip lure grant: no player");
     Ped ped{res[0],res[1]};
+    unlockItem(0x145128D1u);
     vhLog("Trip lure grant: %s",giveItemCount(ped,0x145128D1u,1)?"submitted":"refused");
 }
 // Snap probe (snap.inc): every rod flag call the fishing script makes while hooked, with the

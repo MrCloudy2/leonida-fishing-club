@@ -137,6 +137,33 @@ What a hotspot does **not** change:
 
 So undiscovered hotspots already give heavy fish. Catching each species once inside its hotspot discovers it.
 
+## Large lure: item, unlock and why a plain give fails
+
+The six lures are catalogue items whose keys double as unlock hashes:
+
+| Lure | Hash |
+|---|---|
+| small fresh | `0xFDFF976A` |
+| medium fresh | `0xD6BB7C59` |
+| small salt | `0x0FD29421` |
+| medium salt | `0x7ADE4A3F` |
+| large salt | `0x145128D1` |
+| candy cane | `0x4FFA2A05` |
+
+- **The lure wheel** in the fishing activity (`0xF94C`) lists them by these hashes.
+- **Ownership:** inventory counts read with `_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID` return 1 for owned lures, so the count is the ownership signal.
+- **The legitimate grant:** award `0xE4F1B0A5` in `catalog_awards_sp` gives one `0x145128D1`. The story flow (`flow_core.zmt`) and `catalog_unlocks_sp` both list it.
+- **The wrong hash:** `0x4F815757` (joaat `item_lure_l_salt_water`) is only a category tag on another `catalog_sp` item.
+
+Live, 18 Dec 18:09: `VI_GIVE_ITEM_TO_PED_ASYNC` with `0x145128D1` completed without an error, but the count stayed 0. The give is accepted and then dropped, which points at the item's unlock.
+
+**Unlock table** (decompiled from `UNLOCK_IS_UNLOCKED`, `0x141500390`):
+
+- The manager pointer is at image `0xA922F90`: `+0` capacity (a power of two), `+4` count (0 means everything counts as unlocked), `+8` an entry array, `+0x28` a lock.
+- Each 16-byte entry holds a hash and a pointer to its flag byte. Lookup is linear probing from `hash & (cap - 1)`. `0x14093E950` (manager, hash) does it under the lock.
+- In the flag byte, `0x2` means unlocked (`UNLOCK_IS_UNLOCKED`) and `0x4` means visible (`UNLOCK_IS_VISIBLE`).
+- No script native sets them. The trial DLL sets `0x2 | 0x4` on `0x145128D1` before the give, behind fingerprints of both functions. With the unlock set, the item should either arrive through the give or appear as buyable at the shop.
+
 ## Making a new fish: what has to exist
 
 | Piece | File | What it holds |
