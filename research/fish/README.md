@@ -93,7 +93,8 @@ The exact branch arithmetic is **not decoded yet**. The trial logs the clock and
 - **Inside the species hotspot.** Three Yellowtail Snapper from the island reef, which lies inside the Yellowtail hotspot, weighed 1.02, 1.08 and 1.11 kg. All three are in the top quarter of the 0.4–1.2 kg range, as the decoded lower bound, maximum − range / 4, predicts.
 - **Outside every hotspot, at night.** Four fish caught at the pier between 22:15 and 01:07 game time sat at 10–35 % of their range.
 - **Dawn, outside every hotspot.** Three fish caught at the pier between 08:25 and about 08:55 game time sat at 70–88 % of their range: a 1.05 kg Spanish Mackerel and Parrotfish of 1.11 and 0.96 kg. The weight is rolled at the bite, so a fish landed at 09:00 still counts as dawn.
-- **Still open:** whether the window ends exactly at 09:00, and dusk (17:00–21:00).
+- **After dawn.** A Mackerel hooked at 09:22 at the pier weighed 0.51 kg, 14 % of its range, back in the normal spread. So the dawn window ends at 09:00, as the script says.
+- **Still open:** dusk (17:00–21:00).
 
 In short: for heavy fish, fish the species hotspot or at dawn.
 
