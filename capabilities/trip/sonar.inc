@@ -9,6 +9,9 @@ size_t count,index;
 uint64_t next;
 std::string report;
 bool fault;
+// Every 10 s the snapshot is appended to sonar-log.txt (capped), to map which fish live where.
+std::wstring logPath;
+uint64_t nextLog;
 uint64_t* read(uint64_t id,club::Ref ref,bool coords=false) {
     nativeInit(id);
     nativePush64(ref.a); nativePush64(ref.b);
@@ -60,6 +63,14 @@ void tick() {
         bool ok=fwrite(report.data(),1,report.size(),f)==report.size();
         if(!fclose(f) && ok) MoveFileExW(tmp.c_str(),output.c_str(),MOVEFILE_REPLACE_EXISTING);
     }
+    if(now>=nextLog && report.find('\n')+1<report.size()) {
+        nextLog=now+10000;
+        FILE* l=nullptr;
+        if(!_wfopen_s(&l,logPath.c_str(),L"ab") && l) {
+            if(_ftelli64(l)<(4ll<<20)) fwrite(report.data(),1,report.size(),l);
+            fclose(l);
+        }
+    }
 }
 void start(const std::wstring& dir) {
     if(!tripClose::enabled) return;
@@ -69,6 +80,7 @@ void start(const std::wstring& dir) {
     while(fgets(line,sizeof(line),f)) species.insert(strtoull(line,nullptr,16));
     fclose(f);
     output=dir+L"sonar.txt";
+    logPath=dir+L"sonar-log.txt";
     scriptRegister(reinterpret_cast<HMODULE>(&__ImageBase),[]{for(;;){tick();scriptWait(0);}});
 }
 }
