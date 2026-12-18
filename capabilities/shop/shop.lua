@@ -328,7 +328,9 @@ local function priced(s, cat, req)
             if seen[id] then return nil, "duplicate selection" end
             seen[id] = true
             if not e then return nil, "fish not in cooler" end
-            if e.legal ~= true then return nil, "not a legal entry" end
+            if cat.trip and s.owner=="loop1" then
+                if not cat.trip.accept(e) then return nil, "Wrong buyer" end
+            elseif e.legal ~= true then return nil, "not a legal entry" end
             local g = cat.fish[e.key] and cat.guide[e.key]
             if not g then return nil, "unknown species" end
             local price = M.sale_price(cat, e.key)

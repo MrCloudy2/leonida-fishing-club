@@ -1,4 +1,5 @@
 -- Persistent, catch-and-release club. Progress belongs to this mod installation.
+local trip=rawget(vh,"club_trip")
 local fish = {}
 for key,name in assert(vh.read_file("species.txt")):gmatch("(%x+) ([^\r\n]+)") do
     fish[key] = name
@@ -42,6 +43,7 @@ local function modules()
     ledger=shop and get("ledger.lua",shop)
     cat=ledger and shop.parse_catalogue(vh.read_file("species.txt") or "",vh.read_file("guide.txt") or "")
     if not cat then ledger=nil return false end
+    if trip then trip.configure(cat) end
     store=ledger.vh(vh)
     return true
 end
@@ -235,6 +237,7 @@ local function clubLines()
         lines[#lines+1]="order "..k.." "..(r.order or 0)
         lines[#lines+1]=string.format("fish %s %d %d %d",k,r.count,r.latest,r.biggest)
     end
+    if trip then trip.copyLead(view,lines) end
     for _,v in ipairs(history) do lines[#lines+1]="recent "..v end
     return lines
 end
@@ -370,8 +373,9 @@ local function locations(at)
     local adapter=M.vh(vh)
     -- N05 live: the fishing style draws on the minimap only; the objective dot shows on both maps.
     local marks=adapter and M.new(adapter,{style="objective",session=vh.session and vh.session()})
+
     local glue=module("sitehooks.lua")(vh,r,marks)
-    return {reg=r,glue=glue,marks=marks,points=function() return M.wanted(r) end,cap=shop.supplier.radius}
+    return {reg=r,glue=glue,marks=marks,destinations=trip and trip.markers,points=function() return M.wanted(r) end,cap=shop.supplier.radius}
 end
 local function host(name,...)
     local fn=type(binding)=="table" and rawget(binding,name)
@@ -517,7 +521,7 @@ local function counterFrame()
             desk=module("desk.lua").new{registry=reg,counter=counterMod,shop=shop,catalogue=cat,tabs=true}
         else desk=counterMod.new{shop=shop,catalogue=cat,counter=deskAt} end
         -- QUEST02: Dot's first delivery rides on the supplier only. Without quest files, none.
-        if supplier and vh.read_file("dot.lua") and vh.read_file("quest.lua") then
+        if not trip and supplier and vh.read_file("dot.lua") and vh.read_file("quest.lua") then
             local init=assert(load(vh.read_file("dot.lua"),"=dot.lua","t"))()
             dot=init{shop=shop,cat=cat,trial=trial,session=run,view=function() return not review and view or nil end,
                 owner=function() local id=identity() return id and id.owner end,
@@ -536,6 +540,7 @@ local function counterFrame()
     -- an unsettled commit is judged against the ledger instead of being forgotten.
     local usable=view and not review and not view.locked and not view.readonly
     if supplier then supplier.frame(usable) end
+    if trip then trip.buyer(reg.active) end
     local ok,why=eligibility()
     local env={tick=counterTick(),minute=minute,owner=id and id.owner,session=run,
         state=view and view.state,position=measured(),mission=proof("mission"),
@@ -602,6 +607,18 @@ local function publish()
     local function button(id,text,fn)
         actions[ticket.." "..id]=fn
         add("!"..ticket.." "..id.."|"..text)
+    end
+    if trip and view and not review then
+        local function change(op)
+            local v,why=ledger.practice(store,cat,view,op)
+            if v then adopt(v); vh.log("Trip",op.kind,v.revision,pending)
+            elseif view.locked or why=="stale snapshot" or tostring(why):match("^uncertain") then hold(why)
+            else vh.notify(tostring(why)) end
+        end
+        trip.phone(view,offer,minute,add,button,change,function() offer=nil end)
+        vh.write_file("phone.txt",table.concat(body,"\n").."\n")
+        vh.write_file("logbook.txt",#history>0 and table.concat(history,"\n") or "No club catches yet")
+        return
     end
     if review then add("# CLUB NEEDS REVIEW\n"..review.."\nNothing is saved until the files are checked") end
     local who=not view and not review and claim=="idle" and identity()
@@ -748,6 +765,11 @@ display=function()
     publish()
     local job=jobs[stage]
     page:clear()
+    if trip then
+        page:info("Practice only / $"..pending.." / "..#cooler.." of 6")
+        page:info(review or "Open Fishing Club on the phone")
+        return
+    end
     page:info(job[1].."  |  $"..job[4])
     page:info(job[2].."  "..progress.."/"..job[3])
     page:info("Landed: "..total.."   XP: "..(total*10))
@@ -796,6 +818,13 @@ local function landed(id,key,lb)
     records[key].order=total
     offer=guide[key] and {key=key,oz=oz,landing=id,untilTick=vh.ticks()+90000} or nil
     best=math.max(best,oz)
+    if trip then
+        save()
+        display()
+        vh.log("Practice landing",run,id,key,oz)
+        vh.notify(lastCatch.." | Release normally, then Fishing Club on phone")
+        return
+    end
     local job=jobs[stage]
     if stage==1 or (stage==2 and first~=key) or (stage==3 and lb>=5) then
         progress=progress+1
@@ -859,6 +888,7 @@ vh.on_frame(function()
         if refresh then display() end
         return
     end
+    if trip and trip.poll() then refresh=true end
     reconcile()
     local input=vh.read_file("action.txt")
     if input and actions[input] then
@@ -870,6 +900,7 @@ vh.on_frame(function()
     elseif refresh then display() end
     local text=vh.read_file("landings.txt")
     if not text or text:match("^(%d+)\n")~=run then return end
+    if trip then trip.inspect(text,seq) end
     for s,k,v in text:gmatch("\n(%d+) (%x+) (%S+) %d+") do
         local id=tonumber(s)
         if review then return end

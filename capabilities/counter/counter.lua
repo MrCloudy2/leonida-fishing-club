@@ -156,7 +156,7 @@ function M:summary(s, minute)
     if s.level == 0 then status.pass = {state="none"}
     elseif not minute then status.pass = {name=pname, state="unknown"}
     elseif held == 0 then status.pass = {name=pname, state="expired"}
-    else status.pass = {name=pname, state="held", left=days(s.expiry-minute)} end
+    else status.pass = {name=pname, state="held", left=self.cat.trip and "Trial" or days(s.expiry-minute)} end
     return status
 end
 
@@ -207,13 +207,14 @@ function M:rows(env, metres)
     else
         info[#info+1] = "Cooler at its largest size"
     end
+    if cat.trip then rows={} end
     local present, total, count, legal = {}, 0, 0, 0
     local firstFish = #rows+1
     for _, e in ipairs(s.cooler) do
         present[e.id] = true
         local g = cat.guide[e.key]
         local label = (cat.fish[e.key] or e.key).."   "..weight(e.oz).."   "..tag(e.id, s.session)
-        if e.legal and g then
+        if g and ((cat.trip and cat.trip.accept(e)) or (not cat.trip and e.legal)) then
             local on = self.selected[e.id] == true
             if on then total, count = total+g.price, count+1 end
             legal = legal+1
@@ -223,7 +224,7 @@ function M:rows(env, metres)
         else
             rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label="[Illicit] "..label, enabled=false,
                 reason="Not bought here", tab="sell", name=cat.fish[e.key] or e.key,
-                detail=weight(e.oz).."   "..tag(e.id, s.session).."   illicit", illicit=true}
+                detail=weight(e.oz).."   "..tag(e.id, s.session)..(cat.trip and " / Wrong buyer" or "   illicit"), illicit=true}
         end
     end
     -- Tabs: one row marks or clears every legal fish at once.
@@ -274,6 +275,7 @@ end
 
 -- Tabs ------------------------------------------------------------------------------------
 function M:offered(tab)
+    if self.cat.trip then return tab=="sell" end
     return not self.services or self.services[M.TABS[TAB[tab]].service] == true
 end
 
@@ -287,6 +289,7 @@ end
 
 -- Opening tab: Sell Fish with something in the cooler, otherwise the first other offered tab.
 function M:opening(s)
+    if self.cat.trip then return "sell" end
     local order = #s.cooler > 0 and {"sell", "licences", "cooler"} or {"licences", "cooler", "sell"}
     for _, id in ipairs(order) do if self:offered(id) then return id end end
     return order[1]

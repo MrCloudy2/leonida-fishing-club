@@ -242,7 +242,7 @@ return function(place,trial)
         page=make(vh,"key_lento","KEY LENTO    /    TACKLE & SUPPLY    /    FIXTURE",keyboard)
     end
     -- One marker per enabled, measured site, from markers.lua only. Page Up hides them all.
-    if marks then marks.want=function() return hidden and {} or place.points() end end
+    if marks then marks.want=function() return hidden and {} or (place.destinations or place.points)() end end
     local function marker() return marks and #marks:status().shown>0 or nil end
     -- Fixture survey: a player standing still for 1.5 s is logged once per spot, so the owner can
     -- choose a counter by standing at it. Position, heading, water and interior. Log only.
@@ -272,7 +272,7 @@ return function(place,trial)
         release()
         active,quiet=false,nil
     end
-    if trial then vh.notify("Key Lento fixture: follow the fish-store dot to the counter") end
+    if place.destinations then vh.notify("Practice trip: Fishing Club on phone") elseif trial then vh.notify("Key Lento fixture: follow the fish-store dot to the counter") end
     vh.on("menu_opened",function() menu=true; pause("menu") end)
     vh.on("menu_closed",function() menu=false end)
     local function conflict(pad)
@@ -331,7 +331,7 @@ return function(place,trial)
             local first=not started
             owner,active,started=ped,true,true
             vh.log(first and "Supplier active" or "Supplier resumed")
-            if first then vh.notify("Key Lento supplier"..(trial and " (fixture)" or "").." - walk to the counter") end
+            if first and not place.destinations then vh.notify("Key Lento supplier"..(trial and " (fixture)" or "").." - walk to the counter") end
         end
         where=p
         -- The registry's hysteresis keeps a site a little beyond its radius; the counter itself
