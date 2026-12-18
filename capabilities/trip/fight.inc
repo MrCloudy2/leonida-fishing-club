@@ -129,8 +129,10 @@ void probe(const Row& r,uint64_t now) {
 // Species research: one background pass over the game's readable memory for the Club fish model
 // keys. Groups of keys within 1 KB are dumped (hex, region-relative offsets) to memscan.txt, to
 // find the tables the fishing script picks species from. Read only, private file, once per run.
-std::wstring scanPath;
-bool scanArmed;
+std::wstring scanPath,scanDir;
+bool scanArmed,scanBusy;
+uint64_t scanLast;
+float scanAt[3];
 struct ScanState { const uint64_t* keys; size_t count; FILE* out; uintptr_t base; size_t hits,groups; };
 bool isKey(const ScanState& st,uint64_t v) { return std::binary_search(st.keys,st.keys+st.count,v); }
 // No C++ objects here: __try needs a frame without unwinding.
@@ -170,8 +172,9 @@ DWORD WINAPI memscan(void*) {
     std::vector<uint64_t> keys(sonar::species.begin(),sonar::species.end());
     std::sort(keys.begin(),keys.end());
     FILE* out=nullptr;
-    if(_wfopen_s(&out,scanPath.c_str(),L"wb") || !out) return 0;
+    if(_wfopen_s(&out,scanPath.c_str(),L"wb") || !out) { scanBusy=false; return 0; }
     const auto start=GetTickCount64();
+    fprintf(out,"player %.1f %.1f %.1f\n",scanAt[0],scanAt[1],scanAt[2]);
     ScanState st{keys.data(),keys.size(),out,uintptr_t(image),0,0};
     MEMORY_BASIC_INFORMATION mbi{};
     size_t regions=0;
@@ -184,7 +187,8 @@ DWORD WINAPI memscan(void*) {
     }
     fprintf(out,"end regions %zu hits %zu groups %zu ms %llu\n",regions,st.hits,st.groups,(unsigned long long)(GetTickCount64()-start));
     fclose(out);
-    vhLog("Trip memscan: %zu groups, %zu key hits, %zu regions",st.groups,st.hits,regions);
+    vhLog("Trip memscan: %zu groups, %zu key hits, %zu regions at %.0f %.0f",st.groups,st.hits,regions,scanAt[0],scanAt[1]);
+    scanBusy=false;
     return 0;
 }
 // Fish the script spawned around the lure: the 24 latest for the Lua readout, and a bounded
@@ -218,9 +222,20 @@ void tick() {
     // Species research: with a private trace-find.txt (fish model ids) beside the Club, start
     // ViceHook's "trace find" once, when the first lure goes out, so the bite and spawn natives
     // that touch a fish model are logged to ViceTrace.log. It stays on until exit (6,000 lines).
-    if(scanArmed && r.phase==8) {
-        scanArmed=false;
-        if(HANDLE h=CreateThread(nullptr,0,memscan,nullptr,0,nullptr)) CloseHandle(h);
+    // One scan per cast, at most every 2 minutes, 8 s after the lure lands (spawns are running).
+    static uint64_t castAt;
+    if(r.phase==8 && !castAt) castAt=now;
+    if(r.phase!=8) castAt=0;
+    if(scanArmed && !scanBusy && castAt && now-castAt>8000 && (!scanLast || now-scanLast>120000)) {
+        nativeInit(0x6471F11FF69D8A77ull);
+        auto res=nativeCall();
+        if(!nativeLastFault() && res && res[0]) {
+            nativeInit(0x6C660BB25792A0F9ull); nativePush64(res[0]); nativePush64(res[1]); nativePush64(1);
+            if(auto c=nativeCall(); c && !nativeLastFault()) std::memcpy(scanAt,c,sizeof scanAt);
+        }
+        scanLast=now; scanBusy=true;
+        scanPath=scanDir+L"memscan-"+std::to_wstring(now/1000)+L".txt";
+        if(HANDLE h=CreateThread(nullptr,0,memscan,nullptr,0,nullptr)) CloseHandle(h); else scanBusy=false;
     }
     if(traceArmed && r.phase==8) {
         traceArmed=false;
@@ -252,7 +267,7 @@ void start(const std::wstring& dir) {
     journal=dir+L"fight-log.txt";
     lurePath=dir+L"lure-request.txt";
     traceArmed=GetFileAttributesW((dir+L"trace-find.txt").c_str())!=INVALID_FILE_ATTRIBUTES;
-    scanPath=dir+L"memscan.txt";
+    scanDir=dir;
     scanArmed=GetFileAttributesW((dir+L"memscan.on").c_str())!=INVALID_FILE_ATTRIBUTES;
     spawnPath=dir+L"spawns.txt";
     spawnLog=dir+L"spawn-log.txt";
