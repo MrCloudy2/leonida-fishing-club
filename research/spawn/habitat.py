@@ -11,12 +11,16 @@ Chain (all files are the user's own extraction, kept outside Git):
 Species never change between the time windows of one key: time only changes how many spawn.
 The spawner type behaves like a depth layer.
 
-usage: habitat.py EXTRACT_DIR MODELS_CSV OUT_DIR [GUIDE_TXT [FISHDB_JSON]]
+usage: habitat.py EXTRACT_DIR MODELS_CSV OUT_DIR [GUIDE_TXT [FISHDB_JSON [BASEMAP]]]
 FISHDB_JSON is research/fish/fishdb.py output; with it the map also shows each fish's game data.
+BASEMAP is an optional square map picture covering Web Mercator z=8 tile (127, 127), such as
+day_base.jpg of Leonida-Map-Tracker; the viewer can show it under the zones. Its world placement
+uses that project's calibration (99 landmarks). The picture is third-party art: never commit it.
 writes OUT_DIR/habitat.json (full), OUT_DIR/habitat.txt (compact, read by the trip panel) and
 OUT_DIR/habitat-map.html (map.html with the data inlined: open it in a browser). All three hold
 game coordinates: keep them outside Git.
 """
+import base64
 import collections
 import csv
 import glob
@@ -134,7 +138,7 @@ def geometry(g):
     return []
 
 
-def main(extract, models_csv, outdir, guide=None, fishdb=None):
+def main(extract, models_csv, outdir, guide=None, fishdb=None, basemap=None):
     species = {r["key"]: r["species"] for r in csv.DictReader(open(models_csv, encoding="utf-8"))}
     ids = metaped_ids(os.path.join(extract, "packs.rpf/packs/base/data/metapeds.zmt.xml"), species)
     sets = model_sets(os.path.join(extract, "data.rpf/data/ai/ambientpedmodelsets.zmt.xml"), ids)
@@ -219,9 +223,18 @@ def main(extract, models_csv, outdir, guide=None, fishdb=None):
     for k, c in windows.items():
         info[k]["spawn_windows"] = c.most_common(4)
         info[k]["zones"] = sum(1 for s in shapes if any(k in sp["fish"] for sp in s["spawners"]))
+    if basemap:
+        # tile01 = a * world + b (Leonida-Map-Tracker calibration); the picture spans tile01 0..1.
+        ax, bx, ay, by = 3.0496009474e-05, 0.61589673, -3.0489054678e-05, 0.52436612
+        mime = "image/png" if basemap.lower().endswith(".png") else "image/jpeg"
+        base = {"src": "data:%s;base64,%s" % (mime, base64.b64encode(open(basemap, "rb").read()).decode()),
+                "x0": -bx / ax, "x1": (1 - bx) / ax, "y0": -by / ay, "y1": (1 - by) / ay}
+    else:
+        base = None
     full = {"species": {k: {"name": v, **lures.get(k, {"lure": "not in Club", "spot": ""})} for k, v in species.items()},
             "shapes": shapes, "water": water, "info": info}
     json.dump(full, open(os.path.join(outdir, "habitat.json"), "w"))
+    full["basemap"] = base
     page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "map.html"), encoding="utf-8").read()
     assert page.count("__HABITAT_DATA__") == 1
     open(os.path.join(outdir, "habitat-map.html"), "w", encoding="utf-8").write(
@@ -253,4 +266,4 @@ def main(extract, models_csv, outdir, guide=None, fishdb=None):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:6])
+    main(*sys.argv[1:7])

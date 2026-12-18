@@ -41,6 +41,8 @@ button:hover{background:#21445a}
   <h2>Layers</h2>
   <div class="layers" id="layers"></div>
   <label class="layers"><input type="checkbox" id="water" checked> water outline</label>
+  <div id="basebox" style="display:none"><label class="layers"><input type="checkbox" id="base" checked> full map (map picture)</label><br>
+  <label class="layers">zone opacity <input type="range" id="zop" min="10" max="100" value="45" style="width:110px"></label></div>
   <h2>Lure</h2>
   <select id="lure"><option value="">Any lure</option></select>
   <h2>Species <span id="sel" class="lure"></span></h2>
@@ -68,6 +70,12 @@ for(const s of D.shapes){
 }
 const zones={};keys.forEach(k=>zones[k]=D.shapes.filter(s=>s.fish.has(k)).length);
 const state={sel:new Set(),layers:new Set(Object.keys(LAYER)),lure:"",water:true,pin:null};
+// Optional full map picture (habitat.py BASEMAP), placed by its world corners.
+const B=D.basemap,img=B?new Image():null;state.base=!!B;state.zop=0.45;
+if(B){img.onload=()=>draw();img.src=B.src;document.getElementById("basebox").style.display="";
+  document.getElementById("base").onchange=e=>{state.base=e.target.checked;draw()};}
+document.getElementById("zop").oninput=e=>{state.zop=e.target.value/100;draw()};
+const hex2=a=>Math.round(a*255).toString(16).padStart(2,"0");
 // Sidebar
 const lures=[...new Set(keys.map(k=>sp[k].lure))].sort();
 const lureSel=document.getElementById("lure");lures.forEach(l=>lureSel.add(new Option(l,l)));
@@ -105,10 +113,12 @@ function visible(s){
 }
 function draw(){
   if(!W)return;cx.clearRect(0,0,W,H);
-  if(state.water){cx.strokeStyle="#2b5168";cx.fillStyle="#0f2532";cx.lineWidth=1;for(const p of D.water){path([["poly",p]]);cx.fill();cx.stroke()}}
+  const showBase=state.base&&img&&img.complete&&img.naturalWidth;
+  if(showBase){cx.imageSmoothingEnabled=view.s<0.15;cx.drawImage(img,sx(B.x0),sy(B.y0),(B.x1-B.x0)*view.s,(B.y0-B.y1)*view.s)}
+  if(state.water){cx.strokeStyle=showBase?"#ffffff66":"#2b5168";cx.fillStyle="#0f2532";cx.lineWidth=1;for(const p of D.water){path([["poly",p]]);if(!showBase)cx.fill();cx.stroke()}}
   const v=[gx(0),gy(H),gx(W),gy(0)];
   for(const s of D.shapes){const b=s.box;if(b[2]<v[0]||b[0]>v[2]||b[3]<v[1]||b[1]>v[3])continue;
-    const c=visible(s);if(!c)continue;path(s.geom);cx.fillStyle=c+"55";cx.strokeStyle=c;cx.lineWidth=1.2;cx.fill("evenodd");cx.stroke()}
+    const c=visible(s);if(!c)continue;path(s.geom);cx.fillStyle=c+hex2(showBase?state.zop*0.75:0.33);cx.strokeStyle=c;cx.lineWidth=showBase?1.6:1.2;cx.fill("evenodd");cx.stroke()}
   for(const k of state.sel){const c=(I[k]||{}).hotspot_circle;if(!c)continue;
     cx.setLineDash([6,4]);cx.strokeStyle="#ffd166";cx.lineWidth=2;cx.beginPath();cx.arc(sx(c[0]),sy(c[1]),Math.max(4,c[2]*view.s),0,7);cx.stroke();cx.setLineDash([]);
     cx.fillStyle="#ffd166";cx.font="12px system-ui";cx.fillText("★ "+sp[k].name+" hotspot",sx(c[0])+6,sy(c[1])-6)}
