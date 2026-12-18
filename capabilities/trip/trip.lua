@@ -292,7 +292,9 @@ end
 -- Fight readout, drawn only while a fish is hooked (phase 9) or just after. Values come from
 -- fight.txt (capabilities/trip/fight.inc). F02 found struggles about every 12 s, each burst's
 -- pull 0.9x the last, tension (0..1) rising only while reeling into a struggle, and rod shake
--- above 0.5. The break rule is still unknown, so the cue is advice, not a guarantee.
+-- above 0.5. Snap probe (f5bd56a, 18 Dec): the script set the broken flag the frame its own tension
+-- reached 1.000, after climbing ~0.3/s while reeling flat out into a struggle. One earlier
+-- break at 0.47 is unexplained (a second rule, or a spike between samples).
 local F={next=0}
 local function fightRead(now)
     local text=vh.read_file("fight.txt") or ""
@@ -332,6 +334,12 @@ function T.frame()
                 if f.bursts==1 then f.firstPull=math.max(f.firstPull or 0,r.pull) end
             end
             f.burst=struggle
+            -- Rise rate for the snap countdown, smoothed over the 50 ms samples.
+            if f.lastT and r.ms>f.lastMs then
+                local rate=(r.tension-f.lastT)*1000/(r.ms-f.lastMs)
+                f.rate=(f.rate or 0)*0.7+rate*0.3
+            end
+            f.lastT,f.lastMs=r.tension,r.ms
             f.maxT=math.max(f.maxT,r.tension)
             f.last=now
             f.broken=f.broken or r.rod&2~=0
@@ -364,14 +372,16 @@ function T.frame()
     local cue,color
     -- Owner play and logs: struggles every ~11.7 s, ~5 s long. The one break came while reeling
     -- through most of a struggle at only 0.43 tension, so the cue follows the struggle, not tension.
-    if struggle then cue,color="STOP REELING",0xFF6B6BFF
+    local snapIn=f.rate and f.rate>0.05 and r.tension>=0.4 and (1-r.tension)/f.rate
+    if r.tension>=0.8 or (snapIn and snapIn<1.5) then cue,color=(now//250)%2==0 and "EASE OFF!" or "",0xFF3B3BFF
+    elseif struggle then cue,color="STOP REELING",0xFF6B6BFF
     else cue,color="REEL",0x6EE7A0FF end
     vh.draw.text(cue,x+w/2,y,0.045,color,1,2)
-    vh.draw.text(struggle and "Fish is fighting" or ("Calm"..(f.onset and (" / next fight ~%ds"):format(math.max(0,(f.onset+12000-now)//1000)) or "")),
+    vh.draw.text(snapIn and ("Line snaps in ~%.1fs"):format(snapIn) or struggle and "Fish is fighting" or ("Calm"..(f.onset and (" / next fight ~%ds"):format(math.max(0,(f.onset+12000-now)//1000)) or "")),
         x+w/2,y+0.05,0.019,0xD7E3EAFF,1,3)
-    vh.draw.text("LINE TENSION",x,y+0.08,0.016,0xA9BAC4FF,0,3)
-    bar(x,y+0.102,w,0.016,r.tension,r.tension>=0.5 and 0xFF6B6BFF or r.tension>=0.3 and 0xFFC857FF or 0x6EE7A0FF,0.5)
-    vh.draw.text(("%.2f"):format(r.tension),x+w,y+0.08,0.016,0xFFFFFFFF,2,3)
+    vh.draw.text("LINE TENSION  (snaps at 100%)",x,y+0.08,0.016,0xA9BAC4FF,0,3)
+    bar(x,y+0.102,w,0.016,r.tension,r.tension>=0.8 and 0xFF3B3BFF or r.tension>=0.5 and 0xFF9B5BFF or r.tension>=0.3 and 0xFFC857FF or 0x6EE7A0FF,0.8)
+    vh.draw.text(("%d%%"):format(math.floor(r.tension*100+0.5)),x+w,y+0.08,0.016,0xFFFFFFFF,2,3)
     local energy=f.firstPull and f.firstPull>0 and (f.peak and f.bursts>1 and f.peak/f.firstPull or 1) or 1
     vh.draw.text("FISH ENERGY",x,y+0.128,0.016,0xA9BAC4FF,0,3)
     bar(x,y+0.15,w,0.016,energy,0x5AB0FFFF)
