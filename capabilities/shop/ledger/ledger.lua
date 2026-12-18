@@ -345,6 +345,22 @@ local function apply(base, cat, op, club)
     if type(op) ~= "table" then return nil, "unknown operation" end
     if op.kind == "club" then return clubStep(base, cat, club, op.lines, op.session) end
     if base.claim ~= "idle" then return nil, "wallet claim pending" end
+    -- Only the separately packaged practice catalogue supports simulated retention.
+    if cat.trip and base.owner=="loop1" then
+        if op.kind=="practice" then
+            if type(op.legal)~="boolean" then return nil,"class missing" end
+            local n,id=shop.keep(base,cat,op.catch,op.ctx)
+            if not n then return nil,id end
+            n.cooler[#n.cooler].legal=op.legal
+            return n,id
+        elseif op.kind=="lead" then
+            if cat.trip.owned(club) or base.pending<cat.trip.cost then return nil,"Lead unavailable" end
+            local n=copyState(base,cat)
+            n.pending=n.pending-cat.trip.cost
+            club[#club+1]="trip lead "..cat.trip.cost
+            return n,"lead"
+        end
+    end
     if op.kind == "rollover" then return shop.rollover(base, op.session) end
     if op.kind == "keep" then
         local stow, catch = op.stow, op.catch
@@ -447,6 +463,10 @@ local function act(storage, cat, view, op)
     local v, err = L.load(storage, cat, {owner=view.owner, session=view.session or n.session, verified=true})
     if not v or v.locked then return nil, "uncertain: "..tostring(v and v.locked or err) end
     return v, result
+end
+
+function L.practice(storage, cat, view, op)
+    if op.kind=="practice" or op.kind=="lead" then return act(storage,cat,view,op) end
 end
 
 function L.quote(view, cat, ctx, request)

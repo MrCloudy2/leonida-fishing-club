@@ -5,6 +5,8 @@
 -- host. It never keeps a balance of its own, never saves and never touches the wallet.
 -- Success is shown only after the host acknowledges the commit with its new state.
 local M = {}
+-- The LOOP1 trip pays every sale into story cash, so its balance is cash still to be paid.
+local CREDIT = type(rawget(_G, "vh")) == "table" and rawget(vh, "club_trip") and "Unpaid cash" or "Club credit"
 
 M.CONFIRM_DELAY_MS = 300   -- a confirm press this soon after the offer appeared is ignored
 M.NOTICE_MS = 4000         -- how long a closing notice stays on the prompt line
@@ -156,7 +158,7 @@ function M:summary(s, minute)
     if s.level == 0 then status.pass = {state="none"}
     elseif not minute then status.pass = {name=pname, state="unknown"}
     elseif held == 0 then status.pass = {name=pname, state="expired"}
-    else status.pass = {name=pname, state="held", left=days(s.expiry-minute)} end
+    else status.pass = {name=pname, state="held", left=self.cat.trip and "Trial" or days(s.expiry-minute)} end
     return status
 end
 
@@ -166,7 +168,7 @@ function M:rows(env, metres)
     local ctx = self:context(env, metres)
     local rows, info = {}, {}
     local status = self:summary(s, env.minute)
-    info[#info+1] = "Club credit   $"..s.pending
+    info[#info+1] = CREDIT.."   $"..s.pending
     local held = env.minute and (s.expiry > env.minute and s.level or 0)
     local pname = s.level > 0 and shop.licences[s.level].name or nil
     local p = status.pass
@@ -207,31 +209,33 @@ function M:rows(env, metres)
     else
         info[#info+1] = "Cooler at its largest size"
     end
+    if cat.trip then rows={} end
     local present, total, count, legal = {}, 0, 0, 0
     local firstFish = #rows+1
     for _, e in ipairs(s.cooler) do
         present[e.id] = true
         local g = cat.guide[e.key]
         local label = (cat.fish[e.key] or e.key).."   "..weight(e.oz).."   "..tag(e.id, s.session)
-        if e.legal and g then
+        if g and ((cat.trip and cat.trip.accept(e)) or (not cat.trip and e.legal)) then
+            local price = cat.trip and cat.trip.price(e.key,e.oz,e.legal) or g.price
             local on = self.selected[e.id] == true
-            if on then total, count = total+g.price, count+1 end
+            if on then total, count = total+price, count+1 end
             legal = legal+1
-            rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label=(on and "[x] " or "[ ] ")..label.."   $"..g.price,
+            rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label=(on and "[x] " or "[ ] ")..label.."   $"..price,
                 enabled=true, selected=on, tab="sell", name=cat.fish[e.key] or e.key,
-                detail=weight(e.oz).."   "..tag(e.id, s.session), price="$"..g.price, verb=on and "Unmark" or "Mark"}
+                detail=weight(e.oz).."   "..tag(e.id, s.session), price="$"..price, verb=on and "Unmark" or "Mark"}
         else
             rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label="[Illicit] "..label, enabled=false,
                 reason="Not bought here", tab="sell", name=cat.fish[e.key] or e.key,
-                detail=weight(e.oz).."   "..tag(e.id, s.session).."   illicit", illicit=true}
+                detail=weight(e.oz).."   "..tag(e.id, s.session)..(cat.trip and " / Wrong buyer" or "   illicit"), illicit=true}
         end
     end
     -- Tabs: one row marks or clears every legal fish at once.
     if self.tabs and legal >= 2 then
         local all = count == legal
-        table.insert(rows, firstFish, {id="all", label=all and "Clear all marks" or "Mark all "..legal.." legal fish",
-            enabled=true, tab="sell", name=all and "Clear all marks" or "Mark all legal fish",
-            detail=legal.." legal fish", verb=all and "Clear" or "Mark all", every=not all})
+        table.insert(rows, firstFish, {id="all", label=all and "Clear all marks" or "Mark all "..legal..(cat.trip and " fish" or " legal fish"),
+            enabled=true, tab="sell", name=all and "Clear all marks" or (cat.trip and "Mark all fish" or "Mark all legal fish"),
+            detail=legal..(cat.trip and " eligible fish" or " legal fish"), verb=all and "Clear" or "Mark all", every=not all})
     end
     status.selected, status.total, status.legal = count, total, legal
     -- Selections follow fish ids. A fish that left the cooler leaves the selection.
@@ -246,7 +250,7 @@ function M:rows(env, metres)
         end
         rows[#rows+1] = {id="sell", label="Sell "..count.." fish   $"..total, enabled=reason == nil,
             reason=reason, request={kind="sell", ids=ids}, tab="sell", name="Sell "..count.." marked fish",
-            detail=count == 0 and "Mark fish above first" or "Club credit after   $"..(s.pending+total),
+            detail=count == 0 and "Mark fish above first" or CREDIT.." after   $"..(s.pending+total),
             price="+$"..total, verb="Sell", action=true}
     else
         info[#info+1] = "Cooler empty"
@@ -274,6 +278,7 @@ end
 
 -- Tabs ------------------------------------------------------------------------------------
 function M:offered(tab)
+    if self.cat.trip then return tab=="sell" end
     return not self.services or self.services[M.TABS[TAB[tab]].service] == true
 end
 
@@ -287,6 +292,7 @@ end
 
 -- Opening tab: Sell Fish with something in the cooler, otherwise the first other offered tab.
 function M:opening(s)
+    if self.cat.trip then return "sell" end
     local order = #s.cooler > 0 and {"sell", "licences", "cooler"} or {"licences", "cooler", "sell"}
     for _, id in ipairs(order) do if self:offered(id) then return id end end
     return order[1]
@@ -487,7 +493,7 @@ function M:remember(token, base, new, receipt, tick)
         items={}}
     p.lines=offerLines(self,self.offer,true)
     if (receipt.payout or 0) > 0 then p.lines[#p.lines+1] = "Cash owed   $"..receipt.payout.."   wallet payment not yet confirmed" end
-    p.lines[#p.lines+1]="Club credit   $"..new.pending
+    p.lines[#p.lines+1]=CREDIT.."   $"..new.pending
     for i, id in ipairs(receipt.items) do p.items[i] = id end
     for i, r in ipairs(base.receipts) do p.receipts[i] = rtext(r) end
     for i, s in ipairs(base.past) do p.past[i] = s end
@@ -644,7 +650,7 @@ function M:render(env, why, rows, info, metres)
         v.info = offerLines(self, self.offer)
         local cash = self.offer.payout or 0
         if cash > 0 then v.info[#v.info+1] = "Cash to you   +$"..cash.."   paid by your wallet after saving" end
-        v.info[#v.info+1] = "Club credit   $"..env.state.pending.." -> $"
+        v.info[#v.info+1] = CREDIT.."   $"..env.state.pending.." -> $"
             ..(env.state.pending+self.offer.credit-self.offer.debit)
         v.rows = {{id="confirm", label="Confirm", enabled=true}, {id="cancel", label="Cancel", enabled=true}}
         v.focus = "confirm"

@@ -19,6 +19,7 @@ capabilities/interaction/test.sh
 capabilities/counter/supplier/test.sh
 capabilities/locations/test.sh
 capabilities/storefront/test.sh
+capabilities/trip/test.sh
 lua5.4 test.lua
 lua5.4 test-season.lua
 python3 -m unittest discover -s research -p 'test_*.py'

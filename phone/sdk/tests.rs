@@ -672,3 +672,16 @@ fn replaced_ticket_keeps_focus_on_the_same_action_but_drops_confirmation() {
     nav.reconcile(&list, Some("Common Snook"));
     assert_eq!(nav.item, 1);
 }
+
+#[test]
+fn catalogue_opens_then_marks_only_the_selected_area() {
+    let mut host = Host::new(reg("v2.txt"));
+    let body = "@Catalogue\n>One\n!t area_1|Mark location\n>Two\n!t area_2|Mark location";
+    host.open(0, body, false, None);
+    assert_eq!(host.input(0, body, press(Key::Accept)), Event::Handled);
+    assert!(host.nav(0).detail);
+    host.input(0, body, press(Key::Down));
+    assert_eq!(host.input(0, body, Input::held(Key::Accept)), Event::Handled);
+    assert_eq!(host.input(0, body, press(Key::Accept)),
+        Event::Write { path: "Club/action.txt".into(), data: "t area_2".into() });
+}

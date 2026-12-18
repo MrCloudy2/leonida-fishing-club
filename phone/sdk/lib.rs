@@ -577,6 +577,16 @@ pub mod nav {
                     self.confirm = None;
                     self.remember(tabs);
                 }
+                // The trial Catalogue pairs one navigation action with each unlocked entry.
+                // Keep purchases and other host actions on the confirmation path.
+                Key::Accept if has_entries && self.detail && t.name == "Catalogue"
+                    && t.buttons.len() == t.entries.len() && size == t.entries.len() => {
+                    let id = t.buttons[self.item].0;
+                    if id.split_once(' ').is_some_and(|(_, key)| key.starts_with("area_")) {
+                        return Outcome::Request(id.to_owned());
+                    }
+                    return Outcome::Ignored;
+                }
                 Key::Accept if has_entries => {
                     self.remember(tabs);
                     self.detail = true;

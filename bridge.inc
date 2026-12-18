@@ -1,4 +1,8 @@
 #include "wallet.inc"
+#ifdef CLUB_TRIP
+#include "capabilities/trip/sonar.inc"
+#include "capabilities/trip/fight.inc"
+#endif
 void clubTick() {
     static bool started=false;
     static uint64_t session=0, saved=0, retry=0;
@@ -19,6 +23,11 @@ void clubTick() {
             if(MH_QueueEnableHook(s->target)!=MH_OK) {vhLog("Fishing Club: observer unavailable"); return;}
         }
         prompt::start(dir);
+#ifdef CLUB_TRIP
+        tripClose::start(dir,session);
+        sonar::start(dir);
+        fight::start(dir);
+#endif
         if(MH_ApplyQueued()!=MH_OK) {vhLog("Fishing Club: observer unavailable"); return;}
         clubActive=true;
         vhLog("Club story wallet: %s",rewards::supported()?"supported":"disabled");
@@ -48,6 +57,9 @@ void clubTick() {
     }
     if(ok) {
         saved=seq;
+#ifdef CLUB_TRIP
+        tripClose::sequence=seq;
+#endif
         const auto& last=copy[(seq-1)%copy.size()];
         vhLog("Fishing Club: #%llu model %016llX %.6f lb",seq,last.model,double(last.lb));
     } else {

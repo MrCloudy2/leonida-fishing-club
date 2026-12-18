@@ -156,6 +156,16 @@ fn armed(rt: &Runtime, slot: usize) -> Option<String> {
     rt.screen(slot).1.confirm
 }
 
+/// The trial Catalogue pairs one Mark button with each species. Entries display alphabetically,
+/// so each button must move with its entry (18 Dec: the Hogfish card marked Yellowtail's area).
+fn catalogue_buttons_follow_sorted_entries() {
+    let body = "@Catalogue\n>Yellowtail Snapper\nrow\n!t area_1|Mark location\n>Hogfish\nrow\n!t area_2|Mark location\n>Bluegill\n!t area_3|Clear area\n";
+    let tabs = display(body, 0);
+    let names: Vec<_> = tabs[0].entries.iter().map(|e| e.0).collect();
+    assert_eq!(names, ["Bluegill", "Hogfish", "Yellowtail Snapper"]);
+    let ids: Vec<_> = tabs[0].buttons.iter().map(|b| b.0).collect();
+    assert_eq!(ids, ["t area_3", "t area_2", "t area_1"]);
+}
 pub fn main() {
     renders_club_views();
     club_licence_purchase_is_delivered_once();
@@ -167,6 +177,7 @@ pub fn main() {
     v1_registries_keep_production_behaviour();
     missing_and_malformed_files_use_defaults();
     navigation_back_switches_and_suspend();
+    catalogue_buttons_follow_sorted_entries();
     println!("Phone host OK: registry, focus, refresh, suspend, held keys, Club licence, Cooler and claim routing, replay, failed writes and isolation");
 }
 

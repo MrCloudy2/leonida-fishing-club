@@ -129,6 +129,12 @@ fn display(body: &str, sort: usize) -> Vec<Tab<'_>> {
     let mut tabs = view::parse(body);
     for t in &mut tabs {
         let order = sorted(t, sort);
+        // A list that pairs one button with each entry (the trial Catalogue) keeps that pairing:
+        // the buttons follow the entries into display order.
+        if !t.buttons.is_empty() && t.buttons.len() == t.entries.len() {
+            let buttons = std::mem::take(&mut t.buttons);
+            t.buttons = order.iter().map(|&i| buttons[i]).collect();
+        }
         let mut entries: Vec<_> = std::mem::take(&mut t.entries).into_iter().map(Some).collect();
         t.entries = order.iter().filter_map(|&i| entries[i].take()).collect();
     }

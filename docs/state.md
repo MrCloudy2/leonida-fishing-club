@@ -195,3 +195,5 @@ N05 verified the Isla clubhouse entrance on a disposable profile. Four receipts 
 ## LOOP1 dispatch
 
 Fresh normal Codex Astra 6.3 Medium owns the build and exclusive live slot. The N05 worker used another provider and covered just the supplier. The merged fixture, short trial handoff and LOOP1 brief cover the useful context without replaying prior investigations. Batch legal, off-book and negative checks in one controller outing. Automate the warm restart where possible.
+
+LOOP1 completed an isolated VODKA 0.7.5 trial. A real landing supplied a simulated cooler entry and a sale paid $776 in story cash. The 35 areas were free in this trial. The early large lure grant failed. Cleanup matched the original files, listings and links. Review removed the one-off memory scan, model lookup probe, stack dumps and automatic trace startup from the trial build. Rebuild before another test. No production activation. See [handoff](../tasks/LOOP1-handoff.md).

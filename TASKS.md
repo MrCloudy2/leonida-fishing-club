@@ -1,6 +1,6 @@
 # Task board
 
-**Next up · [LOOP1](tasks/LOOP.md)** · Assigned to normal Codex Astra 6.3 Medium. LOOP1 owns the exclusive live slot. Group both routes into one controller session and automate restart checks wherever possible. Use the existing isolated VODKA 0.7.5 and Club ViceHook 0.13.0 baseline. Keep LOOP2–4 queued until the preceding build is playable. The earlier component trials below are inputs, not additional parallel assignments.
+**[LOOP1](tasks/LOOP.md) · Disposable cash trip tested.** The live slot is free. The next queued build is LOOP2, with repeatable orders and buyer progression. Preserve free trial areas and native map navigation. No new assignment yet. Production ownership, mission exclusion and physical stow remain unverified.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
