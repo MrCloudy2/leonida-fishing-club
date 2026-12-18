@@ -119,7 +119,7 @@ function query(x,y){
   const found={};
   for(const s of hits(x,y))for(const z of s.spawners){if(!state.layers.has(z.layer))continue;
     for(const [k,w] of Object.entries(z.fish)){if(state.lure&&sp[k].lure!==state.lure)continue;
-      const f=found[k]||(found[k]={w:0,layers:new Set(),zones:new Set(),times:z.times});f.w+=w;f.layers.add(z.layer);f.zones.add(s.file+" #"+s.id)}}
+      const f=found[k]||(found[k]={w:0,layers:new Set(),zones:new Set(),times:z.times});f.w+=(z.share&&z.share[k]!=null?z.share[k]:1)*z.n;f.layers.add(z.layer);f.zones.add(s.file+" #"+s.id)}}
   const byLure={};for(const k in found)(byLure[sp[k].lure]||(byLure[sp[k].lure]=[])).push(k);
   let h=`<h2>At ${x.toFixed(0)}, ${y.toFixed(0)}</h2>`;
   const n=Object.keys(found).length;
@@ -128,7 +128,7 @@ function query(x,y){
     for(const k of byLure[l].sort((a,b)=>found[b].w-found[a].w)){const f=found[k];
       const t=f.times.length?[...new Set(f.times.map(t=>t.join("–")))].slice(0,4).join(", "):"all day";
       h+=`<div class="fish"><b><span class="dot" style="display:inline-block;background:${color[k]}"></span> ${sp[k].name}</b><span class="meta">${[...f.layers].map(l=>LAYER_TXT[l]).join(", ")}</span></div>
-      <div class="meta">weight ${f.w} · ${[...f.zones].slice(0,2).join(", ")}${f.zones.size>2?" …":""}<br>windows ${t}${sp[k].spot?" · guide: "+sp[k].spot:""}</div>`}}
+      <div class="meta">${f.w>=0.5?"common":"rare"}, score ${f.w.toFixed(2)} · ${[...f.zones].slice(0,2).join(", ")}${f.zones.size>2?" …":""}<br>windows ${t}${sp[k].spot?" · guide: "+sp[k].spot:""}</div>`}}
   h+=`<h2>Go to</h2><input type="text" id="goto" placeholder="x, y  then Enter">`;
   document.getElementById("info").innerHTML=h;bindGoto();
 }

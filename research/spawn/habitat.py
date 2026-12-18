@@ -140,13 +140,20 @@ def main(extract, models_csv, outdir, guide=None):
     dmap = desired(os.path.join(extract, "ss/desiredpedinfoanimals.bin"))
     keyfish = {}
     for k, v in dmap.items():
+        # Share of the spawner's picks per species: a list's set weight split evenly over the
+        # set's models, averaged over the time-window lists (they repeat the same species).
         fish = collections.Counter()
-        for _, items in v["lists"]:
+        share = collections.Counter()
+        lists = [items for _, items in v["lists"] if items]
+        for items in lists:
+            total = sum(w for _, w in items) or 1
             for s, w in items:
                 for f in sets.get(s, []):
                     fish[f] += w
+                    share[f] += w / total / len(sets[s]) / len(lists)
         if fish:
-            keyfish[k] = {"fish": dict(fish), "times": v["times"]}
+            keyfish[k] = {"fish": dict(fish), "share": {f: round(x, 4) for f, x in share.items()},
+                          "times": v["times"]}
     shapes = []
     for f in sorted(glob.glob(os.path.join(extract, "pop/**/*.zmt.xml"), recursive=True)):
         for it in ET.parse(f).getroot().iter("Item"):
@@ -193,11 +200,13 @@ def main(extract, models_csv, outdir, guide=None):
         lines.append("S %.0f %.0f %.0f %.0f" % (min(xs), min(ys), max(xs), max(ys)))
         for k, v in s["geom"]:
             lines.append("P " + " ".join("%g,%g" % tuple(p) for p in v) if k == "poly" else "C %g %g %g" % tuple(v))
-        layers = collections.defaultdict(set)
+        # F layer key:score, score = spawner count x share, summed over the shape's spawners.
+        layers = collections.defaultdict(collections.Counter)
         for sp in s["spawners"]:
-            layers[sp["layer"]].update(sp["fish"])
+            for key, x in sp["share"].items():
+                layers[sp["layer"]][key] += sp["n"] * x
         for layer, keys in sorted(layers.items()):
-            lines.append("F %s %s" % (layer, " ".join(sorted(keys))))
+            lines.append("F %s %s" % (layer, " ".join("%s:%.3g" % (k, keys[k]) for k in sorted(keys))))
     open(os.path.join(outdir, "habitat.txt"), "w").write("\n".join(lines) + "\n")
     cover = collections.Counter(f for s in shapes for sp in s["spawners"] for f in sp["fish"])
     print("shapes", len(shapes), "species", len(cover), "of", len(species))

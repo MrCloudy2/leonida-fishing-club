@@ -352,7 +352,10 @@ local function habitat()
             local x,y,r=rest:match("(%S+) (%S+) (%S+)")
             s.cyls[#s.cyls+1]={tonumber(x),tonumber(y),tonumber(r)}
         elseif kind=="F" and s then
-            for key in rest:gmatch("%x+") do if #key==16 then s.fish[key]=true end end
+            -- key:score, the expected share of spawner picks (1 = a dedicated spawner).
+            for key,score in rest:gmatch("(%x+):?([%d.e-]*)") do
+                if #key==16 then s.fish[key]=(s.fish[key] or 0)+(tonumber(score) or 1) end
+            end
         end
     end
     vh.log("Trip habitat shapes",#H)
@@ -376,7 +379,7 @@ function T.spawnable(x,y)
             local hit=false
             for _,c in ipairs(s.cyls) do if (x-c[1])^2+(y-c[2])^2<=c[3]^2 then hit=true end end
             for _,p in ipairs(s.polys) do if not hit and inPoly(p,x,y) then hit=true end end
-            if hit then for key in pairs(s.fish) do out[key]=true end end
+            if hit then for key,score in pairs(s.fish) do out[key]=(out[key] or 0)+score end end
         end
     end
     return out
@@ -426,15 +429,19 @@ function T.around(now)
             local shown={}
             for _,e in ipairs(A.bite) do shown[e.name]=true end
             for _,e in ipairs(A.other) do shown[e.name]=true end
-            for key in pairs(T.spawnable(pos.x,pos.y)) do
+            for key,score in pairs(T.spawnable(pos.x,pos.y)) do
                 local g=cat.guide[key]
                 if cat.fish[key] and g and not shown[cat.fish[key]] then
-                    A.map[#A.map+1]={name=cat.fish[key],lure=g.lure,mine=g.lure==A.lure}
+                    -- Under half a dedicated spawner: a member of a mixed set, seldom seen.
+                    A.map[#A.map+1]={name=cat.fish[key],lure=g.lure,mine=g.lure==A.lure,score=score,rare=score<0.5}
                 end
             end
+            -- Common before rare, then your lure first, then the most likely.
             table.sort(A.map,function(a,b)
+                if a.rare~=b.rare then return b.rare end
                 if a.mine~=b.mine then return a.mine end
-                return a.lure<b.lure or a.lure==b.lure and a.name<b.name end)
+                if a.score~=b.score then return a.score>b.score end
+                return a.name<b.name end)
             while #A.map>6 do table.remove(A.map) end
         end
     end
@@ -466,7 +473,7 @@ function T.around(now)
         vh.draw.text("SPAWN MAP HERE",x,ty,0.016,0x7FC8F8FF,0,2)
         for _,e in ipairs(A.map) do
             ty=ty+0.03
-            vh.draw.text(e.name,x,ty,0.016,e.mine and 0xFFFFFFFF or 0xD7E3EAFF,0,3)
+            vh.draw.text(e.rare and e.name.." (rare)" or e.name,x,ty,0.016,e.rare and 0x8EA3B0FF or e.mine and 0xFFFFFFFF or 0xD7E3EAFF,0,3)
             vh.draw.text(e.mine and "your lure" or e.lure,x+w,ty,0.015,e.mine and 0x6EE7A0FF or 0xA9BAC4FF,2,3)
         end
     end
