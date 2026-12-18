@@ -1,6 +1,6 @@
 # Task board
 
-**[LOOP1](tasks/LOOP.md) · Disposable cash trip tested.** The live slot is free. The next queued build is LOOP2, with repeatable orders and buyer progression. Preserve free trial areas and native map navigation. No new assignment yet. Production ownership, mission exclusion and physical stow remain unverified.
+**[LOOP2](tasks/LOOP2.md) · Assigned to normal Claude with exclusive live access.** Build repeatable orders, buyer progression, a player-ready phone, separate developer controls and revised prices on the merged cash trip. Production ownership, mission exclusion and physical stow remain unverified.
 
 Read [AGENTS.md](AGENTS.md), [handoff](docs/state.md) and the selected file. Use main unless the brief specifies a local branch. Record results using [CONTRIBUTING.md](CONTRIBUTING.md).
 
