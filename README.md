@@ -92,6 +92,8 @@ All 38 fish models are covered: 288 zones, 66 named water areas and 1,876 spawne
 
 **Interactive spawn map.** [`research/spawn/habitat.py`](research/spawn/habitat.py) rebuilds everything from your own extracted game files and writes `habitat-map.html` from the [viewer](research/spawn/map.html). Open it in a browser to pan and zoom the whole map and see every zone coloured by depth layer. You can filter by species or lure. Click any point to list what can spawn there, with weights, time windows and zone ids. The generated map and `habitat.txt`, which feeds the in-game panel, contain game coordinates and stay outside Git. See [research/spawn](research/spawn/README.md).
 
+**How heavy a fish is.** The game rolls the weight when the fish bites, between two bounds taken from the species range. In the species hotspot the roll is 75–100 % of the range, at any time. At dawn (05:00–09:00) or dusk (17:00–21:00) game time it is 50–90 %. Everywhere else it is 0–50 %. A heavier fish also fights harder. Tier, weight range and fight values for every species are in [research/fish](research/fish/README.md), and the spawn map shows them on a card when you click a species.
+
 ## Current evidence
 
 The detector has logged landings on both ports. VODKA loaded the 0.3 phone module and drew app frames. Offline tests cover navigation, migration, receipts, timed contracts, licence expiry and cooler capacity. Exact payouts, timing across story changes and the full controller flow still need live verification. A mission fish may count. An unfamiliar model or a different landing sequence can be missed.

@@ -146,7 +146,8 @@ function card(k){
     h+=`<p class="note">Light → heavy: the fish's place in its weight range. The line snaps at 100 % tension.</p>`;
   }
   h+=`<h2>Weight roll</h2>`;
-  h+=row("Inside its hotspot","top quarter of range")+row("Dawn 05:00–09:00","near the top (70–88 % seen)")+row("Night / day elsewhere","low (10–35 % seen)")+row("Dusk 17:00–21:00","in the script, untested");
+  const kgr=(a,b)=>f.weight_min_kg!=null?` · ${(f.weight_min_kg+(f.weight_max_kg-f.weight_min_kg)*a).toFixed(2)}–${(f.weight_min_kg+(f.weight_max_kg-f.weight_min_kg)*b).toFixed(2)} kg`:"";
+  h+=row("Inside its hotspot (any time)","75–100 %"+kgr(.75,1))+row("Dawn 05:00–09:00","50–90 %"+kgr(.5,.9))+row("Dusk 17:00–21:00","50–90 %"+kgr(.5,.9))+row("Any other time","0–50 %"+kgr(0,.5));
   const c=f.hotspot_circle;
   h+=row("Hotspot",c?`${c[0].toFixed(0)}, ${c[1].toFixed(0)} · ${c[2]} m <a href="#" onclick="view.x=${c[0]};view.y=${c[1]};view.s=Math.max(view.s,0.25);draw();return false">show</a>`:"none");
   h+=`<h2>Spawning</h2>`+row("Zones",f.zones??0);

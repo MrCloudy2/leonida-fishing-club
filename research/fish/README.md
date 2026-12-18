@@ -88,15 +88,26 @@ Shared function 0x723073 rolls the weight of a hooked fish:
 2. It asks two helpers (0x4531DD, 0x453342) for the lower and upper bound. Both start from the species range. They change it when the player is in the hotspot and at dawn (05:00–09:00) or dusk (17:00–21:00) on the game clock. One branch returns the maximum × 0.97, a near-trophy floor.
 3. It rolls between the bounds.
 
-The exact branch arithmetic is **not decoded yet**. The trial logs the clock and position of every fight in `catch-context.txt` to settle it. Live evidence so far:
+Decoded bounds, as a share of the species range (min = 0 %, max = 100 %). `range / 4` is pushed as float 4.0. The dawn/dusk split uses the compact float constant (opcode 51, operand 0x1e). The script also uses that constant after GET_MODEL_DIMENSIONS to halve a size, so it is 2.0:
 
-- **Inside the species hotspot.** Three Yellowtail Snapper from the island reef, which lies inside the Yellowtail hotspot, weighed 1.02, 1.08 and 1.11 kg. All three are in the top quarter of the 0.4–1.2 kg range, as the decoded lower bound, maximum − range / 4, predicts.
-- **Outside every hotspot, at night.** Four fish caught at the pier between 22:15 and 01:07 game time sat at 10–35 % of their range.
-- **Dawn, outside every hotspot.** Three fish caught at the pier between 08:25 and about 08:55 game time sat at 70–88 % of their range: a 1.05 kg Spanish Mackerel and Parrotfish of 1.11 and 0.96 kg. The weight is rolled at the bite, so a fish landed at 09:00 still counts as dawn.
-- **After dawn.** A Mackerel hooked at 09:22 at the pier weighed 0.51 kg, 14 % of its range, back in the normal spread. So the dawn window ends at 09:00, as the script says.
-- **Still open:** dusk (17:00–21:00).
+| Where and when | Lower bound | Upper bound | Roll |
+|---|---|---|---|
+| In the species hotspot, any time | max − range / 4 | max | **75–100 %** |
+| In the hotspot with the helper's second flag set | max × 0.97 | max | near-trophy (flag not traced) |
+| Dawn 05:00–09:00 or dusk 17:00–21:00, outside the hotspot | max − range / 2 | min + range × 0.9 | **50–90 %** |
+| Any other time, outside the hotspot | min | max − range / 2 | **0–50 %** |
 
-In short: for heavy fish, fish the species hotspot or at dawn.
+The roll is uniform: lower + random × (upper − lower). The hotspot test comes first, so time of day does not matter inside a hotspot. The window test uses hours × 60 + minutes at the bite, with both ends inclusive: 300–540 and 1020–1260.
+
+The constants come from the script. Which time branch gets which bound is read from live catches, because the boolean polarity of the two window tests is not decoded by hand. Every catch so far fits the table:
+
+- **Inside the species hotspot.** Three Yellowtail Snapper from the island reef, which lies inside the Yellowtail hotspot, weighed 1.02, 1.08 and 1.11 kg: 77, 85 and 89 % of the 0.4–1.2 kg range.
+- **Outside every hotspot, at night.** Four fish caught at the pier between 22:15 and 01:07 game time sat at 10–35 %.
+- **Dawn.** Three fish caught at the pier between 08:25 and about 08:55 sat at 70–88 %: a 1.05 kg Spanish Mackerel and Parrotfish of 1.11 and 0.96 kg. The weight is rolled at the bite, so a fish landed at 09:00 still counts as dawn.
+- **After dawn.** A Mackerel hooked at 09:22 at the pier weighed 0.51 kg, 14 %. The window ends at 09:00.
+- **Dusk.** With the clock set to 19:00 (ViceMenu Time → Evening), three pier fish weighed 1.09, 0.89 and 0.89 kg: 86, 61 and 61 %. Dusk works like dawn.
+
+In short: for heavy fish, fish the species hotspot (75–100 %), or fish at dawn or dusk (50–90 %). Outside those, every fish is in the lower half of its range.
 
 There is no separate trophy species. A trophy is the same model rolled near the top of its range, and its fight is harder by the formula above.
 
