@@ -129,11 +129,21 @@ What the fishing activity (`shared.dis` program) does with them:
 2. **Lure suggestion.** When fishing starts or resets (`0xF94C`), the script looks for a species whose hotspot contains the player (ungated). Then it picks that species' lure from its size class and water type, and stores it in the activity state. The default is the small freshwater lure. It is only used if that lure is unlocked.
 3. **Area reservation.** While fishing inside any hotspot (`0x3CA0D`), the script requests a volume lock of 100 m around the player with content type `0x9A1E03AC`. In `ai/volumelocks/contentlockcollisionmatrix.zmt` that type collides with other content types, so other ambient content does not start right on top of you.
 
-What a hotspot does **not** change:
+What a hotspot does not change in the script:
 
-- **Which fish spawn:** the popstream spawn chain never reads hotspots ([research/spawn](../spawn/README.md)).
+- **The ambient spawn tables:** the popstream spawn chain never reads hotspots ([research/spawn](../spawn/README.md)).
 - **The fight:** pull, struggle, rest and hook window depend on tier and weight only. A hotspot fish fights harder only because it is heavier.
-- **Bite timing:** no bite or hook function reads a hotspot.
+
+**Live: the fish around the lure can change.** The trial logs every fish model the game creates near the player (`spawn-log.txt`).
+
+| Place, lure | Species created |
+|---|---|
+| Pier, small lure (4 sessions) | Only Parrotfish and Spanish Mackerel, the small-lure species there |
+| Pier, medium lure | Mostly Snook and Spadefish |
+| Yellowtail hotspot, small lure (18 Dec 18:30) | 23 of 23 were Yellowtail Snapper. The island zone at that point allows 19 species, several of them small-lure fish |
+| Yellowtail hotspot, medium lure (earlier sessions) | A mix of reef species with few or no Yellowtail |
+
+So the fish placed around the lure follow the lure size. Inside a hotspot with the matching lure, they appear to be the hotspot species only. No script function does this, so it is engine-side (native code), and its exact rule is not decoded. A control cast just outside the hotspot on the same reef is the next check.
 
 So undiscovered hotspots already give heavy fish. Catching each species once inside its hotspot discovers it.
 
