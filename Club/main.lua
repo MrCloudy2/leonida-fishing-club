@@ -543,7 +543,6 @@ local function counterFrame()
     if trip then
         trip.buyer(reg.active)
         if usable then
-            if not reg.active then trip.draw() end
             local choice=trip.choice(offer,reg.active)
             if choice then
                 choice()
@@ -832,7 +831,6 @@ local function landed(id,key,lb)
         save()
         display()
         vh.log("Practice landing",run,id,key,oz)
-        vh.notify("Club keep / D-pad or phone")
         return
     end
     local job=jobs[stage]

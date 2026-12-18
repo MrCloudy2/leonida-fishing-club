@@ -19,7 +19,7 @@ local function launch(session)
         vh={
             session=function() return session end,ticks=function() return now end,
             log=function(...) local l=table.concat({...}," "); assert(not l:match("^Counter stopped"),l); logs[#logs+1]=l end,
-            flow_state=function() return {running=true,busy=false,ticking=not mission} end,notify=function() end,on_frame=function(fn) frame=fn end,on=function(n,fn) callbacks[n]=fn end,
+            flow_state=function() return {running=true,busy=false,ticking=not mission} end,notify=function(t) logs[#logs+1]=t end,on_frame=function(fn) frame=fn end,on=function(n,fn) callbacks[n]=fn end,
             page=function() return {clear=function() end,info=function() end,action=function() end} end,
             read_file=function(n) return files[n] end,
             write_file=function(n,v) if n=="club.txt" then writes=writes+1 end files[n]=v end,
@@ -101,15 +101,18 @@ assert(files["phone.txt"]:find(" boat|") and files["phone.txt"]:find(" home|"))
 press("recover");assert(spawns==1)
 press("hide");assert(removes>0)
 files["sonar.txt"]="4242 "..now.."\n55583DCC6F7F4F4D 65.0 200.0 0.0\n"
-press("scan");settle(5);see("5m   Stoplight Parrotfish")
-settle(20);see("No recent sightings");press("scan");absent("SONAR    /    80 m")
+press("scan");settle(5);assert(#natives>0);absent("SONAR")
+local before=removes
+settle(20);assert(removes>before);press("scan")
 press("free")
-see("Parrotfish");walk(1,2,3,0);settle();see("CAST");see("Small Saltwater");press("hide");absent("CAST")
+walk(1,2,3,0);settle();absent("CAST");absent("Parrotfish");press("hide")
 land(1);press("release")
-land(2);see("CLUB   /   SIMULATED KEEP");see("B   Release    /    No quest active")
-tick("left");tick("left",200);tick()
+land(2);absent("SIMULATED KEEP")
+files["trip-input.txt"]="4242 1 "..now.." 1"
+tick()
 assert(not files["trip-close.txt"])
-for _=1,10 do tick("left") end
+files["trip-input.txt"]="4242 2 "..now.." 1"
+tick()
 assert(files["trip-close.txt"]:match("^4242 2 "))
 tick()
 land(3);press("dealer")
@@ -135,6 +138,6 @@ assert(not files["phone.txt"]:find(" legal|",1,true))
 land(2); settle(460)
 assert(not files["phone.txt"]:find(" legal|",1,true))
 for n=3,7 do land(n);press("dealer") end
-walk(880,200,10,0);settle();land(8);see("Keep locked   /   Cooler full")
+walk(880,200,10,0);settle();land(8);assert(files["phone.txt"]:find("Cooler full"))
 assert(files["phone.txt"]:find("6 of 6") and not files["phone.txt"]:find(" dealer|",1,true))
 print("Trip passed")

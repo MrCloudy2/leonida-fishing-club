@@ -123,7 +123,7 @@ function Markers:sync(wanted, now)
         self.adds[site] = a
         if not self.owned[site] and count < self.max and a.tries < M.ADD_RETRIES and now >= a.next then
             local at = want[site].position
-            local id = self:call("add", {x=at.x, y=at.y, z=at.z}, self.style)
+            local id = self:call("add", {x=at.x, y=at.y, z=at.z}, want[site].style=="fishing" and "fishing" or self.style)
             if math.type(id) == "integer" and id ~= 0 then
                 local kind, where = self:tracked(id)
                 if kind == "owned" then

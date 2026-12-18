@@ -7,6 +7,7 @@ local session=tostring(vh.session())
 local cat,site,pos,boat
 local target="home"
 local lastPos,marker
+local sonar,echoes=false,{}
 local clear,valid=false,nil
 -- Flow lookup walks the script heaps. Sample on decisions, not on every phone poll.
 local function freeRoam()
@@ -23,10 +24,18 @@ local function track(id)
     vh.log("Trip track",id or "hidden")
 end
 function T.markers()
-    if not target then return {} end
-    local p=points[target]
-    if not marker or (p.x-marker.x)^2+(p.y-marker.y)^2>400 then marker=p end
-    return {{id=target,position=marker}}
+    local wanted={}
+    if target then
+        local p=points[target]
+        if not marker or (p.x-marker.x)^2+(p.y-marker.y)^2>400 then marker=p end
+        wanted[1]={id=target,position=marker}
+    end
+    if sonar and clear then
+        for i=1,math.min(3,#echoes) do
+            wanted[#wanted+1]={id="fish"..i,position=echoes[i],style="fishing"}
+        end
+    end
+    return wanted
 end
 function T.configure(c)
     cat=c
@@ -100,12 +109,7 @@ local function moor()
     end
 end
 local nextUpdate,lastFlow,nextFlow=0,nil,0
--- Relative to the player's forward direction (game heading is radians CCW from north).
-local labels={shop="1 Clubhouse",dealer9="9 Dealer",home="Home pier",dock="Isla pier",
-    boat="Squalo",free="Parrotfish",paid="Mackerel"}
-local heading
-local sonar=false
-local echoes,nextScan={},0
+local nextScan=0
 local function scan(now)
     if not sonar or now<nextScan then return end
     nextScan=now+1000
@@ -122,51 +126,6 @@ local function scan(now)
     end
     table.sort(echoes,function(a,b) return distance(a)<distance(b) end)
 end
-local function radar()
-    if not sonar or not pos or not heading then return end
-    local draw=vh.draw
-    local white,mint=0xffffffff,0x70efd3ff
-    draw.rect(0.027,0.294,0.184,0.344,0x10202def)
-    draw.text("SONAR    /    80 m",0.041,0.305,0.021,mint,0,3)
-    draw.rect(0.063,0.338,0.112,0.20,0x204657ff)
-    draw.rect(0.119,0.338,0.0007,0.2,0x598294ff)
-    draw.rect(0.063,0.438,0.112,0.001,0x598294ff)
-    draw.poly({0.119,0.428,0.115,0.444,0.123,0.444},white)
-    if #echoes==0 then draw.text("No recent sightings",0.041,0.557,0.019,white,0,3) end
-    for i,p in ipairs(echoes) do
-        local a=math.atan(p.x-pos.x,p.y-pos.y)+heading
-        local d=distance(p)
-        if d<=80 then
-            draw.rect(0.117+0.00065*d*math.sin(a),0.435-0.00115*d*math.cos(a),0.004,0.007,mint)
-            if i<=3 then
-                draw.text(("%.0fm   %s"):format(d,p.name),0.039,0.523+0.026*i,0.017,white,0,3)
-            end
-        end
-    end
-end
-function T.draw()
-    radar()
-    local p=points[target]
-    if not p or not pos or not heading or not vh.draw then return end
-    local d=distance(p)
-    local inside=points.radii[target] and d<=points.radii[target]
-    if not inside and d<5 then return end
-    local a=math.atan(p.x-pos.x,p.y-pos.y)+heading
-    local x,y=math.sin(a),-math.cos(a)
-    local mint=0x70efd3ff
-    vh.draw.rect(0.407,0.049,0.186,0.047,0x10202def)
-    if not inside then
-        local function tip(f,r)
-            return 0.425+(f*x-r*y)*9/16,0.0725+f*y+r*x
-        end
-        local ax,ay=tip(0.016,0)
-        local bx,by=tip(-0.012,0.011)
-        local cx,cy=tip(-0.012,-0.011)
-        vh.draw.poly({ax,ay,bx,by,cx,cy},mint)
-    end
-    vh.draw.text(inside and "Small Saltwater" or labels[target],0.443,0.060,0.021,0xffffffff,0,3)
-    vh.draw.text(inside and "CAST" or ("%.0f m"):format(d),0.584,0.060,0.021,mint,2,3)
-end
 function T.poll()
     if vh.ticks()>=nextFlow then
         clear=freeRoam()
@@ -174,7 +133,6 @@ function T.poll()
     end
     if lastFlow~=clear then vh.log("Trip free roam",tostring(clear)); lastFlow=clear end
     local ped=vh.native("PLAYER::PLAYER_PED_ID")
-    heading=ped and vh.native("ENTITY::GET_ENTITY_HEADING",ped)
     pos=ped and vh.native("ENTITY::GET_ENTITY_COORDS",ped,true)
     if not pos or (pos.x==0 and pos.y==0) then return end
     scan(vh.ticks())
@@ -207,43 +165,19 @@ local function nav(id)
     return ("  %.0fm %s %03d"):format(distance(p),dir,math.floor(deg))
 end
 -- Share the phone's single-use choices. Never suppress the game's throw-back button.
-local quick,notice
+local quick
 function T.choice(offer,blocked)
     local q=quick
     local now=vh.ticks()
-    if not q or q.offer~=offer or now>=q.untilTick then
-        quick=nil
-        if notice and now<notice.untilTick then
-            vh.draw.rect(0.35,0.12,0.30,0.046,0x10202def)
-            vh.draw.text(notice.text,0.50,0.13,0.022,0x70efd3ff,1,3)
-        end
-        return
-    end
-    local pad=vh.pad()
-    if blocked or not pad or pad.start or pad.back or pad.up or pad.b or not clear then
-        quick=nil
-        return
-    end
-    local draw=vh.draw
-    draw.rect(0.635,0.59,0.325,0.165,0x10202df5)
-    draw.text("CLUB   /   SIMULATED KEEP",0.653,0.605,0.021,0x70efd3ff,0,3)
-    draw.text("B   Release    /    No quest active",0.653,0.714,0.019,0xc0d4ddff,0,3)
-    if q.reason then
-        draw.text("Keep locked   /   "..q.reason,0.653,0.65,0.022,0xffd26fff,0,3)
-        return
-    end
-    draw.text("Hold D-pad Left     Legal     +$85",0.653,0.642,0.022,0xffffffff,0,3)
-    draw.text("Hold D-pad Right   Off-book     +$306",0.653,0.675,0.022,0xffffffff,0,3)
-    if not pad.left and not pad.right then q.ready=true; q.side=nil; return end
-    if not q.ready or pad.left and pad.right or pad.down or pad.a then q.ready=false; q.side=nil; return end
-    local side=pad.left and "legal" or "dealer"
-    if side~=q.side then q.side,q.start=side,now end
-    local progress=math.min(1,(now-q.start)/700)
-    if progress>0 then draw.rect(0.635,0.751,0.325*progress,0.004,0x70efd3ff) end
-    if progress>=1 then
-        quick=nil
-        return q[side]
-    end
+    if not q or q.offer~=offer or now>=q.untilTick then quick=nil; return end
+    local input=vh.read_file("trip-input.txt") or ""
+    if input==q.last then return end
+    q.last=input
+    local run,id,t,legal=input:match("^(%d+) (%d+) (%d+) ([01])%s*$")
+    if run~=session or tonumber(id)~=offer.landing or now<tonumber(t) or now-tonumber(t)>500 then return end
+    if blocked or not clear or q.reason then return vh.notify(q.reason or "Free roam required") end
+    quick=nil
+    if legal=="1" then return q.legal else return q.dealer end
 end
 function T.phone(view,offer,minute,add,button,change,consume)
     local s=view.state
@@ -265,8 +199,8 @@ function T.phone(view,offer,minute,add,button,change,consume)
                     if close then
                         vh.write_file("trip-close.txt",session.." "..id.." "..vh.ticks().."\n")
                     end
-                    if target=="free" or target=="paid" then track(legal and "shop" or "dealer9") end
-                    notice={text=(legal and "Legal" or "Off-book").." practice keep saved",untilTick=vh.ticks()+4000}
+                    track(legal and "shop" or "dealer9")
+                    if close then vh.notify(legal and "Stored in Club cooler" or "Stored off-book") end
                 end
             end
         end
@@ -277,6 +211,8 @@ function T.phone(view,offer,minute,add,button,change,consume)
             or not clear and "Free roam required"
         if not offer.quick then
             offer.quick=true
+            vh.write_file("trip-offer.txt",session.." "..offer.landing.." "..offer.untilTick.." "..(reason and "1" or "0").."\n")
+            vh.notify(reason or "A Store   /   X Off-book   /   B Release")
             quick={offer=offer,legal=keep(true,true),dealer=keep(false,true),
                 reason=reason,untilTick=offer.untilTick}
         end
@@ -291,7 +227,7 @@ function T.phone(view,offer,minute,add,button,change,consume)
     if not offer then
         add("LB / Equipment 3 of 3 / RT")
         add("No rod? Track Home pier")
-        add("Release, then choose here")
+        add("A Store / X Off-book")
         add("Right for navigation")
     end
     add("Starter pass / all fish")
@@ -334,10 +270,10 @@ function T.phone(view,offer,minute,add,button,change,consume)
     if vh.read_file("trip.on") then
         add("@Sonar")
         add("# NEARBY FISH / 80 m")
-        add("Up is straight ahead")
+        add("Up to 3 fishing pings")
         add("Only recent sightings")
         add("Unseen fish may still bite")
-        button("scan",sonar and "Hide sonar" or "Show sonar",function()
+        button("scan",sonar and "Hide fish pings" or "Show fish pings",function()
             sonar=not sonar
             echoes,nextScan={},0
             vh.log("Trip sonar",tostring(sonar))

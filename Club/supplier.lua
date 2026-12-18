@@ -272,7 +272,7 @@ return function(place,trial)
         release()
         active,quiet=false,nil
     end
-    if place.destinations then vh.notify("Practice trip: Fishing Club on phone") elseif trial then vh.notify("Key Lento fixture: follow the fish-store dot to the counter") end
+    if trial and not place.destinations then vh.notify("Key Lento fixture: follow the fish-store dot to the counter") end
     vh.on("menu_opened",function() menu=true; pause("menu") end)
     vh.on("menu_closed",function() menu=false end)
     local function conflict(pad)

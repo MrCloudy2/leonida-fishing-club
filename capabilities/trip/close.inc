@@ -14,7 +14,55 @@ std::atomic<bool> enabled{false};
 std::atomic<uint64_t> sequence{0};
 uint64_t session, ped[2], opened, until, nextRead, handled;
 bool finish;
-std::wstring path;
+std::wstring path,offerPath,inputPath;
+uint64_t storePrompt, deadline;
+bool armed;
+uint64_t call(uint64_t id,std::initializer_list<uint64_t> args) {
+    nativeInit(id);
+    for(auto v:args) nativePush64(v);
+    auto result=nativeCall();
+    return result && !nativeLastFault()?result[0]:0;
+}
+void removeStore() {
+    if(!storePrompt) return;
+    call(0x00F6E2618E1D85F7ull,{storePrompt});
+    storePrompt=0;
+    armed=false;
+}
+// Adapt the local E01 Store prompt. The authority is still the Lua ledger.
+// Only a fresh press on this screen may request a keep.
+void storeTick(uint64_t now) {
+    if(!opened || handled==sequence || now-opened>90000 || (storePrompt && now>=deadline)) {
+        removeStore(); return;
+    }
+    FILE* f=nullptr;
+    if(!storePrompt) {
+        if(!sequence || now<nextRead || _wfopen_s(&f,offerPath.c_str(),L"rb") || !f) return;
+        unsigned long long run=0,id=0,end=0,locked=0;
+        int n=fscanf_s(f,"%llu %llu %llu %llu",&run,&id,&end,&locked);
+        fclose(f);
+        if(n!=4 || run!=session || id!=sequence || end<=now || end>now+90000 || end+10000<opened+90000) return;
+        deadline=end;
+        storePrompt=uint32_t(call(create,{0x1837D675,0,0,ped[0],ped[1],0,0,1,0,0,0}));
+        if(!storePrompt) return;
+        call(0x6377BDA09140EF83ull,{storePrompt,0x487E79D9});
+        call(0x48226A6B6C29437Cull,{storePrompt,0x0176E28B});
+        call(0x48226A6B6C29437Cull,{storePrompt,0x82F8D523});
+        if(locked) call(0x5CFF2D77BF7C43F5ull,{storePrompt});
+        vhLog("Trip: Store prompt %llu locked %llu",id,locked);
+        armed=false;
+    }
+    unsigned buttons=padButtonsRaw() & 0x7000;
+    if(!buttons) armed=true;
+    if(buttons & 0x2000) { removeStore(); opened=0; return; }
+    if(!armed || !buttons) return;
+    armed=false;
+    if(buttons!=0x1000 && buttons!=0x4000) return;
+    if(!_wfopen_s(&f,inputPath.c_str(),L"wb") && f) {
+        fprintf(f,"%llu %llu %llu %u\n",session,sequence.load(),now,buttons==0x1000?1:0);
+        fclose(f);
+    }
+}
 bool owns(uint64_t id) { return enabled && (id==create || id==screen || id==flag); }
 
 // The fishing script and tick run on the script thread. A normal release always passes.
@@ -44,6 +92,7 @@ void tick() {
         nativeCall();
         vhLog("Trip: ended practice hold, fault %d",nativeLastFault());
     }
+    storeTick(now);
     if(!opened || now-opened>90000 || now<nextRead || !sequence || handled==sequence) return;
     nextRead=now+100;
     FILE* f=nullptr;
@@ -53,6 +102,7 @@ void tick() {
     fclose(f);
     if(count!=3 || run!=session || id!=sequence || stamp<opened || stamp>now || now-stamp>500) return;
     handled=id;
+    removeStore();
     if(padButtonsRaw()&0x2000) return;
     until=now+500;
     tripBackUntil=now+150;
@@ -65,6 +115,8 @@ void start(const std::wstring& dir,uint64_t run) {
         if(!slot || MH_QueueEnableHook(slot->target)!=MH_OK) return;
     }
     session=run;
+    offerPath=dir+L"trip-offer.txt";
+    inputPath=dir+L"trip-input.txt";
     path=dir+L"trip-close.txt";
     enabled=true;
     scriptRegister(reinterpret_cast<HMODULE>(&__ImageBase),[]{for(;;){tick();scriptWait(0);}});
