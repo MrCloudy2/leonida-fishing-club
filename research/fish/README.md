@@ -162,7 +162,21 @@ Live, 18 Dec 18:09: `VI_GIVE_ITEM_TO_PED_ASYNC` with `0x145128D1` completed with
 - The manager pointer is at image `0xA922F90`: `+0` capacity (a power of two), `+4` count (0 means everything counts as unlocked), `+8` an entry array, `+0x28` a lock.
 - Each 16-byte entry holds a hash and a pointer to its flag byte. Lookup is linear probing from `hash & (cap - 1)`. `0x14093E950` (manager, hash) does it under the lock.
 - In the flag byte, `0x2` means unlocked (`UNLOCK_IS_UNLOCKED`) and `0x4` means visible (`UNLOCK_IS_VISIBLE`).
-- No script native sets them. The trial DLL sets `0x2 | 0x4` on `0x145128D1` before the give, behind fingerprints of both functions. With the unlock set, the item should either arrive through the give or appear as buyable at the shop.
+- No script native sets them.
+
+Live, 18 Dec 18:17: the trial read the large lure's flag byte through the game's lookup. It was already `0x8E`: unlocked and visible. Setting the bits changed nothing, so the write was removed again. The unlock table is not the gate.
+
+**The real gate is story progress.** The shop listing (`shared.zscript` `0x57B48D`, two more copies at `0x74F049` and `0x7DC224`) offers exactly three lures. Each one's padlock asks a helper (`0x196E3B`) about one story-flow key:
+
+| Shop lure | Flow key |
+|---|---|
+| Medium Freshwater ($45) | `0xC11FB81D` |
+| Large Saltwater ($125) | `0x0F565489` |
+| Medium Saltwater | `0x792AA834` |
+
+All three keys appear only in `flow_core.zmt`, the story flow tables, which matches the reported unlock through Cal's fishing challenges. The free give is most likely dropped for the same reason, but that is not proven.
+
+Unlocking early means changing story-flow state. That is script globals the flow system owns, and changing them could desync Cal's quest line. It is left as a known limitation. The legitimate route is Cal's challenges, then buying at the shop. There is no large freshwater lure in this build: the lure wheel and the fishing text know six lures only.
 
 ## Making a new fish: what has to exist
 
