@@ -540,7 +540,17 @@ local function counterFrame()
     -- an unsettled commit is judged against the ledger instead of being forgotten.
     local usable=view and not review and not view.locked and not view.readonly
     if supplier then supplier.frame(usable) end
-    if trip then trip.buyer(reg.active) end
+    if trip then
+        trip.buyer(reg.active)
+        if usable then
+            if not reg.active then trip.draw() end
+            local choice=trip.choice(offer,reg.active)
+            if choice then
+                choice()
+                display()
+            end
+        end
+    end
     local ok,why=eligibility()
     local env={tick=counterTick(),minute=minute,owner=id and id.owner,session=run,
         state=view and view.state,position=measured(),mission=proof("mission"),
@@ -611,7 +621,7 @@ local function publish()
     if trip and view and not review then
         local function change(op)
             local v,why=ledger.practice(store,cat,view,op)
-            if v then adopt(v); vh.log("Trip",op.kind,v.revision,pending)
+            if v then adopt(v); vh.log("Trip",op.kind,v.revision,pending); return true
             elseif view.locked or why=="stale snapshot" or tostring(why):match("^uncertain") then hold(why)
             else vh.notify(tostring(why)) end
         end
@@ -822,7 +832,7 @@ local function landed(id,key,lb)
         save()
         display()
         vh.log("Practice landing",run,id,key,oz)
-        vh.notify(lastCatch.." | Release normally, then Fishing Club on phone")
+        vh.notify("Club keep / D-pad or phone")
         return
     end
     local job=jobs[stage]

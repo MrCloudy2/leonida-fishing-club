@@ -32,3 +32,11 @@ Path('overlay.cpp').write_text(overlay)
 # Select MinHook's own portable memcpy implementation for clang-cl.
 trampoline = Path('../minhook/src/trampoline.c').read_text()
 Path('trampoline.c').write_text(edit(trampoline, '#ifndef _MSC_VER', '#if 1', 2))
+
+# Private practice build only. A bounded pulse on pad 1 follows a durable keep.
+import os
+if os.getenv('CLUB_TRIP') == '1':
+    inp = (src / 'input.cpp').read_text()
+    inp = inp.replace('namespace {', 'extern "C" { std::atomic<uint64_t> tripBackUntil{0}; }\nnamespace {', 1)
+    nav = '    if (r == ERROR_SUCCESS && state && blocked(VH_BLOCK_PAD_NAV)) state->Gamepad.wButtons &= ~kPadNav;'
+    Path('input.cpp').write_text(edit(inp, nav, nav + '\n    if (r == ERROR_SUCCESS && state && !slot && GetTickCount64() < tripBackUntil.load()) state->Gamepad.wButtons |= XINPUT_GAMEPAD_B;'))

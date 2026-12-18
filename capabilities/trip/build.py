@@ -15,12 +15,16 @@ club = dest / "mods/scripts/Club"
 subprocess.run(["./package.sh", "--scripts", club], check=True)
 subprocess.run(["lua5.4", here/"seed.lua", club], check=True)
 points = json.loads(config.read_text())
+radii = {}
 for row in json.loads(atlas.read_text()):
     for name, key in [("Stoplight Parrotfish", "free"), ("Atlantic Spanish Mackerel", "paid")]:
         if row["name"] == name and row["lure"] == "Small saltwater":
+            assert 0 < row["radius"] < 10000
+            radii[key] = row["radius"]
             points[key] = [row["x"], row["y"], 0]
 assert set(points) == {"home", "dock", "shop", "dealer9", "free", "paid"}
-coords = {}
+assert set(radii) == {"free", "paid"}
+coords = {"radii": "{free=%f,paid=%f}" % (radii["free"], radii["paid"])}
 for key, (x, y, z) in points.items():
     assert all(abs(n)<20000 for n in (x,y,z))
     coords[key] = f"{{x={x},y={y},z={z}}}"
@@ -35,6 +39,9 @@ if not os.getenv("SCRIPTS_ONLY"):
     subprocess.run(["sha256sum","--quiet","-c","SHA256SUMS"],cwd=release,check=True)
     for name in ("ViceHook.dll","ViceMenu.asi","club_phone.dll"):
         shutil.copy2(release/"mods"/name,dest/"mods")
+    if os.getenv("CLUB_TRIP_DLL"):
+        shutil.copy2(os.environ["CLUB_TRIP_DLL"], dest/"mods/ViceHook.dll")
+        (club/"trip.on").write_text("practice only\n")
     for name in ("LICENSE","NOTICE.md","notices","phone-source"):
         src = release/name
         (shutil.copytree if src.is_dir() else shutil.copy2)(src,dest/name)
