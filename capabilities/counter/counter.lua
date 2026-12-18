@@ -215,12 +215,13 @@ function M:rows(env, metres)
         local g = cat.guide[e.key]
         local label = (cat.fish[e.key] or e.key).."   "..weight(e.oz).."   "..tag(e.id, s.session)
         if g and ((cat.trip and cat.trip.accept(e)) or (not cat.trip and e.legal)) then
+            local price = cat.trip and cat.trip.price(e.key,e.oz,e.legal) or g.price
             local on = self.selected[e.id] == true
-            if on then total, count = total+g.price, count+1 end
+            if on then total, count = total+price, count+1 end
             legal = legal+1
-            rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label=(on and "[x] " or "[ ] ")..label.."   $"..g.price,
+            rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label=(on and "[x] " or "[ ] ")..label.."   $"..price,
                 enabled=true, selected=on, tab="sell", name=cat.fish[e.key] or e.key,
-                detail=weight(e.oz).."   "..tag(e.id, s.session), price="$"..g.price, verb=on and "Unmark" or "Mark"}
+                detail=weight(e.oz).."   "..tag(e.id, s.session), price="$"..price, verb=on and "Unmark" or "Mark"}
         else
             rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label="[Illicit] "..label, enabled=false,
                 reason="Not bought here", tab="sell", name=cat.fish[e.key] or e.key,
@@ -230,9 +231,9 @@ function M:rows(env, metres)
     -- Tabs: one row marks or clears every legal fish at once.
     if self.tabs and legal >= 2 then
         local all = count == legal
-        table.insert(rows, firstFish, {id="all", label=all and "Clear all marks" or "Mark all "..legal.." legal fish",
-            enabled=true, tab="sell", name=all and "Clear all marks" or "Mark all legal fish",
-            detail=legal.." legal fish", verb=all and "Clear" or "Mark all", every=not all})
+        table.insert(rows, firstFish, {id="all", label=all and "Clear all marks" or "Mark all "..legal..(cat.trip and " fish" or " legal fish"),
+            enabled=true, tab="sell", name=all and "Clear all marks" or (cat.trip and "Mark all fish" or "Mark all legal fish"),
+            detail=legal..(cat.trip and " eligible fish" or " legal fish"), verb=all and "Clear" or "Mark all", every=not all})
     end
     status.selected, status.total, status.legal = count, total, legal
     -- Selections follow fish ids. A fish that left the cooler leaves the selection.

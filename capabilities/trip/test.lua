@@ -28,7 +28,7 @@ local function launch(session)
             text_width=function(t,size) return #t*size*0.3 end,
             spawn_vehicle=function(key) assert(key==0x1894B0C683E7E218); spawns=spawns+1; return 1001 end,
             model_key=function() return 0x1894B0C683E7E218 end,
-            buffer=function() return {v=0,set_f32=function(b,_,v) b.v=v end,f32=function(b) return b.v end} end,
+            buffer=function() return {v=0,set_i32=function(b,_,v) b.v=v end,i32=function(b) return b.v end,set_f32=function(b,_,v) b.v=v end,f32=function(b) return b.v end} end,
             joaat=function(n) return #n end,
             marker_add=function(p,style)
                 assert(style~="waypoint" and style~=0x85C4987B,"never a waypoint")
@@ -40,6 +40,9 @@ local function launch(session)
             draw={rect=function() end,line=function() end,poly=function() end,
                 text=function(t) texts[#texts+1]=t end},
             native=function(n,a,b,c)
+                if n=="MAP::BLIP_ADD_FOR_RADIUS" then assert(c==25);return 1234 end
+                if n=="MAP::BLIP_ADD_MODIFIER" then assert(a==1234);return true end
+                if n=="HUD::REMOVE_BLIP" then assert(a.v==1234);a.v=0;return end
                 if n=="WATER::GET_WATER_HEIGHT_NO_WAVES" then b.v=1;return true end
                 if n=="ENTITY::DOES_ENTITY_EXIST" then return true end
                 if n=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then return nil end
@@ -95,6 +98,21 @@ end
 local function land(n)
     files["landings.txt"]=(files["landings.txt"] or "4242\n")..n.." 55583DCC6F7F4F4D 1.5 "..n.."\n"
     settle(3)
+end
+if files["phone.txt"]:find("@Catalogue") then
+    assert(files["phone.txt"]:find("Small saltwater") and files["phone.txt"]:find("Mark location"))
+    press("area_1");assert(logged("Trip radius area_1"))
+    press("area_2");assert(logged("Trip radius area_2"))
+    press("hide")
+    assert(vh.club_trip.price("55583DCC6F7F4F4D",32,true)==87)
+    assert(vh.club_trip.price("55583DCC6F7F4F4D",33,true)==112)
+    for n=1,6 do land(n);press("legal") end
+    walk(99,200,3,270);settle();tap("right");tap("a");tap("up");tap("a");see("CONFIRM")
+    tick(nil,400);tap("a");see("RECEIPT");tap("a");tap("b");settle()
+    assert(files["phone.txt"]:find("$516",1,true) and files["phone.txt"]:find("0 of 6"))
+    local saved=files; launch(4243)(saved);settle()
+    assert(files["phone.txt"]:find("$516",1,true) and files["phone.txt"]:find("0 of 6"))
+    print("Catalogue and six-fish sale passed");return
 end
 assert(spawns==1)
 assert(files["phone.txt"]:find(" boat|") and files["phone.txt"]:find(" home|"))

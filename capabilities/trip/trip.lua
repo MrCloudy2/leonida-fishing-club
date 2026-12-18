@@ -18,14 +18,35 @@ local initial=vh.read_file("landings.txt")
 local function distance(p)
     return math.sqrt((p.x-pos.x)^2+(p.y-pos.y)^2)
 end
+-- Radius handles are native-owned, outside ViceHook's point marker registry.
+local areaHandle,areaTarget
+local function removeArea()
+    if not areaHandle then return true end
+    local b=vh.buffer(8)
+    b:set_i32(0,areaHandle)
+    vh.native("HUD::REMOVE_BLIP",b)
+    if b:i32(0)~=0 and vh.native("HUD::DOES_BLIP_EXIST",areaHandle) then return false end
+    areaHandle,areaTarget=nil,nil
+    return true
+end
 local function track(id)
+    if not removeArea() then return vh.log("Trip area removal pending") end
+    local p=points[id]
+    if p and p.radius then
+        local handle=vh.native("MAP::BLIP_ADD_FOR_RADIUS",vh.joaat("blip_style_radius"),p,p.radius,true)
+        if handle and handle~=0 then
+            areaHandle,areaTarget=handle,id
+            local purple=vh.native("MAP::BLIP_ADD_MODIFIER",handle,0x518C57F4)
+            vh.log("Trip radius",id,handle,p.radius,tostring(purple))
+        else vh.log("Trip radius unavailable",id) end
+    end
     target=id
     marker=nil
     vh.log("Trip track",id or "hidden")
 end
 function T.markers()
     local wanted={}
-    if target then
+    if target and target~=areaTarget then
         local p=points[target]
         if not marker or (p.x-marker.x)^2+(p.y-marker.y)^2>400 then marker=p end
         wanted[1]={id=target,position=marker}
@@ -37,9 +58,26 @@ function T.markers()
     end
     return wanted
 end
+-- Game challenge targets in whole ounces. The premium is a Club trial rule.
+local targets={["Stoplight Parrotfish"]=32,["Channel Catfish"]=98,
+    ["Atlantic Spadefish"]=96,Permit=322,Cobia=337}
+function T.price(key,oz,legal)
+    local base=legal and 85 or 306
+    if #points.areas==0 then return base end
+    local threshold=targets[cat.fish[key]]
+    return base+oz//16+(threshold and oz>threshold and 25 or 0)
+end
 function T.configure(c)
     cat=c
     cat.trip=T
+    local seen={}
+    for i,p in ipairs(points.areas) do
+        assert(cat.fish[p.key] and not seen[p.key])
+        seen[p.key]=true
+        points["area_"..i]=p
+        if cat.fish[p.key]=="Stoplight Parrotfish" then points.free=p end
+        if cat.fish[p.key]=="Atlantic Spanish Mackerel" then points.paid=p end
+    end
     for _,g in pairs(cat.guide) do g.tier=1; g.price=85 end
 end
 function T.buyer(id)
@@ -199,7 +237,7 @@ function T.phone(view,offer,minute,add,button,change,consume)
                     if close then
                         vh.write_file("trip-close.txt",session.." "..id.." "..vh.ticks().."\n")
                     end
-                    track(legal and "shop" or "dealer9")
+                    if not areaTarget or #s.cooler+1>=s.capacity then track(legal and "shop" or "dealer9") end
                     if close then vh.notify(legal and "Stored in Club cooler" or "Stored off-book") end
                 end
             end
@@ -217,8 +255,8 @@ function T.phone(view,offer,minute,add,button,change,consume)
                 reason=reason,untilTick=offer.untilTick}
         end
         if not reason then
-            button("legal","Legal keep / $85 net",keep(true))
-            button("dealer","Off-book keep / $306",keep(false))
+            button("legal","Legal keep / $"..T.price(offer.key,offer.oz,true),keep(true))
+            button("dealer","Off-book keep / $"..T.price(offer.key,offer.oz,false),keep(false))
         else add(reason) end
     end
     local function route(id,name)
@@ -232,7 +270,7 @@ function T.phone(view,offer,minute,add,button,change,consume)
     end
     add("Starter pass / all fish")
     add("Sport tax / $340 gross")
-    add("Legal $85 / dealer $306")
+    add("From $85 / dealer $306")
     add("@Navigate")
     add("# DIRECT BEARING / NO GPS")
     route("free","Parrotfish")
@@ -248,18 +286,29 @@ function T.phone(view,offer,minute,add,button,change,consume)
             if not ok then vh.log("Loaner unavailable",tostring(err)) end
         end)
     end
-    add("@Leads")
-    add("# SMALL SALTWATER")
-    add("Trial tax on all fish / $340 gross")
-    add("Legal $85 net / dealer $306")
-    add("Parrotfish / Gambit Bay")
-    add("Also caught at Home pier")
-    add("Trophy areas may hold bigger fish")
-    add("Other species can bite here")
-    if paid then route("paid","Mackerel")
-    elseif s.pending>=T.cost then
-        button("buy","Buy Mackerel lead / $"..T.cost,function() change{kind="lead"} end)
-    else add("Mackerel lead / $"..T.cost) end
+    if #points.areas>0 then add("@Catalogue") end
+    for i,p in ipairs(points.areas) do
+        local id="area_"..i
+        add(">"..cat.fish[p.key])
+        add("# LURE")
+        add(p.lure)
+        add("# FISHING HOTSPOT")
+        add(p.guide)
+        add(("%.0f m radius"):format(p.radius)..nav(id))
+        add("# NET CLUB CREDIT")
+        add("$85 / $306 + $1 per lb")
+        local limit=targets[cat.fish[p.key]]
+        add(limit and ("+$25 over %d lb %d oz"):format(limit//16,limit%16) or "Club / dealer")
+        button(id,areaTarget==id and "Clear area" or "Mark location",function()
+            if areaTarget==id then track(nil) else track(id) end
+        end)
+    end
+    -- Old trials retain paid entitlements. All areas are free in the open catalogue.
+    if #points.areas==0 then
+        add("@Leads")
+        if paid then route("paid","Mackerel")
+        elseif s.pending>=T.cost then button("buy","Buy Mackerel lead / $"..T.cost,function() change{kind="lead"} end) end
+    end
     add("@Stock")
     add("# SALES  $"..(s.pending+(paid and T.cost or 0)))
     for i=#s.receipts,math.max(1,#s.receipts-2),-1 do

@@ -6,6 +6,7 @@ The normal Club has no trip bootstrap. Build privately from the repository root 
 For landing controls and sonar, first build a separate trial DLL using
 `CLUB_TRIP=1 CLUB_BUILD=$PWD/.build/trip CLUB_ENV=... ./build.sh` and set
 `CLUB_TRIP_DLL=$PWD/.build/trip/out/ViceHook.dll` on the packaging command.
+Build the phone with `CLUB_BUILD=$PWD/.build/trip CLUB_ENV=... CLUB_PHONE_SRC=... phone/build.sh` and package with `CLUB_TRIP_PHONE=$PWD/.build/trip/phone/club_phone.dll` for catalogue actions.
 Use the V02 release and a local atlas. Supply four private [x,y,z] triples named
 `home` (Key Lento pier), `dock` (clear water beside Isla), `shop` (site 1)
 and `dealer9` (dry ground near 9). The generated scripts contain coordinates.
@@ -15,10 +16,10 @@ manifest before first use. Relaunch the same sibling without restaging to retain
 ## Controller
 
 1. Hold LB, point at the lower-right Equipment slot and cycle RT to Fishing Rod (3 of 3 on this checkpoint). Check the home pier if absent. The Squalo moors automatically near Isla. It supplies no rod.
-2. Phone → Fishing Club → Navigate. Use left/right for tabs, up/down and two A presses for an action. Track a buyer, pier, boat or Parrotfish. The phone bearing is clockwise from north. Only the native objective dot is shown while travelling. Hide removes the objective. No route is set.
+2. Phone → Fishing Club → Navigate. Use left/right for tabs, up/down and two A presses for an action. Track a buyer, pier, boat or Parrotfish. The phone bearing is clockwise from north. Buyers and piers use native objective dots. Catalogue → A opens a species. A again marks its area, or clears it when marked. All 35 locations are free in this trial. Hide removes the objective. No route is set.
    Sonar → Show fish pings marks up to three recently observed in-water fish within 80 m on the minimap. The tracker samples at most 16 candidates. An empty screen means no recent sightings. Trophy areas are leads, not species boundaries. The owner also catches Parrotfish at home.
 3. Fish normally with small saltwater. B releases normally. With the trial DLL, release held buttons and press A on the native Store prompt for a legal practice keep, or X for off-book. A locked Store shows a reason at landing. After a successful save, the trial attempts to close the hold animation. If necessary use B. Without the prompt, release in game and choose in Overview within 90 seconds of landing. Each new landing supersedes the last offer. All guide fish qualify for this temporary comparison.
-4. Walk up on foot and open with D-pad Right. A marks a fish, Sell previews the net, B cancels and a separate A confirms. The clubhouse buys legal stock for $85, the dealer buys off-book stock for $306. Check Stock for receipts. Buy the permanent $75 Mackerel lead on Leads and fish again.
+4. Walk up on foot and open with D-pad Right. A marks a fish, Sell previews the net, B cancels and a separate A confirms. Mark all selects the eligible catch at this buyer. Clubhouse starts at $85 legal and dealer at $306 off-book. Add $1 per whole pound. Check Stock for receipts and return to Catalogue.
 
 ## Boundaries
 
@@ -26,7 +27,7 @@ The existing Club journal, cooler, location registry, counter and ledger are sha
 A practice keep uses the session and sequence as its source and persists its class
 in the existing legal bit. The shop rechecks eligibility when pricing. A lead
 debit and its entitlement share one anchored ledger write. Starting funds are zero,
-contracts are suspended and only the lead costs credit, so gross sale income equals
+contracts are suspended and previously purchased leads remain credited towards gross sales, so gross sale income equals
 balance plus that debit. No physical retention, story wallet request, gear grant or
 verified character identity. Story flow is a heuristic. The loaner belongs to the
 disposable world and is discarded with it. Never reload mods during the trial.
@@ -45,3 +46,10 @@ There is no verified early large-lure unlock. No credit is taken for gear.
 - Offline replay exercises a release, stale and accepted Store requests, both sale classes, refusal, cancellation, lead debit, restart with $316 left and one fish, mission, expiry and capacity. The native harness checks acknowledgement gating. These tests alone cannot establish that the hold animation ends correctly in game.
 
 The local E01 prototype (4cc01dd, keep.inc) supplies the Store action, label and modifiers. The trial replaces its unchecked phone ticket with a session and landing check and requires a saved acknowledgement before closing. The native prompt does not establish physical inventory. The initial HUD and sonar panel at 889666e were removed after owner feedback.
+
+
+## Open catalogue
+
+The owner requested all leads free for the playtest. The earlier paid lead remains in the legacy replay. The 35 [local areas](../../research/hotspots/README.md) are fishing suggestions. Their radii are inferred. The game magazine recommends specific waters for unusually large fish and makes no guarantee. The Club adds $25 strictly above the five locally verified challenge weights (Parrotfish, Permit, Cobia, Atlantic Spadefish and Channel Catfish). This is a trial price rule. Location never grants a bonus. Compare repeated same-lure casts inside and outside at matched times and weather before claiming a weight effect.
+
+[ViceHook 253970c](https://github.com/0x000NULL/vicehook/tree/253970c) exposes the radius signature with inferred confidence. [Kerosene fa6cc9a](https://github.com/ACDevkit/Kerosene/tree/fa6cc9a/tools/re/blips) (MIT) was used locally to inspect blip styles and select a purple colour modifier. No assets or reader code included. The native radius uses its own removal buffer. A point is the fallback if creation returns zero. Confirm colour, bounds and replacement visually.

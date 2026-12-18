@@ -333,7 +333,7 @@ local function priced(s, cat, req)
             elseif e.legal ~= true then return nil, "not a legal entry" end
             local g = cat.fish[e.key] and cat.guide[e.key]
             if not g then return nil, "unknown species" end
-            local price = M.sale_price(cat, e.key)
+            local price = cat.trip and cat.trip.price(e.key,e.oz,e.legal) or M.sale_price(cat, e.key)
             if price < 1 then return nil, "no sale price" end
             items[#items+1] = {id=e.id, key=e.key, oz=e.oz, price=price}
             credit = credit+price
