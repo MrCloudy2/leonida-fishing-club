@@ -23,11 +23,12 @@ The core loop works end to end in the `CLUB_TRIP` trial build: find a fish, figh
 * **Real story cash.** Selling at the shop or the dealer pays the takings straight into your wallet through the game's own transaction. Each species has a listed price of 6× the field guide value, plus $2 per pound and a 25 % bonus above the challenge weight. The black-market dealer pays 25 % more. The first live sale paid $776.
 * **Catalogue with fishing areas.** Every species lists its cash price and a purple map area to fish in. Navigation uses the native map.
 * **Phone Overview** shows cash on you, cooler fill, last catch, fishing XP and your gear. *Navigate* can spawn a fast boat (Dinghy or Speeder) into the water ahead of you. *Large lure test* requests one Large Saltwater lure.
+* **What bites here.** While the lure is out, a panel lists the fish the game just spawned for your lure, the other fish swimming nearby that another lure would bring, and every species the game's spawn map allows at your spot.
 * **Shop and black market** sit at temporary pins until real vendors are placed.
 
 A Monte Carlo model (`capabilities/trip/balance.py`) puts a six-fish trip at about $400 for small fish and $2,000–2,800 for large ones, or roughly $0.5–5k per hour.
 
-**Known issues.** On Wine the overlay draws over other windows placed on top of the game (ViceHook overlay design). Big fish still play their own hold-and-throw animation after Store. The large lure grant has not been confirmed in game yet. VODKA 0.7.x can crash mid-play with a GPU "device removed" error (VODKA issues #1050/#4086/#3923). Fixes are open upstream but not merged. The line-snap rule is still under study: a snap happened at 47 % tension after the same fish survived 80 %.
+**Known issues.** On Wine the overlay draws over other windows placed on top of the game (ViceHook overlay design). Big fish still play their own hold-and-throw animation after Store. The large lure grant has not been confirmed in game yet. VODKA 0.7.x can crash mid-play with a GPU "device removed" error (VODKA issues #1050/#4086/#3923). Fixes are open upstream but not merged. The line snaps when tension reaches 100 %. Live tests confirmed it, and the readout counts down to that point.
 
 ## Your first trip
 
@@ -79,6 +80,17 @@ Use up and down to select an upgrade or discard the first fish without payment. 
 **Experimental wallet claims** request the full pending amount for the current character. Only test on a backed-up save in free roam with enough room under $20,000. Confirm the before/after balance and save the game. An uncertain payment locks further claims for review. Keep club.txt, receipt.txt and ViceHook.log together. The game and Club save independently, so rolling back a save can lose a payment or change a deadline.
 
 To uninstall, close the game and restore the old mods directory. Keep a copy of mods/scripts/Club first. Removing the mod cannot undo an already saved game transaction.
+
+## How fish spawning works
+
+We have fully reverse engineered how the game decides which fish can be where. The rule comes from the game's own data and its fishing script, not from guesswork.
+
+1. **Ambient fish.** The population streamer fills the water from popstream zones: polygons and cylinders in `americascommon/default/popstream*`. Each zone carries spawners. Each spawner names a desired-ped entry (`ai/desiredpedinfoanimals.zmt`) holding time windows and weighted model sets (`ai/ambientpedmodelsets.zmt`). Each set lists metapeds (`base/data/metapeds.zmt`), and each metaped is a fish model. The spawner type acts as a depth layer: shallow, mid water/bottom, deep/offshore or a mixed reef set. Time of day changes how many fish spawn, never which species.
+2. **Bites.** When you cast, the fishing script (`shared.story000`) reads the models of the ambient fish already near the lure. It then spawns more of the species whose lure class matches yours. So a fish can only bite where its zone puts it in the water, and only on its lure class.
+
+All 38 fish models are covered: 288 zones, 66 named water areas and 1,876 spawners. Predictions match live evidence. At the Key Lento pier the map gives Parrotfish, Snook, Permit, Spanish Mackerel, Spadefish and a reef mix. Those are the species the sonar saw before the cast, the script cloned and the streamer loaded. Every species spawned in live tests (125 spawns at the pier, 20 on the island reef) is in the map's list for that spot.
+
+**Interactive spawn map.** [`research/spawn/habitat.py`](research/spawn/habitat.py) rebuilds everything from your own extracted game files and writes `habitat-map.html` from the [viewer](research/spawn/map.html). Open it in a browser to pan and zoom the whole map and see every zone coloured by depth layer. You can filter by species or lure. Click any point to list what can spawn there, with weights, time windows and zone ids. The generated map and `habitat.txt`, which feeds the in-game panel, contain game coordinates and stay outside Git. See [research/spawn](research/spawn/README.md).
 
 ## Current evidence
 

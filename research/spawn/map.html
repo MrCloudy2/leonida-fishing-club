@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Leonida fish spawn map</title>
+<style>
+:root{--bg:#0b141b;--panel:#111f29;--line:#21343f;--text:#d7e3ea;--dim:#8ea3b0;--accent:#6ee7a0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 system-ui,sans-serif}
+#app{display:grid;grid-template-columns:300px 1fr 320px;height:100%}
+aside{background:var(--panel);overflow:auto;padding:12px;border-right:1px solid var(--line)}
+#info{border-right:0;border-left:1px solid var(--line)}
+h1{font-size:15px;margin:0 0 4px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:14px 0 6px}
+p.note{color:var(--dim);margin:0 0 8px;font-size:12px}
+input[type=search],input[type=text],select{width:100%;background:#0b1a24;border:1px solid var(--line);color:var(--text);padding:6px 8px;border-radius:6px}
+.row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:5px;cursor:pointer}
+.row:hover{background:#18303d}.row.on{background:#1d3a4a}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.row .n{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+.lure{color:var(--dim);font-size:11px}
+.layers label{display:inline-flex;align-items:center;gap:4px;margin:2px 8px 2px 0;cursor:pointer}
+#stage{position:relative;overflow:hidden}
+canvas{display:block;width:100%;height:100%;cursor:grab}
+canvas.drag{cursor:grabbing}
+#hud{position:absolute;left:10px;bottom:10px;background:#0b1a24cc;padding:6px 10px;border-radius:6px;font-variant-numeric:tabular-nums;pointer-events:none}
+#legend{position:absolute;right:10px;top:10px;background:#0b1a24cc;padding:6px 10px;border-radius:6px;font-size:12px}
+#legend span{display:inline-flex;align-items:center;gap:4px;margin-right:8px}
+.grp{margin:10px 0 4px;color:var(--accent);font-weight:600}
+.fish{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+.fish b{font-weight:500}
+.meta{color:var(--dim);font-size:11px}
+button{background:#18303d;border:1px solid var(--line);color:var(--text);padding:5px 10px;border-radius:6px;cursor:pointer}
+button:hover{background:#21445a}
+</style>
+</head>
+<body>
+<div id="app">
+<aside>
+  <h1>Fish spawn map</h1>
+  <p class="note">Decoded from the game's ambient population data. Every zone is one popstream shape. Its spawners say which species the streamer may place there and in what depth layer. Time of day changes how many fish spawn, not which species.</p>
+  <h2>Layers</h2>
+  <div class="layers" id="layers"></div>
+  <label class="layers"><input type="checkbox" id="water" checked> water outline</label>
+  <h2>Lure</h2>
+  <select id="lure"><option value="">Any lure</option></select>
+  <h2>Species <span id="sel" class="lure"></span></h2>
+  <input type="search" id="q" placeholder="Filter species…">
+  <div id="species"></div>
+  <p class="note" style="margin-top:10px">Click species to show only their zones (several allowed). Click the map to list everything spawnable at that point. Drag to pan, wheel to zoom.</p>
+  <button id="clear">Clear selection</button> <button id="fit">Fit map</button>
+</aside>
+<div id="stage"><canvas id="c"></canvas><div id="hud">–</div><div id="legend"></div></div>
+<aside id="info"><h2>At the clicked point</h2><p class="note">Click anywhere on the map.</p>
+  <h2>Go to</h2><input type="text" id="goto" placeholder="x, y  then Enter"></aside>
+</div>
+<script>
+const D=__HABITAT_DATA__;
+const LAYER={shallow:"#4cc9f0",mid:"#f2c14e",deep:"#b388ff",reef:"#ff7a90",other:"#9aa5ad"};
+const LAYER_TXT={shallow:"shallow",mid:"mid water / bottom",deep:"deep / offshore",reef:"reef mix",other:"other"};
+const PAL=["#e6194b","#3cb44b","#ffe119","#4363d8","#f58231","#911eb4","#46f0f0","#f032e6","#bcf60c","#fabebe","#008080","#e6beff","#9a6324","#fffac8","#800000","#aaffc3","#808000","#ffd8b1","#000075","#a9a9a9"];
+const sp=D.species, keys=Object.keys(sp).sort((a,b)=>sp[a].name.localeCompare(sp[b].name));
+const color={};keys.forEach((k,i)=>color[k]=PAL[i%PAL.length]);
+// Precompute geometry, bounds and per-zone species.
+for(const s of D.shapes){
+  let b=[1e9,1e9,-1e9,-1e9];const grow=(x,y)=>{b[0]=Math.min(b[0],x);b[1]=Math.min(b[1],y);b[2]=Math.max(b[2],x);b[3]=Math.max(b[3],y)};
+  for(const [k,v] of s.geom){if(k==="poly")v.forEach(p=>grow(p[0],p[1]));else{grow(v[0]-v[2],v[1]-v[2]);grow(v[0]+v[2],v[1]+v[2])}}
+  s.box=b;s.layers=new Set(s.spawners.map(x=>x.layer));s.fish=new Set(s.spawners.flatMap(x=>Object.keys(x.fish)));
+}
+const zones={};keys.forEach(k=>zones[k]=D.shapes.filter(s=>s.fish.has(k)).length);
+const state={sel:new Set(),layers:new Set(Object.keys(LAYER)),lure:"",water:true,pin:null};
+// Sidebar
+const lures=[...new Set(keys.map(k=>sp[k].lure))].sort();
+const lureSel=document.getElementById("lure");lures.forEach(l=>lureSel.add(new Option(l,l)));
+lureSel.onchange=()=>{state.lure=lureSel.value;list();draw();if(state.pin)query(...state.pin)};
+const L=document.getElementById("layers");
+for(const [k,c] of Object.entries(LAYER)){const l=document.createElement("label");l.innerHTML=`<input type="checkbox" checked><span class="dot" style="background:${c}"></span>${LAYER_TXT[k]}`;
+  l.firstChild.onchange=e=>{e.target.checked?state.layers.add(k):state.layers.delete(k);draw();if(state.pin)query(...state.pin)};L.append(l)}
+document.getElementById("legend").innerHTML=Object.entries(LAYER).map(([k,c])=>`<span><i class="dot" style="background:${c}"></i>${LAYER_TXT[k]}</span>`).join("");
+document.getElementById("water").onchange=e=>{state.water=e.target.checked;draw()};
+const q=document.getElementById("q");q.oninput=list;
+function list(){
+  const t=q.value.toLowerCase(),el=document.getElementById("species");el.innerHTML="";
+  for(const k of keys){const s=sp[k];if(t&&!s.name.toLowerCase().includes(t))continue;if(state.lure&&s.lure!==state.lure)continue;
+    const r=document.createElement("div");r.className="row"+(state.sel.has(k)?" on":"");
+    r.innerHTML=`<span class="dot" style="background:${color[k]}"></span><div>${s.name}<div class="lure">${s.lure}</div></div><span class="n">${zones[k]}</span>`;
+    r.onclick=()=>{state.sel.has(k)?state.sel.delete(k):state.sel.add(k);list();draw()};el.append(r)}
+  document.getElementById("sel").textContent=state.sel.size?`(${state.sel.size} selected)`:"";
+}
+document.getElementById("clear").onclick=()=>{state.sel.clear();list();draw()};
+// Canvas, game y points north.
+const cv=document.getElementById("c"),cx=cv.getContext("2d");let view={x:0,y:0,s:0.02},W=0,H=0;
+function resize(){const r=cv.parentElement.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);draw()}
+const sx=x=>(x-view.x)*view.s+W/2, sy=y=>-(y-view.y)*view.s+H/2, gx=px=>(px-W/2)/view.s+view.x, gy=py=>-(py-H/2)/view.s+view.y;
+function fit(){let b=[1e9,1e9,-1e9,-1e9];for(const s of D.shapes){b[0]=Math.min(b[0],s.box[0]);b[1]=Math.min(b[1],s.box[1]);b[2]=Math.max(b[2],s.box[2]);b[3]=Math.max(b[3],s.box[3])}
+  view.x=(b[0]+b[2])/2;view.y=(b[1]+b[3])/2;view.s=Math.min(W/(b[2]-b[0]),H/(b[3]-b[1]))*0.92;draw()}
+document.getElementById("fit").onclick=fit;
+function path(geom){cx.beginPath();for(const [k,v] of geom){if(k==="poly"){v.forEach((p,i)=>i?cx.lineTo(sx(p[0]),sy(p[1])):cx.moveTo(sx(p[0]),sy(p[1])));cx.closePath()}
+  else{cx.moveTo(sx(v[0])+v[2]*view.s,sy(v[1]));cx.arc(sx(v[0]),sy(v[1]),Math.max(2,v[2]*view.s),0,7)}}}
+function visible(s){
+  const fish=[...s.fish].filter(k=>(!state.lure||sp[k].lure===state.lure));
+  const layers=s.spawners.filter(x=>state.layers.has(x.layer)&&Object.keys(x.fish).some(k=>fish.includes(k)));
+  if(!layers.length)return null;
+  if(state.sel.size){const hit=[...state.sel].find(k=>layers.some(x=>k in x.fish));return hit?color[hit]:null}
+  return LAYER[layers[0].layer];
+}
+function draw(){
+  if(!W)return;cx.clearRect(0,0,W,H);
+  if(state.water){cx.strokeStyle="#2b5168";cx.fillStyle="#0f2532";cx.lineWidth=1;for(const p of D.water){path([["poly",p]]);cx.fill();cx.stroke()}}
+  const v=[gx(0),gy(H),gx(W),gy(0)];
+  for(const s of D.shapes){const b=s.box;if(b[2]<v[0]||b[0]>v[2]||b[3]<v[1]||b[1]>v[3])continue;
+    const c=visible(s);if(!c)continue;path(s.geom);cx.fillStyle=c+"55";cx.strokeStyle=c;cx.lineWidth=1.2;cx.fill("evenodd");cx.stroke()}
+  if(state.pin){const [x,y]=state.pin;cx.fillStyle="#fff";cx.strokeStyle="#000";cx.lineWidth=2;cx.beginPath();cx.arc(sx(x),sy(y),5,0,7);cx.fill();cx.stroke()}
+}
+function inPoly(p,x,y){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,yi]=p[i],[xj,yj]=p[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+function hits(x,y){return D.shapes.filter(s=>{const b=s.box;if(x<b[0]||x>b[2]||y<b[1]||y>b[3])return false;
+  return s.geom.some(([k,v])=>k==="poly"?inPoly(v,x,y):(x-v[0])**2+(y-v[1])**2<=v[2]**2)})}
+function query(x,y){
+  state.pin=[x,y];draw();
+  const found={};
+  for(const s of hits(x,y))for(const z of s.spawners){if(!state.layers.has(z.layer))continue;
+    for(const [k,w] of Object.entries(z.fish)){if(state.lure&&sp[k].lure!==state.lure)continue;
+      const f=found[k]||(found[k]={w:0,layers:new Set(),zones:new Set(),times:z.times});f.w+=w;f.layers.add(z.layer);f.zones.add(s.file+" #"+s.id)}}
+  const byLure={};for(const k in found)(byLure[sp[k].lure]||(byLure[sp[k].lure]=[])).push(k);
+  let h=`<h2>At ${x.toFixed(0)}, ${y.toFixed(0)}</h2>`;
+  const n=Object.keys(found).length;
+  h+=n?`<p class="note">${n} species can spawn here.</p>`:`<p class="note">No fish spawner covers this point${state.lure?" for this lure":""}.</p>`;
+  for(const l of Object.keys(byLure).sort()){h+=`<div class="grp">${l}</div>`;
+    for(const k of byLure[l].sort((a,b)=>found[b].w-found[a].w)){const f=found[k];
+      const t=f.times.length?[...new Set(f.times.map(t=>t.join("–")))].slice(0,4).join(", "):"all day";
+      h+=`<div class="fish"><b><span class="dot" style="display:inline-block;background:${color[k]}"></span> ${sp[k].name}</b><span class="meta">${[...f.layers].map(l=>LAYER_TXT[l]).join(", ")}</span></div>
+      <div class="meta">weight ${f.w} · ${[...f.zones].slice(0,2).join(", ")}${f.zones.size>2?" …":""}<br>windows ${t}${sp[k].spot?" · guide: "+sp[k].spot:""}</div>`}}
+  h+=`<h2>Go to</h2><input type="text" id="goto" placeholder="x, y  then Enter">`;
+  document.getElementById("info").innerHTML=h;bindGoto();
+}
+function bindGoto(){const g=document.getElementById("goto");g.onkeydown=e=>{if(e.key!=="Enter")return;const m=g.value.match(/(-?[\d.]+)\s*[, ]\s*(-?[\d.]+)/);
+  if(m){view.x=+m[1];view.y=+m[2];view.s=Math.max(view.s,0.3);query(+m[1],+m[2])}}}
+bindGoto();
+let drag=null;
+cv.onmousedown=e=>{drag={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,moved:false};cv.classList.add("drag")};
+addEventListener("mouseup",e=>{if(drag&&!drag.moved){const r=cv.getBoundingClientRect();query(gx(e.clientX-r.left),gy(e.clientY-r.top))}drag=null;cv.classList.remove("drag")});
+addEventListener("mousemove",e=>{const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;view.x=drag.vx-dx/view.s;view.y=drag.vy+dy/view.s;draw()}
+  if(px>=0&&py>=0&&px<=W&&py<=H){const x=gx(px),y=gy(py),z=hits(x,y);
+    document.getElementById("hud").textContent=`${x.toFixed(0)}, ${y.toFixed(0)}`+(z.length?`  ·  ${z.length} zone${z.length>1?"s":""}: ${[...new Set(z.flatMap(s=>[...s.fish]))].map(k=>sp[k].name).slice(0,5).join(", ")}${z.length?"…":""}`:"")}});
+cv.onwheel=e=>{e.preventDefault();const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,x=gx(px),y=gy(py);
+  view.s*=Math.exp(-e.deltaY*0.0015);view.s=Math.min(Math.max(view.s,0.003),20);view.x=x-(px-W/2)/view.s;view.y=y+(py-H/2)/view.s;draw()};
+addEventListener("resize",resize);list();resize();fit();
+</script>
+</body>
+</html>

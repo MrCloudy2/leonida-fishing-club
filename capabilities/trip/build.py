@@ -45,6 +45,11 @@ main.write_text("(function(...)\n"+(here/"trip.lua").read_text()+"\nend)({"+
 (club/"locations.txt").write_text("locations v1\n" +
     f"site key_lento {' '.join(map(str,points['shop']))} enable radius=4 vertical=2 name=Isla_clubhouse\n"+
     f"site port_gellhorn {' '.join(map(str,points['dealer9']))} enable radius=4 vertical=3 name=Dealer_9\n")
+# Private spawn map from research/spawn/habitat.py, generated from the user's own game files.
+if os.getenv("CLUB_HABITAT"):
+    habitat = Path(os.environ["CLUB_HABITAT"])
+    assert habitat.read_text().startswith("habitat v1 ")
+    shutil.copy2(habitat, club/"habitat.txt")
 if not os.getenv("SCRIPTS_ONLY"):
     release = Path(os.environ["CLUB_RELEASE"])
     subprocess.run(["sha256sum","--quiet","-c","SHA256SUMS"],cwd=release,check=True)

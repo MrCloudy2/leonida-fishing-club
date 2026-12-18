@@ -144,6 +144,9 @@ if files["phone.txt"]:find("@Catalogue") then
     assert(select(2,files["fights.txt"]:gsub("\n",""))==2)
     files["fight.txt"]=nil;settle(30);absent("LANDED");absent("LINE TENSION")
     -- Lure out: the fish the script spawned nearby, most first; far or old spawns are left out.
+    -- Spawn map: a circle around the angler allows Hogfish and Snook; Bluegill lies outside it.
+    files["habitat.txt"]=("habitat v1 2\nS %f %f %f %f\nC %f %f 50\nF shallow 8B19306E7F81E808 F9E6D0D00315F95F\nS 9000 9000 9100 9100\nP 9000,9000 9100,9000 9100,9100\nF shallow 7EFE132328B8A025\n"):format(
+        pos.x-50,pos.y-50,pos.x+50,pos.y+50,pos.x,pos.y)
     rod(8,0,0,0,25);tick(nil,60);see("BITING ON YOUR LURE");see("No fish spawned yet")
     files["spawns.txt"]=("4242 %d 55583DCC6F7F4F4D %.1f %.1f 0\n4242 %d 55583DCC6F7F4F4D %.1f %.1f 0\n4242 %d C70D3751ADB2F360 %.1f %.1f 0\n4242 %d C70D3751ADB2F360 9999 9999 0\n4141 %d C70D3751ADB2F360 %.1f %.1f 0\n"):format(
         now,pos.x+5,pos.y,now,pos.x,pos.y+8,now,pos.x-3,pos.y,now,now,pos.x,pos.y)
@@ -153,6 +156,7 @@ if files["phone.txt"]:find("@Catalogue") then
     for _=1,7 do rod(8,0,0,0,25);files["sonar.txt"]=files["sonar.txt"]:gsub("^4242 %d+","4242 "..now);tick(nil,200) end
     see("2x  Stoplight Parrotfish");see("1x  Atlantic Spanish Mackerel");see("Small saltwater");absent("2x  Atlantic Spanish Mackerel")
     see("ALSO HERE, SWITCH LURE");see("Common Snook");see("Medium saltwater");absent("Permit")
+    see("SPAWN MAP HERE");see("Hogfish");absent("Bluegill");assert(select(2,shown():gsub("Common Snook",""))==1)
     files["fight.txt"]=nil;files["spawns.txt"]=nil;files["sonar.txt"]=nil;settle(30);absent("BITING ON YOUR LURE")
     for n=1,6 do land(n);press("legal") end
     walk(99,200,3,270);settle();tap("right");tap("a");tap("up");tap("a");see("CONFIRM");see("UNPAID CASH");see("Sell 6 fish for $444")

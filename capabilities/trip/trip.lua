@@ -320,8 +320,59 @@ end
 -- lure class matches the lure in use (VI_CREATE_PED_ASYNC). So the spawns around the cast
 -- (spawns.txt, fight.inc) are what bites now, and the other ambient fish nearby (sonar.txt,
 -- sonar.inc) are what another lure would bring. Shown only while the lure is out.
-local A={next=0,bite={},other={},lure=nil,cast=0,seen=0}
+local A={next=0,bite={},other={},map={},lure=nil,cast=0,seen=0}
 local function near(x,y,r) return pos and (tonumber(x)-pos.x)^2+(tonumber(y)-pos.y)^2<=r^2 end
+-- The game's ambient spawn map (research/spawn/habitat.py, private habitat.txt): which species
+-- the population streamer may place in the water around a point, whatever the time of day.
+local H
+local function habitat()
+    if H then return H end
+    H={}
+    local text=vh.read_file("habitat.txt") or ""
+    if not text:match("^habitat v1 ") then return H end
+    local s
+    for kind,rest in text:gmatch("\n(%u) ([^\n]+)") do
+        if kind=="S" then
+            local a,b,c,d=rest:match("(%S+) (%S+) (%S+) (%S+)")
+            s={box={tonumber(a),tonumber(b),tonumber(c),tonumber(d)},polys={},cyls={},fish={}}
+            H[#H+1]=s
+        elseif kind=="P" and s then
+            local p={}
+            for x,y in rest:gmatch("([%d.-]+),([%d.-]+)") do p[#p+1]=tonumber(x); p[#p+1]=tonumber(y) end
+            s.polys[#s.polys+1]=p
+        elseif kind=="C" and s then
+            local x,y,r=rest:match("(%S+) (%S+) (%S+)")
+            s.cyls[#s.cyls+1]={tonumber(x),tonumber(y),tonumber(r)}
+        elseif kind=="F" and s then
+            for key in rest:gmatch("%x+") do if #key==16 then s.fish[key]=true end end
+        end
+    end
+    vh.log("Trip habitat shapes",#H)
+    return H
+end
+local function inPoly(p,x,y)
+    local c,n=false,#p
+    local jx,jy=p[n-1],p[n]
+    for i=1,n,2 do
+        local ix,iy=p[i],p[i+1]
+        if (iy>y)~=(jy>y) and x<(jx-ix)*(y-iy)/(jy-iy)+ix then c=not c end
+        jx,jy=ix,iy
+    end
+    return c
+end
+function T.spawnable(x,y)
+    local out={}
+    for _,s in ipairs(habitat()) do
+        local b=s.box
+        if x>=b[1] and x<=b[3] and y>=b[2] and y<=b[4] then
+            local hit=false
+            for _,c in ipairs(s.cyls) do if (x-c[1])^2+(y-c[2])^2<=c[3]^2 then hit=true end end
+            for _,p in ipairs(s.polys) do if not hit and inPoly(p,x,y) then hit=true end end
+            if hit then for key in pairs(s.fish) do out[key]=true end end
+        end
+    end
+    return out
+end
 function T.around(now)
     -- A new cast starts when the panel was not drawn for a while: only its own spawns count.
     if now-A.seen>1500 then A.cast=now; A.next=0 end
@@ -361,9 +412,26 @@ function T.around(now)
             table.sort(A.other,function(a,b) return a.lure<b.lure or a.lure==b.lure and a.name<b.name end)
             while #A.other>4 do table.remove(A.other) end
         end
+        -- Species the game's spawn map allows here, yours first. Covers fish not swimming by yet.
+        A.map={}
+        if pos then
+            local shown={}
+            for _,e in ipairs(A.bite) do shown[e.name]=true end
+            for _,e in ipairs(A.other) do shown[e.name]=true end
+            for key in pairs(T.spawnable(pos.x,pos.y)) do
+                local g=cat.guide[key]
+                if cat.fish[key] and g and not shown[cat.fish[key]] then
+                    A.map[#A.map+1]={name=cat.fish[key],lure=g.lure,mine=g.lure==A.lure}
+                end
+            end
+            table.sort(A.map,function(a,b)
+                if a.mine~=b.mine then return a.mine end
+                return a.lure<b.lure or a.lure==b.lure and a.name<b.name end)
+            while #A.map>6 do table.remove(A.map) end
+        end
     end
     local x,y,w=0.715,0.56,0.25
-    local rows=math.max(1,#A.bite)+(#A.other>0 and #A.other+1 or 0)
+    local rows=math.max(1,#A.bite)+(#A.other>0 and #A.other+1 or 0)+(#A.map>0 and #A.map+1 or 0)
     vh.draw.rect(x-0.01,y-0.01,w+0.02,0.05+0.03*rows,0x0B1A24CC)
     vh.draw.text("BITING ON YOUR LURE",x,y,0.02,0x6EE7A0FF,0,2)
     if A.lure then vh.draw.text(A.lure,x+w,y+0.003,0.015,0xA9BAC4FF,2,3) end
@@ -383,6 +451,15 @@ function T.around(now)
             ty=ty+0.03
             vh.draw.text(e.name,x,ty,0.016,0xD7E3EAFF,0,3)
             vh.draw.text(e.lure,x+w,ty,0.015,0xA9BAC4FF,2,3)
+        end
+    end
+    if #A.map>0 then
+        ty=ty+0.035
+        vh.draw.text("SPAWN MAP HERE",x,ty,0.016,0x7FC8F8FF,0,2)
+        for _,e in ipairs(A.map) do
+            ty=ty+0.03
+            vh.draw.text(e.name,x,ty,0.016,e.mine and 0xFFFFFFFF or 0xD7E3EAFF,0,3)
+            vh.draw.text(e.mine and "your lure" or e.lure,x+w,ty,0.015,e.mine and 0x6EE7A0FF or 0xA9BAC4FF,2,3)
         end
     end
 end
