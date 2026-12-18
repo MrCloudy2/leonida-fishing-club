@@ -10,8 +10,10 @@ echo '[{"name":"Stoplight Parrotfish","radius":25,"lure":"Small saltwater","x":1
 # LOOP2 supersedes the keyless paid-lead replay: every package carries the open catalogue.
 sed -i 's/"name":"Stoplight/"key":"55583DCC6F7F4F4D","guide":"Bay","name":"Stoplight/;s/"name":"Atlantic/"key":"C70D3751ADB2F360","guide":"Sea","name":"Atlantic/' "$d/atlas"
 SCRIPTS_ONLY=1 python capabilities/trip/build.py "$d/open" "$d/atlas" "$d/config"
-lua5.4 capabilities/trip/test.lua "$d/open/mods/scripts/Club"
+mkdir -p .build/trip-phone
+TRIP_PHONE_OUT=$PWD/.build/trip-phone lua5.4 capabilities/trip/test.lua "$d/open/mods/scripts/Club"
 lua5.4 capabilities/trip/career_test.lua
+python3 capabilities/trip/balance.py --check
 lua5.4 - <<'LUA'
 local reveal=dofile("capabilities/trip/reveal.lua")
 assert(not pcall(reveal,error,"default"))

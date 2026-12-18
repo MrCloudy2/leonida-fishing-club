@@ -17,7 +17,7 @@ C.RANKS = {
 -- Legal list price per guide dollar by species tier, and the permit that unlocks legal keeps.
 C.LEGAL = {6, 8, 10}
 C.PER_LB = 2
-C.PERMITS = {{name="Basic pass", cost=0}, {name="Coastal permit", cost=1500}, {name="Offshore permit", cost=4000}}
+C.PERMITS = {{name="Basic pass", cost=0}, {name="Coastal permit", cost=2500}, {name="Offshore permit", cost=6000}}
 C.PROTECTED_PREMIUM = 150   -- percent of list for a tagged (certified) legal harvest
 C.RESTRICTED_PREMIUM = 130  -- percent extra the dealer pays for a prohibited species
 C.TAG_SHARE = 55            -- tag price, percent of the certified legal list, rounded to $25
@@ -29,7 +29,7 @@ C.TARGETS = {["Stoplight Parrotfish"]=32, ["Channel Catfish"]=98, ["Atlantic Spa
 -- Species landed live in LOOP1 (owner play). Starter recipes use only these.
 C.KNOWN = {["Stoplight Parrotfish"]=true, ["Littlehead Porgy"]=true, ["Northern Red Snapper"]=true,
     ["Yellowtail Snapper"]=true, Hogfish=true, ["Bluestriped Grunt"]=true, ["Atlantic Spanish Mackerel"]=true}
-C.LEGAL_BONUS = {120, 250, 400, 600}       -- fixed completion reward by rank
+C.LEGAL_BONUS = {40, 80, 130, 200}         -- fixed completion reward per requested fish, by rank
 C.DEALER_BONUS = {40, 50, 60, 75}          -- percent of the order's dealer bids, by rank
 C.VARIETY = 25                             -- percent more bonus per extra species in a bundle
 C.KEEP_DONE, C.KEEP_BUYS, C.MAX_RESERVE = 6, 6, 3
@@ -261,7 +261,7 @@ function C:total(r)
 end
 function C:bonus(track, r, rank)
     local variety = 100+C.VARIETY*(#r.fish-1)
-    if track == "legal" then return C.LEGAL_BONUS[rank]*variety//100 end
+    if track == "legal" then return C.LEGAL_BONUS[rank]*self:total(r)*variety//100 end
     local bids = 0
     for _, f in ipairs(r.fish) do bids = bids+f.count*self:dealerList(f.key, rank) end
     return bids*C.DEALER_BONUS[rank]//100*variety//100

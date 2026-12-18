@@ -899,7 +899,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     end
     if nextKey then
         for i,p in ipairs(points.areas) do
-            if p.key==nextKey then button("next","Mark next fish area: "..cat.fish[nextKey],function() track("area_"..i) end) end
+            if p.key==nextKey then button("next","Mark area: "..(SHORT[cat.fish[nextKey]] or cat.fish[nextKey]),function() track("area_"..i) end) end
         end
     end
     route("shop","Clubhouse")
@@ -939,7 +939,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
         if e.r then
             for i,p in ipairs(points.areas) do
                 if e.need[1] and p.key==e.need[1].key then
-                    button("next_"..who,"Mark next "..who.." fish: "..cat.fish[p.key],function() track("area_"..i) end)
+                    button("next_"..who,"Mark "..who.." fish: "..(SHORT[cat.fish[p.key]] or cat.fish[p.key]),function() track("area_"..i) end)
                 end
             end
             button("drop_"..who,"Abandon "..e.r.name.." ("..e.done.."/"..e.total..", bonus lost)",
@@ -965,7 +965,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
         local tag=e.legal and "L" or "D"
         local order=(wanted[tag..e.key] or 0)>0
         if order then wanted[tag..e.key]=wanted[tag..e.key]-1 end
-        add((e.legal and "Legal " or "Off-book ")..cat.fish[e.key].."  "..weight(e.oz).."  "..money(T.price(e.key,e.oz,e.legal))..(order and "  order" or ""))
+        add((e.legal and "Legal " or "Off-book ")..(SHORT[cat.fish[e.key]] or cat.fish[e.key]).."  "..weight(e.oz).."  "..money(T.price(e.key,e.oz,e.legal))..(order and "  order" or ""))
     end
     local sold=0
     for _,r in ipairs(s.receipts) do sold=sold+r.credit end
@@ -1010,12 +1010,12 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
         local cost,why=T.career:cost(st,item,T.ctx(s,st))
         for _,r in ipairs(st.reserve) do
             if r.item==item then
-                button("cancel_"..item,"Stop saving for "..label.."  (pays out)",act{kind="career",item=item,op="cancel"})
+                button("cancel_"..item,"Stop saving: "..label,act{kind="career",item=item,op="cancel"})
                 return
             end
         end
         if not cost then return end
-        local text=(s.pending>=cost and "Buy " or "Save sales for ")..label.." "..money(cost)
+        local text=(s.pending>=cost and "Buy " or "Save for ")..label.." "..money(cost)
         button("buy_"..item,text,act{kind="career",item=item,op="reserve"})
     end
     if nextPermit then offerItem("permit"..(s.level+1),nextPermit.name) end
@@ -1023,7 +1023,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     for key in pairs(T.career.protected) do prot[#prot+1]=key end
     table.sort(prot,function(a,b) return cat.fish[a]<cat.fish[b] end)
     for _,key in ipairs(prot) do
-        if T.career:catchable(key,T.lures()) then offerItem("tag:"..key,cat.fish[key].." tag") end
+        if T.career:catchable(key,T.lures()) then offerItem("tag:"..key,(SHORT[cat.fish[key]] or cat.fish[key]).." tag") end
     end
 
     if #points.areas>0 then add("@Catalogue") end

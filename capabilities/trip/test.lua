@@ -142,6 +142,13 @@ local function sell(x,y,z) walk(x,y,z,270);settle();tap("right");tap("a");tap("u
 local function confirm() tap("a");see("RECEIPT");tap("a");tap("b");settle() end
 local T=vh.club_trip
 local function st() return T.state() end
+-- Phone snapshots for the render test (phone/host_test.rs reads .build/trip-phone/*.txt).
+local function snap(name)
+    local dir=os.getenv("TRIP_PHONE_OUT")
+    if not dir then return end
+    local f=assert(io.open(dir.."/"..name..".txt","w")); f:write(files["phone.txt"]); f:close()
+end
+snap("start")
 
 -- The player phone: five tabs, no debug actions, nothing spawns on its own.
 local tabs={}
@@ -183,10 +190,13 @@ local L=T.career.recipes[second.id]
 local D=T.career.recipes[dealerOffer.id]
 -- Catch the legal order and one fish of the dealer order, all as native Store presses.
 for _,f in ipairs(L.fish) do for _=1,f.count do land(f.key,1.5);press("legal") end end
-land(D.fish[1].key,1.5);press("dealer")
+land(D.fish[1].key,1.5)
+snap("landing")
+press("dealer")
+snap("orders")
 assert(#vh.club_trip.lines()>0)
 local legalBonus=s1.orders.legal.bonus
-assert(legalBonus==120*(100+25*(#L.fish-1))//100)
+assert(legalBonus==40*T.career:total(L)*(100+25*(#L.fish-1))//100)
 -- Clubhouse: the confirm screen shows the order and the bonus before the sale.
 local before=cash
 sell(99,200,3);see("count toward");see("bonus +$"..legalBonus);see("into your wallet")
@@ -225,7 +235,7 @@ land(YELLOW,2);assert(files["trip-offer.txt"]:match(" 2\n$") and logged("No lega
 press("dealer")
 land(HOG,2);assert(files["trip-offer.txt"]:match(" 2\n$"))
 -- Save sales for a Hogfish tag: the dealer sale pays it, the rest goes to the wallet.
-assert(tab("Licence"):find("Coastal permit $1,500",1,true))
+assert(tab("Licence"):find("Coastal permit $2,500",1,true))
 press("buy_tag:"..HOG)
 assert(st().reserve[1].item=="tag:"..HOG and tab("Licence"):find("Hogfish tag",1,true))
 press("dealer")
@@ -241,11 +251,17 @@ claims=claims
 for _=1,6 do land(YELLOW,2);press("dealer") end
 assert(tab("Overview"):find("Cooler full",1,true))
 land(PORGY,1);assert(files["trip-offer.txt"]:match(" 1\n$") and logged("Cooler full"));press("release")
+-- The first trip is saved toward the $2,500 permit, not paid out: nothing owed, nothing lost.
 before=cash
-sell(898,200,10);see("Pays saved Coastal permit");confirm()
 local six=6*T.price(YELLOW,32,false)
-assert(cash==before+six-1500 and files["club.txt"]:find("\nmember 2 ",1,true),cash-before)
-assert(tab("Licence"):find("Coastal permit: legal tier 1-2",1,true) and tab("Licence"):find("Offshore permit $4,000",1,true))
+sell(898,200,10);see("saved for Coastal permit");confirm()
+assert(cash==before and files["club.txt"]:match("^v1 %d+ %d+ %d+ "..six.." "),files["club.txt"]:sub(1,60))
+assert(tab("Licence"):find("of $2,500",1,true) and tab("Overview"):find("(saving)",1,true))
+-- The second trip completes it; the remainder pays out at once.
+for _=1,6 do land(YELLOW,2);press("dealer") end
+sell(898,200,10);see("Pays saved Coastal permit");confirm()
+assert(cash==before+2*six-2500 and files["club.txt"]:find("\nmember 2 ",1,true),cash-before)
+assert(tab("Licence"):find("Coastal permit: legal tier 1-2",1,true) and tab("Licence"):find("Offshore permit $6,000",1,true))
 -- A protected Hogfish now keeps legally and spends exactly one tag.
 land(HOG,2);assert(files["trip-offer.txt"]:match(" 0\n$"));press("legal")
 assert((st().tags[HOG] or 0)==0 and files["club.txt"]:find("\nkept "..HOG.." 32 1",1,true))
@@ -257,7 +273,7 @@ local legalHog=T.price(HOG,32,true)
 sell(99,200,3);confirm()
 assert(cash==20000 and claims==before+1 and files["club.txt"]:match("^v1 %d+ %d+ %d+ "..(legalHog-100).." "),files["club.txt"]:sub(1,80))
 assert(files["phone.txt"]:find("Wallet full at $20,000",1,true))
-cash=5000;settle(5)
+cash=5000;settle(12)
 press("payout");settle(5)
 assert(cash==5000+legalHog-100 and files["club.txt"]:match("^v1 %d+ %d+ %d+ 0 "))
 -- Abandon needs the phone's second press and clears only that order's partial progress.
@@ -270,4 +286,5 @@ local paid=claims
 saved=files;launch(4244)(saved);settle(8);T=vh.club_trip
 assert(claims==paid and files["club.txt"]:find("\nmember 2 ",1,true) and #st().done==1 and st().rank==2)
 assert(files["phone.txt"]:find("Coastal permit",1,true))
+snap("late")
 print("LOOP2 career trip passed: phone, debug page, orders, partial delivery, skip, cooldown, tags, permits, wallet cap, restart")

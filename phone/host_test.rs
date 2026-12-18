@@ -178,6 +178,7 @@ pub fn main() {
     missing_and_malformed_files_use_defaults();
     navigation_back_switches_and_suspend();
     catalogue_buttons_follow_sorted_entries();
+    renders_trip_views();
     println!("Phone host OK: registry, focus, refresh, suspend, held keys, Club licence, Cooler and claim routing, replay, failed writes and isolation");
 }
 
@@ -670,4 +671,85 @@ fn navigation_back_switches_and_suspend() {
     assert!(mods.requests().is_empty());
     press(&mut rt, 0, &A);
     assert_eq!(mods.requests(), [("Club".to_string(), tier1)]);
+}
+
+/// LOOP2: the trip phone written by capabilities/trip/test.sh at four points of the career replay.
+/// Every tab and every catalogue detail renders, nothing falls off the bottom of a card, no line is
+/// cut at 48 characters and no text shrinks below 62 % of its design size on the 432x768 phone.
+fn renders_trip_views() {
+    let dir = repo().join(".build/trip-phone");
+    let Ok(list) = fs::read_dir(&dir) else {
+        println!("trip phone snapshots missing: run capabilities/trip/test.sh first");
+        return;
+    };
+    let font = Font::from_bytes(include_bytes!("../../phone/DejaVuSans-Bold.ttf").as_slice(), FontSettings::default()).unwrap();
+    let scale = |text: &str, size: f32, limit: f32| -> f32 {
+        let w: f32 = text.chars().map(|c| font.metrics(c, size).advance_width).sum();
+        if w > limit { limit / w } else { 1.0 }
+    };
+    let check = |what: &str, text: &str, size: f32, limit: f32| {
+        assert!(text.chars().count() <= 48, "{what}: cut at 48 chars: {text}");
+        let s = scale(text, size, limit);
+        assert!(s >= 0.62, "{what}: shrinks to {:.0}%: {text}", s * 100.0);
+    };
+    let mut names: Vec<_> = list.flatten().map(|e| e.path()).collect();
+    names.sort();
+    let mut checked = 0;
+    for path in names {
+        let body = fs::read_to_string(&path).unwrap();
+        let snap = path.file_stem().unwrap().to_string_lossy().to_string();
+        let tabs = view::parse(&body);
+        let tabnames: Vec<_> = tabs.iter().map(|t| t.name).collect();
+        assert_eq!(tabnames, ["Overview", "Orders", "Cooler", "Licence", "Catalogue"], "{snap}");
+        for t in &tabs {
+            let max = match t.name { "Cooler" => 15, _ => 10 };
+            assert!(t.rows.len() <= max, "{snap}/{}: {} rows, {max} fit", t.name, t.rows.len());
+            for (n, r) in t.rows.iter().enumerate() {
+                let (text, size) = match r.strip_prefix("# ") {
+                    Some(h) => (h, 17.),
+                    None if t.name == "Cooler" && n >= 3 => (*r, 18.),
+                    None => (*r, 24.),
+                };
+                check(&format!("{snap}/{}", t.name), text, size, 366.);
+            }
+            for (i, (_, label)) in t.buttons.iter().enumerate() {
+                let (action, _) = label.split_once("   /   ").unwrap_or((label, ""));
+                check(&format!("{snap}/{} button", t.name), &format!("A   {}    {}/{}", action, i + 1, t.buttons.len()), 22., 370.);
+            }
+            for (name, rows) in &t.entries {
+                assert!(rows.len() <= 8, "{snap}/{name}: {} detail rows, 8 fit", rows.len());
+                check(&format!("{snap}/{name}"), name, 29., 380.);
+                for r in rows {
+                    let (text, size) = r.strip_prefix("# ").map_or((*r, 24.), |h| (h, 17.));
+                    check(&format!("{snap}/{name}"), text, size, 366.);
+                }
+            }
+        }
+        // Drive the real host through every tab and one catalogue detail, rendering each frame.
+        let mods = Mods::new(&format!("trip-{snap}"));
+        mods.put("scripts/Club/phone.txt", &body);
+        let (mut rt, _) = mods.runtime();
+        assert_eq!(rt.step(Some(0), &[], false), Step::Draw);
+        for n in 0..5 {
+            assert_eq!(tab(&rt, 0), tabnames[n]);
+            if tabnames[n] == "Catalogue" {
+                press(&mut rt, 0, &A);
+                assert!(rt.screen(0).1.detail);
+            }
+            let (shown, nav, sort, msg) = rt.screen(0);
+            let frame = render(&font, 0, &rt.titles[0], &shown, &nav, sort, &msg);
+            assert_eq!(frame.len(), 432 * 768 * 4);
+            fs::write(format!("trip-{snap}-{}.bgra", tabnames[n]), frame).unwrap();
+            if tabnames[n] == "Catalogue" {
+                press(&mut rt, 0, &B);
+            }
+            press(&mut rt, 0, &RIGHT);
+            checked += 1;
+        }
+        // No debug control is reachable from the player phone.
+        for bad in ["fast", "lure", "recover", "scan", "look", "Sonar", "Squalo", "Spawn", "Borrow"] {
+            assert!(!body.contains(&format!(" {bad}|")) && !body.contains(bad), "{snap}: debug control {bad}");
+        }
+    }
+    assert!(checked >= 20, "four snapshots expected");
 }
