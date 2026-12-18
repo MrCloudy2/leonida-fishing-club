@@ -474,7 +474,7 @@ function T.around(now)
         for _,e in ipairs(A.map) do
             ty=ty+0.03
             vh.draw.text(e.rare and e.name.." (rare)" or e.name,x,ty,0.016,e.rare and 0x8EA3B0FF or e.mine and 0xFFFFFFFF or 0xD7E3EAFF,0,3)
-            vh.draw.text(e.mine and "your lure" or e.lure,x+w,ty,0.015,e.mine and 0x6EE7A0FF or 0xA9BAC4FF,2,3)
+            vh.draw.text(e.mine and "your lure" or e.lure,x+w,ty,0.015,e.mine and not e.rare and 0x6EE7A0FF or 0xA9BAC4FF,2,3)
         end
     end
 end

@@ -83,7 +83,7 @@ function list(){
   for(const k of keys){const s=sp[k];if(t&&!s.name.toLowerCase().includes(t))continue;if(state.lure&&s.lure!==state.lure)continue;
     const r=document.createElement("div");r.className="row"+(state.sel.has(k)?" on":"");
     r.innerHTML=`<span class="dot" style="background:${color[k]}"></span><div>${s.name}<div class="lure">${s.lure}</div></div><span class="n">${zones[k]}</span>`;
-    r.onclick=()=>{state.sel.has(k)?state.sel.delete(k):state.sel.add(k);list();draw()};el.append(r)}
+    r.onclick=()=>{state.sel.has(k)?state.sel.delete(k):state.sel.add(k);list();draw();if(state.sel.has(k))card(k)};el.append(r)}
   document.getElementById("sel").textContent=state.sel.size?`(${state.sel.size} selected)`:"";
 }
 document.getElementById("clear").onclick=()=>{state.sel.clear();list();draw()};
@@ -109,11 +109,42 @@ function draw(){
   const v=[gx(0),gy(H),gx(W),gy(0)];
   for(const s of D.shapes){const b=s.box;if(b[2]<v[0]||b[0]>v[2]||b[3]<v[1]||b[1]>v[3])continue;
     const c=visible(s);if(!c)continue;path(s.geom);cx.fillStyle=c+"55";cx.strokeStyle=c;cx.lineWidth=1.2;cx.fill("evenodd");cx.stroke()}
+  for(const k of state.sel){const c=(I[k]||{}).hotspot_circle;if(!c)continue;
+    cx.setLineDash([6,4]);cx.strokeStyle="#ffd166";cx.lineWidth=2;cx.beginPath();cx.arc(sx(c[0]),sy(c[1]),Math.max(4,c[2]*view.s),0,7);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle="#ffd166";cx.font="12px system-ui";cx.fillText("★ "+sp[k].name+" hotspot",sx(c[0])+6,sy(c[1])-6)}
   if(state.pin){const [x,y]=state.pin;cx.fillStyle="#fff";cx.strokeStyle="#000";cx.lineWidth=2;cx.beginPath();cx.arc(sx(x),sy(y),5,0,7);cx.fill();cx.stroke()}
 }
 function inPoly(p,x,y){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,yi]=p[i],[xj,yj]=p[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
 function hits(x,y){return D.shapes.filter(s=>{const b=s.box;if(x<b[0]||x>b[2]||y<b[1]||y>b[3])return false;
   return s.geom.some(([k,v])=>k==="poly"?inPoly(v,x,y):(x-v[0])**2+(y-v[1])**2<=v[2]**2)})}
+// Fish card: everything the game defines for one species (research/fish/README.md).
+const I=D.info||{};
+const TIER={1:{pull:[0.1,0.2],str:[4,6],rest:[8,6],hook:1700},2:{pull:[0.2,0.3],str:[5,7],rest:[7,5],hook:1500},
+  3:{pull:[0.3,0.4],str:[6,8],rest:[6,4],hook:1300},4:{pull:[0.9,1.0],str:[15,20],rest:[5,3],hook:1100}};
+function card(k){
+  const s=sp[k],f=I[k]||{},t=TIER[f.tier];
+  const kg=v=>v==null?"?":`${(+v).toFixed(2)} kg (${(v*2.20462).toFixed(1)} lb)`;
+  const row=(a,b)=>`<div class="fish"><span class="meta">${a}</span><b>${b}</b></div>`;
+  let h=`<h2>Fish card</h2><div class="grp" style="font-size:15px"><span class="dot" style="display:inline-block;background:${color[k]}"></span> ${s.name}</div>`;
+  h+=row("Lure",s.lure)+row("Guide spot",s.spot||"–")+row("Water",f.water===2?"saltwater":f.water===0?"freshwater":"?");
+  h+=row("Script index",f.index??"not in the fishing script")+row("Difficulty tier",f.tier?`${f.tier} of 4`:"–");
+  h+=row("Weight range",f.weight_min_kg!=null?`${kg(f.weight_min_kg)} – ${kg(f.weight_max_kg)}`:"–");
+  if(t){
+    h+=`<h2>Fight (from tier and weight)</h2>`;
+    h+=row("Pull",`${t.pull[0]} light → ${t.pull[1]} heavy`)+row("Struggle",`${t.str[0]} s → ${t.str[1]} s`)+row("Rest between",`${t.rest[0]} s → ${t.rest[1]} s`);
+    h+=row("Hook window",`${t.hook} ms`)+row("Per struggle","pull ×0.9, length ×0.95, rest ÷0.98");
+    h+=`<p class="note">Light → heavy: the fish's place in its weight range. The line snaps at 100 % tension.</p>`;
+  }
+  h+=`<h2>Weight roll</h2>`;
+  h+=row("Inside its hotspot","top quarter of range")+row("Dawn 05:00–09:00","near the top (70–88 % seen)")+row("Night / day elsewhere","low (10–35 % seen)")+row("Dusk 17:00–21:00","in the script, untested");
+  const c=f.hotspot_circle;
+  h+=row("Hotspot",c?`${c[0].toFixed(0)}, ${c[1].toFixed(0)} · ${c[2]} m <a href="#" onclick="view.x=${c[0]};view.y=${c[1]};view.s=Math.max(view.s,0.25);draw();return false">show</a>`:"none");
+  h+=`<h2>Spawning</h2>`+row("Zones",f.zones??0);
+  for(const [w,n] of f.spawn_windows||[]) h+=row(w==="all day"?"all day":w.replace(/ /g,", "),`${n} spawner${n>1?"s":""}`);
+  h+=`<p class="note">Spawn windows change how many fish appear, not which species.</p>`;
+  h+=`<h2>Model</h2>`+row("Model key",`<code>${k}</code>`)+row("Metaped size field",f.size_class!=null?`${f.size_class} (0–3, meaning unverified)`:"?")+row("Scale",f.scale??"?")+row("Flag 0x453869",f.flag_453869===1?"set (meaning unknown)":"–");
+  document.getElementById("info").innerHTML=h+`<h2>Go to</h2><input type="text" id="goto" placeholder="x, y  then Enter">`;bindGoto();
+}
 function query(x,y){
   state.pin=[x,y];draw();
   const found={};
@@ -127,7 +158,7 @@ function query(x,y){
   for(const l of Object.keys(byLure).sort()){h+=`<div class="grp">${l}</div>`;
     for(const k of byLure[l].sort((a,b)=>found[b].w-found[a].w)){const f=found[k];
       const t=f.times.length?[...new Set(f.times.map(t=>t.join("–")))].slice(0,4).join(", "):"all day";
-      h+=`<div class="fish"><b><span class="dot" style="display:inline-block;background:${color[k]}"></span> ${sp[k].name}</b><span class="meta">${[...f.layers].map(l=>LAYER_TXT[l]).join(", ")}</span></div>
+      h+=`<div class="fish"><b style="cursor:pointer" onclick="card('${k}')"><span class="dot" style="display:inline-block;background:${color[k]}"></span> ${sp[k].name}</b><span class="meta">${[...f.layers].map(l=>LAYER_TXT[l]).join(", ")}</span></div>
       <div class="meta">${f.w>=0.5?"common":"rare"}, score ${f.w.toFixed(2)} · ${[...f.zones].slice(0,2).join(", ")}${f.zones.size>2?" …":""}<br>windows ${t}${sp[k].spot?" · guide: "+sp[k].spot:""}</div>`}}
   h+=`<h2>Go to</h2><input type="text" id="goto" placeholder="x, y  then Enter">`;
   document.getElementById("info").innerHTML=h;bindGoto();

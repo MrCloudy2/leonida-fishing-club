@@ -25,9 +25,9 @@ The fishing script `shared.story000` does not choose species itself. During a ca
 ## Use
 
 ```
-python3 research/spawn/habitat.py EXTRACT_DIR research/catalogue/models.csv OUT_DIR Club/guide.txt
+python3 research/spawn/habitat.py EXTRACT_DIR research/catalogue/models.csv OUT_DIR Club/guide.txt [FISHDB_JSON]
 ```
 
-EXTRACT_DIR holds the extracted and converted files at their archive paths: `pop/`, `ss/desiredpedinfoanimals.bin`, `data.rpf/...`, `packs.rpf/...` and optionally `water/` for the outline. Each species gets a score per zone: the spawner count times its share of that spawner's picks (1 for a dedicated spawner, 1/15 for one member of a 15-species reef set). The panel and the map call scores under 0.5 rare. The script writes `habitat.json`, `habitat.txt` (copied into the trial build when `CLUB_HABITAT` is set) and `habitat-map.html`. All three contain coordinates: keep them outside Git.
+EXTRACT_DIR holds the extracted and converted files at their archive paths: `pop/`, `ss/desiredpedinfoanimals.bin`, `data.rpf/...`, `packs.rpf/...` and optionally `water/` for the outline. Each species gets a score per zone: the spawner count times its share of that spawner's picks (1 for a dedicated spawner, 1/15 for one member of a 15-species reef set). The panel and the map call scores under 0.5 rare. With FISHDB_JSON (the output of [research/fish/fishdb.py](../fish/fishdb.py)) and the fishing hotspots file under EXTRACT_DIR/hotspots/, clicking a species opens a fish card: tier, weight range, fight values, weight-roll rules, hotspot, spawn windows and model data. The script writes `habitat.json`, `habitat.txt` (copied into the trial build when `CLUB_HABITAT` is set) and `habitat-map.html`. All three contain coordinates: keep them outside Git.
 
 A mistake to avoid: the metaped set id is the *last* member of its own record. Reading the u32 twelve bytes before the next record's model key gives the previous record's id and shifts every species by one.

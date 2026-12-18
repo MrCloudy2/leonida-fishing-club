@@ -11,7 +11,8 @@ Chain (all files are the user's own extraction, kept outside Git):
 Species never change between the time windows of one key: time only changes how many spawn.
 The spawner type behaves like a depth layer.
 
-usage: habitat.py EXTRACT_DIR MODELS_CSV OUT_DIR [GUIDE_TXT]
+usage: habitat.py EXTRACT_DIR MODELS_CSV OUT_DIR [GUIDE_TXT [FISHDB_JSON]]
+FISHDB_JSON is research/fish/fishdb.py output; with it the map also shows each fish's game data.
 writes OUT_DIR/habitat.json (full), OUT_DIR/habitat.txt (compact, read by the trip panel) and
 OUT_DIR/habitat-map.html (map.html with the data inlined: open it in a browser). All three hold
 game coordinates: keep them outside Git.
@@ -133,7 +134,7 @@ def geometry(g):
     return []
 
 
-def main(extract, models_csv, outdir, guide=None):
+def main(extract, models_csv, outdir, guide=None, fishdb=None):
     species = {r["key"]: r["species"] for r in csv.DictReader(open(models_csv, encoding="utf-8"))}
     ids = metaped_ids(os.path.join(extract, "packs.rpf/packs/base/data/metapeds.zmt.xml"), species)
     sets = model_sets(os.path.join(extract, "data.rpf/data/ai/ambientpedmodelsets.zmt.xml"), ids)
@@ -181,8 +182,45 @@ def main(extract, models_csv, outdir, guide=None):
             if len(p) >= 5:
                 lures[p[0]] = {"lure": p[4], "spot": p[3]}
     os.makedirs(outdir, exist_ok=True)
+    # Per-species game data for the viewer: script database, hotspot, metaped size and scale,
+    # and the spawn time windows of every spawner that can place the species.
+    info = {k: {} for k in species}
+    if fishdb:
+        for row in json.load(open(fishdb)):
+            if row.get("model_key") in info:
+                info[row["model_key"]].update({c: row[c] for c in (
+                    "index", "tier", "weight_min_kg", "weight_max_kg", "water", "flag_453869", "hotspot")})
+    hot = {}
+    for f in glob.glob(os.path.join(extract, "hotspots/*.xml")):
+        for it in ET.parse(f).getroot().iter("Item"):
+            g = it.find("_0xAB0B13D9")
+            if it.get("type") == "_0xB55501C9" and g is not None and g.get("type") == "_0xFF9B7A19":
+                a = [float(v) for v in g.find("_0xB72C5E85").text.split(",")]
+                hot[it.find("_0xACEC22BE").text.upper().replace("0X", "0x")] = [round(a[0], 1), round(a[1], 1), float(g.find("_0xBB6AF9A2").text)]
+    for k, v in info.items():
+        if v.get("hotspot") in hot:
+            v["hotspot_circle"] = hot[v["hotspot"]]
+    mx = open(os.path.join(extract, "packs.rpf/packs/base/data/metapeds.zmt.xml"), encoding="utf-8").read()
+    for it in mx.split('<Item type="_0xEB66D086">')[1:]:
+        km = re.search(r'_0xE91FA78E hex="1">([0-9a-f]{16})<', it)
+        if not km:
+            continue
+        key = "%016X" % struct.unpack("<Q", bytes.fromhex(km.group(1)))[0]
+        if key in info:
+            for name, field in (("size_class", "_0xBBF6D3B6"), ("scale", "_0x3CBA3FE6")):
+                m = re.search(r"\n      <%s>([^<]*)<" % field, it)
+                if m:
+                    info[key][name] = float(m.group(1))
+    windows = collections.defaultdict(collections.Counter)
+    for s in shapes:
+        for sp in s["spawners"]:
+            for k in sp["fish"]:
+                windows[k][" ".join("%s-%s" % tuple(t) for t in sp["times"]) or "all day"] += 1
+    for k, c in windows.items():
+        info[k]["spawn_windows"] = c.most_common(4)
+        info[k]["zones"] = sum(1 for s in shapes if any(k in sp["fish"] for sp in s["spawners"]))
     full = {"species": {k: {"name": v, **lures.get(k, {"lure": "not in Club", "spot": ""})} for k, v in species.items()},
-            "shapes": shapes, "water": water}
+            "shapes": shapes, "water": water, "info": info}
     json.dump(full, open(os.path.join(outdir, "habitat.json"), "w"))
     page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "map.html"), encoding="utf-8").read()
     assert page.count("__HABITAT_DATA__") == 1
@@ -215,4 +253,4 @@ def main(extract, models_csv, outdir, guide=None):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:6])
