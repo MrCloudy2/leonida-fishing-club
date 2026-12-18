@@ -33,6 +33,10 @@ Fishing is always available without an order. Keep **one legal offer and one dea
 - **Deliver deliberately.** A marked order delivery advances only that buyer's list. Remaining fish can be sold normally. Show partial counts before confirmation. Pay one completion bonus per order ID and cap it at the requested quantities. Keep progress between sessions. No timers on accepted orders.
 - **Protect the farming route.** Keep a permanent per-fish dealer bid independent of missions, cooldowns and repeats. Target late solo farming at least four times early legal income per hour after expenses. Measure against the best repeatable legal bundle. A good dealer bundle should add roughly 25–50% over comparable solo fishing after travel. Adjust bids before adding new chores.
 
+### LOOP2 trial values (18 December 2026)
+
+The disposable trial implements both tracks with the values in [the trip README](../capabilities/trip/README.md#loop2-career): ranks at 0, 3, 8 and 15 species, dealer bids 125–250 % of list, Coastal $2,500 and Offshore $6,000 permits, species tags at 55 % of the certified list, legal bonuses of $40–200 per requested fish and dealer bonuses of 40–75 % of the bundle, both +25 % per extra species. Purchases are paid from unsettled sale proceeds after the player confirms them. [balance.py](../capabilities/trip/balance.py) compares the before and after economies. Late dealer farming of a nearby species reaches about 5.6× early legal income per hour without orders, and a dealer order adds about 30 %.
+
 ## What the city regulates
 
 Ordinary fish need the basic permission. A regulated species requires its own expensive harvest tag per legal keep. A future multi-use book could cover several fish of the same species. Consume a use only on confirmed retention. An explicit off-book keep skips the levy and permanently restricts that fish to a dealer.

@@ -13,13 +13,75 @@ and `dealer9` (dry ground near 9). The generated scripts contain coordinates.
 Use only a guarded, independent V02 sibling, one trial per profile. Verify the
 manifest before first use. Relaunch the same sibling without restaging to retain progress.
 
-## Controller
+## Controller (LOOP2)
 
-1. Hold LB, point at the lower-right Equipment slot and cycle RT to Fishing Rod (3 of 3 on this checkpoint). Check the home pier if absent. The Squalo moors automatically near Isla. It supplies no rod.
-2. Phone → Fishing Club → Navigate. Use left/right for tabs, up/down and two A presses for an action. Track a buyer, pier, boat or Parrotfish. The phone bearing is clockwise from north. Buyers and piers use native objective dots. Catalogue → A opens a species. A again marks its area, or clears it when marked. All 35 locations are free in this trial. Hide removes the objective. No route is set.
-   Sonar → Show fish pings marks up to three recently observed in-water fish within 80 m on the minimap. The tracker samples at most 16 candidates. An empty screen means no recent sightings. Trophy areas are leads, not species boundaries. The owner also catches Parrotfish at home.
-3. Fish normally with small saltwater. B releases normally. With the trial DLL, release held buttons and press A on the native Store prompt for a legal practice keep, or X for off-book. A locked Store shows a reason at landing. After a successful save, the trial attempts to close the hold animation. If necessary use B. Without the prompt, release in game and choose in Overview within 90 seconds of landing. Each new landing supersedes the last offer. All guide fish qualify for this temporary comparison.
-4. Walk up on foot and open with D-pad Right. A marks a fish, Sell previews the net, B cancels and a separate A confirms. Mark all selects the eligible catch at this buyer. Clubhouse starts at $85 legal and dealer at $306 off-book. Add $1 per whole pound. Check Stock for receipts and return to Catalogue.
+1. Hold LB, point at the lower-right Equipment slot and cycle RT to Fishing Rod (3 of 3 on this checkpoint).
+2. Phone → Fishing Club. Left/right switch tabs, up/down pick a button, two A presses run it, B backs out.
+   - **Overview**: cash on you and unpaid cash, cooler space, rank, the next objective with missing fish, buyer
+     and payout, then the last catch. Track the Clubhouse, Dealer 9 or the home pier, mark the next fish's area,
+     hide the marker, pay unpaid cash into the wallet.
+   - **Orders**: one legal and one dealer order side by side, each with its buyer, bonus, delivered count and
+     the fish still to catch. Accept, skip (free, new offer at once), mark the next fish's area or abandon (the
+     second press confirms; partial bonus progress is lost, cash from earlier sales is never taken back).
+   - **Cooler**: every fish with its class, price at its buyer and whether an order wants it, then recent sales
+     and order bonuses.
+   - **Licence**: permit, harvest tags, the dealer-only list and what sales are being saved for.
+   - **Catalogue**: all 35 areas, free. A opens a species with its lure, keep rule, hotspot, distance and both
+     prices. A again marks the native purple circle, or clears it.
+3. Fish normally. On the native catch screen A Stores a legal keep, X keeps off-book for the dealer, B releases.
+   A refused class shows its reason at landing ("Needs a Hogfish tag", "No legal tag exists", "Dealer buys it at
+   Regular rank") and the other button still works. The Overview offers the same choice for 90 seconds.
+4. Walk up to a buyer and open with D-pad Right. The Clubhouse buys legal fish, Dealer 9 off-book fish. Mark,
+   Sell, wait for the confirm delay, A confirms. The confirm card lists the fish that count toward an order, the
+   completion bonus, any saved purchase it pays and what goes into the wallet. Payment follows automatically.
+
+**Fishing Debug** is a separate ViceMenu page. It starts with one toggle, *Enable debug tools*, and only then shows
+the quick boat (Dinghy or Speeder 700 GT ahead), the Squalo loaner and recall at Isla, the large-lure grant attempt
+(the game still drops it), sonar pings, the area marker style and an Isla or Squalo marker. Nothing spawns on its
+own and the phone has no test controls.
+
+## LOOP2 career
+
+[career.lua](career.lua) holds the rules; [balance.py](balance.py) mirrors the prices and `--check` compares
+all 140 species-by-rank prices with the Lua. Every change is one ledger revision: a sale, its order deliveries, at
+most one bonus per completed order and any saved purchase it funds commit together (see `ledger.lua`, trip
+branch). A replayed quote returns the original receipt and pays nothing.
+
+- **Ranks by variety**: Starter, Regular, Specialist and Pro at 0, 3, 8 and 15 distinct species landed
+  (releases count). Dealer bids are 125, 160, 200 and 250 % of the legal list. The dealer buys tier-1 species at
+  Starter, tier 2 from Regular and tier 3 from Specialist. The first time a rank is reached it is logged.
+- **Legal**: the basic pass keeps tier-1 fish. The Coastal permit ($2,500) and the Offshore permit ($6,000)
+  unlock tier 2 and 3 legal keeps. Legal lists are guide × 6, 8 and 10 by tier, +$2 per whole pound and +25 %
+  of list above the five challenge weights.
+- **Club fiction lists**: protected Hogfish, Northern Red Snapper, Black Grouper, Common Snook, Permit and Cobia
+  need one species tag per legal keep (55 % of the certified list, which is 150 % of normal). A tag is spent only by
+  a successful legal keep. Yellowtail Snapper, Spotted Moray Eel and Atlantic Tarpon have no legal tag: release or
+  off-book only, and the dealer pays 30 % more for them. None of this reflects real conservation status.
+- **Orders**: named bundles per track, stage 1 recipes only from species landed live in LOOP1, filtered by owned
+  lure classes (small and medium saltwater always, others only when the inventory shows the lure), permit and
+  rank. A legal completion pays $40, 80, 130 or 200 per requested fish by rank; a dealer completion pays 40, 50, 60
+  or 75 % of the bundle's dealer bids, both +25 % per extra species. Cooldowns after a completion are 5 and
+  3 minutes of active play at Starter, halved at Regular and none from Specialist. Skips are free and never
+  reset a cooldown. Active time advances only on free-roam frames, at most a second per frame, and is saved
+  with the Club about once a minute.
+- **Money**: story cash only. Without a verified debit, permits and tags are bought from unsettled sale
+  proceeds. *Buy* debits unpaid cash at once. *Save for* reserves the item: the next sales pay it in full, never
+  partly and never into debt, before the rest goes to the wallet; *Stop saving* releases the money. Payouts
+  are capped at the $20,000 pocket limit and the remainder stays unpaid until there is room.
+
+Six-fish trips with the private atlas, Bombora speed and LOOP1 bite timings (`balance.py ATLAS CONFIG`):
+
+| Trip | Before (LOOP1) | After (LOOP2) |
+|---|---|---|
+| Starter legal Parrotfish | $500, $2.3k/h | $501, $2.3k/h, no fees |
+| Starter legal with two orders | – | $800, $3.7k/h (+60 %), Coastal saved in ~3 trips |
+| Dealer Parrotfish | $624, $2.3k/h | $608 at Starter |
+| Regular dealer Hogfish, no order | – | $2,519, $8.2k/h (3.6× early legal) |
+| Regular dealer Hogfish with order | – | $3,285, $10.7k/h (+30 %) |
+| Pro dealer Hogfish, no order | – | $3,906, $12.8k/h (5.6× early legal) |
+| Legal Hogfish with $200 tags | – | $1,171, $3.0k/h |
+
+These are planning figures from assumed bite, loss and weight rates.
 
 ## Boundaries
 
