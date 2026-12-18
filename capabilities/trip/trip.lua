@@ -20,6 +20,9 @@ local function distance(p)
 end
 -- Radius handles are native-owned, outside ViceHook's point marker registry.
 local areaHandle,areaTarget
+-- Area with a centre icon, plain area or radar-only radius.
+local looks={0x4B0BA4D4,"blip_style_area","blip_style_radius"}
+local look=1
 local function removeArea()
     if not areaHandle then return true end
     local b=vh.buffer(8)
@@ -33,7 +36,9 @@ local function track(id)
     if not removeArea() then return vh.log("Trip area removal pending") end
     local p=points[id]
     if p and p.radius then
-        local handle=vh.native("MAP::BLIP_ADD_FOR_RADIUS",vh.joaat("blip_style_radius"),p,p.radius,true)
+        local style=looks[look]
+        if type(style)=="string" then style=vh.joaat(style) end
+        local handle=vh.native("MAP::BLIP_ADD_FOR_RADIUS",style,p,p.radius,false)
         if handle and handle~=0 then
             areaHandle,areaTarget=handle,id
             local purple=vh.native("MAP::BLIP_ADD_MODIFIER",handle,0x518C57F4)
@@ -318,6 +323,11 @@ function T.phone(view,offer,minute,add,button,change,consume)
     for _,e in ipairs(s.cooler) do add((e.legal and "Legal " or "Off-book ")..cat.fish[e.key]) end
     if vh.read_file("trip.on") then
         add("@Sonar")
+        add("# NATIVE MAP")
+        button("look","Area style / "..({"Centre","Plain","Radar"})[look],function()
+            look=look%#looks+1
+            if areaTarget then track(areaTarget) end
+        end)
         add("# NEARBY FISH / 80 m")
         add("Up to 3 fishing pings")
         add("Only recent sightings")
