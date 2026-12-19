@@ -509,11 +509,11 @@ local UI={ar=16/9,at=-1e9}
 local THEMES={
     Classic={card=0x0A141CE0,edge=0xFFFFFF14,text=0xF2F6F8FF,dim=0x9FB2BCFF,faint=0x5E7380FF,track=0x1E2E38FF,
         green=0x6EE7A0FF,amber=0xFFC857FF,orange=0xFF9B5BFF,red=0xFF4B4BFF,blue=0x5AB0FFFF,pink=0xFF78BEFF,
-        club=0x6BEBCBFF,market=0xF05270FF,danger=0xFF8028FF,ink=0x0A141CFF,redDim=0xB02828FF,radius=0.012,
+        club=0x6BEBCBFF,market=0xF05270FF,danger=0xFF8028FF,ink=0x0A141CFF,redDim=0xB02828FF,radius=0.012,stamina=0x5AB0FFFF,
         tier={0xB0C0C4FF,0x70E28EFF,0x5CACFFFF,0xC084FFFF,0xFFCA5CFF}},
     Leonida={card=0x0A0B18D8,edge=0xFFFFFF1A,text=0xF4F1EAFF,dim=0xCFCDE0FF,faint=0x8E8CA3FF,track=0x22253AFF,
         green=0x36E2C4FF,amber=0xFFC65CFF,orange=0xFF8A4CFF,red=0xFF3E6CFF,blue=0x5AB0FFFF,pink=0xFF78BEFF,
-        club=0x6FE38AFF,market=0xFF5C93FF,danger=0xFF8A4CFF,ink=0x0A0B18FF,redDim=0x9E2244FF,radius=0.018,
+        club=0x6FE38AFF,market=0xFF5C93FF,danger=0xFF8A4CFF,ink=0x0A0B18FF,redDim=0x9E2244FF,radius=0.018,stamina=0xFFB547FF,
         tier={0xC9D1E0FF,0x7BE08FFF,0x7DB8FFFF,0xC59BFFFF,0xFFC65CFF}},
 }
 local COL={}
@@ -926,7 +926,8 @@ function T.around(now)
     for _,e in ipairs(A.map) do if e.mine then catch[#catch+1]=e end end
     while #catch>5 do table.remove(catch) end
     local rows=math.max(1,#A.bite)+(#catch>0 and #catch or 0)
-    local h=0.072+rows*0.03+(#catch>0 and 0.034 or 0)
+    local leonida=T.themeName=="Leonida"
+    local h=0.072+rows*0.03+(#catch>0 and 0.034 or 0)+(leonida and 0.034 or 0)
     local lc=A.lure and lureColour(A.lure) or COL.faint
     card(x,y,w,h,lc)
     vh.draw.text("BITING HERE",x+0.012,y+0.016,0.021,COL.text,0,2)
@@ -936,10 +937,19 @@ function T.around(now)
         pill(x+w-cw-0.01,y+0.016,cw,0.022,lc,chip,COL.ink,0.014,2)
     end
     local ty=y+0.052
+    -- Widths in panel units (fraction of width); vh.text_width measures font 0, the others run wider.
+    local function width(text,size) return vh.text_width and vh.text_width(text,size)*1.08 or nil end
     local function row(e,label,right,rc,muted)
         dot(x+0.017,ty+0.011,0.0045,muted and COL.faint or COL.tier[e.tier or 1])
         vh.draw.text(label,x+0.027,ty,0.0175,muted and COL.dim or COL.text,0,3)
         if right then vh.draw.text(right,x+w-0.012,ty+0.001,0.0155,rc or COL.dim,2,2) end
+        -- Leonida: an ORDER tag on a species that an active club or dealer order still needs.
+        if leonida and not muted and T.wanted and T.wanted(e.key) then
+            local nw,tw,bw=width(label,0.0175),width(right or "",0.0155),0.034
+            if nw and tw and x+0.027+nw+0.006+bw<x+w-0.012-tw-0.008 then
+                pill(x+0.027+nw+0.006,ty+0.003,bw,0.016,COL.amber,"ORDER",COL.ink,0.0105,2)
+            end
+        end
         ty=ty+0.03
     end
     vh.draw.text("AROUND YOUR LURE",x+0.012,ty,0.0135,COL.faint,0,2)
@@ -960,6 +970,22 @@ function T.around(now)
         for _,e in ipairs(catch) do
             local tag,tc=T.keepTag and T.keepTag(e.key)
             row(e,e.name..(e.rare and "  (rare)" or ""),tag,tc,e.rare)
+        end
+    end
+    if leonida then
+        -- Key to the tags, so a new player can read the panel without the phone.
+        local ky=y+h-0.03
+        vh.draw.rect(x+0.012,ky-0.006,w-0.024,0.0012,COL.edge)
+        local parts={{"$",COL.club},{" club   ",COL.faint},{"POACH",COL.market},{" Dealer 9   ",COL.faint},{"RELEASE",COL.dim}}
+        local kx=x+0.012
+        for _,p in ipairs(parts) do
+            local pw=width(p[1],0.013)
+            if not pw then
+                vh.draw.text("$ club   POACH Dealer 9   RELEASE",kx,ky,0.013,COL.faint,0,3)
+                break
+            end
+            vh.draw.text(p[1],kx,ky,0.013,p[2],0,3)
+            kx=kx+pw
         end
     end
 end
@@ -1062,7 +1088,7 @@ function T.frame()
     local cw=(w-0.024-gap*(cells-1))/cells
     local lit=math.ceil(energy*cells-0.001)
     for k=1,cells do
-        rrect(x+0.012+(k-1)*(cw+gap),sy+0.022,cw,0.012,0.004,k<=lit and (struggle and COL.orange or COL.blue) or COL.track)
+        rrect(x+0.012+(k-1)*(cw+gap),sy+0.022,cw,0.012,0.004,k<=lit and (struggle and COL.orange or COL.stamina) or COL.track)
     end
     -- Line out: the fish swims toward the rod as you reel.
     local ly=y+0.275
@@ -1153,6 +1179,24 @@ function T.keepTag(key)
     end
     local t=tags[key]
     if t then return t[1],t[2] end
+end
+-- Species an active club or dealer order still needs (bite panel ORDER tag), refreshed once a second.
+local wanted={at=-1e9,set={}}
+function T.wanted(key)
+    local now=vh.ticks()
+    if now-wanted.at>1000 then
+        wanted={at=now,set={}}
+        local ok,st=pcall(careerState)
+        if ok and type(st)=="table" and st.orders and T.career then
+            for _,track_ in ipairs(Career.TRACKS) do
+                local okM,list=pcall(T.career.missing,T.career,st,track_)
+                if okM and type(list)=="table" then
+                    for _,m in ipairs(list) do wanted.set[m.key]=true end
+                end
+            end
+        end
+    end
+    return key~=nil and wanted.set[key]==true
 end
 -- The game's Store prompt says Poach for an illegal keep: our own text label (ViceHook 0.16+).
 local poachLabel

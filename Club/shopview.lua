@@ -376,7 +376,9 @@ local function tabs(cv, o, v, y)
         local bg = on and C.coral or t.offered and C.tab or C.tabOff
         local fg = on and C.navy or t.offered and C.text or C.dim
         cv.rect(x, y+0.006, w, h-0.012, bg)
-        if on then cv.rect(x, y+h-0.006, w, 0.006, C.cream) end
+        if on and o.theme == "Leonida" then
+            for k, c in ipairs(V.SUNSET) do cv.rect(x+(k-1)*w/3, y+h-0.006, w/3, 0.006, c) end
+        elseif on then cv.rect(x, y+h-0.006, w, 0.006, C.cream) end
         local label = t.label:upper()
         local badge = t.offered and t.count > 0 and tostring(t.count) or (not t.offered and "CLOSED") or nil
         local bw = badge and cv.width(badge, 0.016, F.bold)+0.014 or 0
@@ -615,6 +617,21 @@ local function arrow(cv, x, cy, len, c)
     cv.poly({x+len-0.012, cy-0.009, x+len, cy, x+len-0.012, cy+0.009}, c)
 end
 
+-- Leonida confirm card: how long the current confirm has been open, and a colour per line.
+local confirmSince
+local function confirmAge(tick)
+    confirmSince = confirmSince or tick
+    return tick-confirmSince
+end
+local function lineColour(s, i)
+    local l = s:lower()
+    if l:find("bonus", 1, true) then return C.gold end
+    if l:find("count", 1, true) and l:find("toward", 1, true) then return C.mint end
+    if l:find("pays saved", 1, true) or l:find("saved for", 1, true) then return C.warn end
+    if l:find("wallet", 1, true) then return C.ok end
+    return i == 1 and C.coral or C.muted
+end
+
 local function confirmScreen(cv, o, v, y, listBottom)
     cv.rect(G.x, y-0.004, G.w, listBottom-y+0.004, C.shade)
     local of = v.offer or {kind="sell", before=0, after=0, lines=v.info}
@@ -626,11 +643,29 @@ local function confirmScreen(cv, o, v, y, listBottom)
     local title = of.kind == "sell" and "CONFIRM SALE" or of.kind == "pass" and "CONFIRM PASS" or "CONFIRM UPGRADE"
     cv.text(title, x+0.025, top+0.02, 0.031, C.coral, 0, F.bold)
     local ly = top+0.066
+    local leonida = o.theme == "Leonida"
+    -- Leonida: the lines appear one after another inside the existing confirm delay (300 ms, see
+    -- counter.lua CONFIRM_DELAY_MS), each with a marker coloured by what it means.
+    local age = leonida and math.type(o.tick) == "integer" and confirmAge(o.tick) or nil
     for i = 1, shown do
         local s = lines[i]
         if i == shown and #lines > shown then s = "+ "..(#lines-shown+1).." more" end
-        cv.text(s:gsub("^%s+", ""), x+0.03, ly, 0.0215, i == 1 and C.white or C.text, 0, F.body, w-0.06)
+        s = s:gsub("^%s+", "")
+        if leonida then
+            local fade = age and math.min(1, math.max(0, (age-(i-1)*45)/90)) or 1
+            local mark = lineColour(s, i)
+            local a = math.floor(0x30+(0xff-0x30)*fade)
+            cv.poly(circle(x+0.036, ly+0.012, 0.0055, 12), alpha(mark, a))
+            cv.text(s, x+0.052, ly, 0.0215, alpha(i == 1 and C.white or C.text, a), 0, F.body, w-0.08)
+        else
+            cv.text(s, x+0.03, ly, 0.0215, i == 1 and C.white or C.text, 0, F.body, w-0.06)
+        end
         ly = ly+0.032
+    end
+    if leonida and age then
+        -- The confirm prompt is live once this bar is full.
+        local f = math.min(1, age/300)
+        cv.rect(x+0.025, ly+0.002, (w-0.05)*f, 0.003, C.coral)
     end
     cv.rect(x+0.025, ly+0.006, w-0.05, 0.0015, C.faint)
     if of.cash then
@@ -776,6 +811,7 @@ end
 function V.layout(v, o)
     o = o or {}
     theme(o)
+    if type(v) ~= "table" or v.screen ~= "confirm" then confirmSince = nil end
     local cv = canvas(o)
     if type(v) ~= "table" then return cv.out end
     if v.screen == "closed" then
