@@ -1733,6 +1733,8 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
         face(weight(e.oz),order and ("For "..order) or (e.legal and "Clubhouse" or "Black market"))
         fishPage(add,e.key,{catch=journalFor(e.id),oz=e.oz,legal=e.legal,order=order},st,s.level,spot)
         route(e.legal and "shop" or "dealer9",e.legal and "Clubhouse" or "black market")
+        -- Two presses: frees the slot, pays nothing and gives no tag back.
+        button("toss_"..e.id,"Throw out this fish",act{kind="discard",id=e.id})
     end
     if #s.cooler==0 then
         card("info","empty","Nothing aboard","")

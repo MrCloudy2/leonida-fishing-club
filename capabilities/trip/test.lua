@@ -295,6 +295,18 @@ land(PARROT,1.5);assert(files["trip-offer.txt"]:match(" 0 0\n$"),files["trip-off
 assert(not has("dealer") and has("legal"));press("release")
 land(YELLOW,1.5);assert(files["trip-offer.txt"]:match(" 1 0\n$") and logged("Endangered: black market locked"))
 assert(not has("dealer") and not has("legal") and tab("Overview"):find("*warn|catch|",1,true));press("release")
+-- Cooler Throw out: one discard revision frees the slot and moves no money.
+land(PARROT,1.2);press("legal")
+local before_=T.lastState
+local tossed=before_.cooler[#before_.cooler]
+local n0,p0=#before_.cooler,before_.pending
+assert(tab("Cooler"):find("Throw out this fish",1,true),tab("Cooler"))
+press("toss_"..tossed.id)
+local after_=T.lastState
+assert(#after_.cooler==n0-1 and after_.pending==p0,#after_.cooler)
+for _,e in ipairs(after_.cooler) do assert(e.id~=tossed.id) end
+assert(logged("Trip discard  "..tossed.id),table.concat(logs,"\n"))
+assert(not has("toss_"..tossed.id))
 local legalOffer=T.career:offer(st(),"legal",ctx)
 assert(legalOffer.stage==1)
 press("skip_legal")

@@ -635,12 +635,13 @@ local function publish()
             if v then
                 adopt(v)
                 vh.log("Trip",op.kind,op.op or (op.legal==nil and "" or op.legal and "legal" or "off-book"),
-                    op.track or op.item or (op.catch and op.catch.key) or "",tostring(why),"revision",v.revision,"pending",pending)
+                    op.track or op.item or op.id or (op.catch and op.catch.key) or "",tostring(why),"revision",v.revision,"pending",pending)
                 if op.kind=="career" then
                     vh.notify(op.op=="accept" and "Order accepted" or op.op=="skip" and "New offer ready"
                         or op.op=="abandon" and "Order abandoned" or op.op=="cancel" and "Saving stopped"
                         or tostring(why):match("^reserve") and "Purchase reserved" or "Done")
                     payoutDue=true
+                elseif op.kind=="discard" then vh.notify("Fish thrown out")
                 end
                 return true
             elseif view.locked or why=="stale snapshot" or tostring(why):match("^uncertain") then hold(why)

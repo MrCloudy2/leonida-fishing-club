@@ -524,7 +524,8 @@ local function act(storage, cat, view, op)
 end
 
 function L.practice(storage, cat, view, op)
-    if op.kind=="practice" or op.kind=="lead" or op.kind=="career" then return act(storage,cat,view,op) end
+    -- discard: the trip Cooler's Throw out. Removes one entry by id, no money changes.
+    if op.kind=="practice" or op.kind=="lead" or op.kind=="career" or op.kind=="discard" then return act(storage,cat,view,op) end
 end
 
 function L.quote(view, cat, ctx, request)
