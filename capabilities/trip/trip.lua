@@ -940,11 +940,13 @@ function T.around(now)
     -- Widths in panel units (fraction of width); vh.text_width measures font 0, the others run wider.
     local function width(text,size) return vh.text_width and vh.text_width(text,size)*1.08 or nil end
     local function row(e,label,right,rc,muted)
+        local want=leonida and not muted and T.wanted and T.wanted(e.key)
+        if want then rrect(x+0.006,ty-0.004,w-0.012,0.027,0.008,mix(COL.card,COL.amber,0.16)) end
         dot(x+0.017,ty+0.011,0.0045,muted and COL.faint or COL.tier[e.tier or 1])
         vh.draw.text(label,x+0.027,ty,0.0175,muted and COL.dim or COL.text,0,3)
         if right then vh.draw.text(right,x+w-0.012,ty+0.001,0.0155,rc or COL.dim,2,2) end
         -- Leonida: an ORDER tag on a species that an active club or dealer order still needs.
-        if leonida and not muted and T.wanted and T.wanted(e.key) then
+        if want then
             local nw,tw,bw=width(label,0.0175),width(right or "",0.0155),0.034
             if nw and tw and x+0.027+nw+0.006+bw<x+w-0.012-tw-0.008 then
                 pill(x+0.027+nw+0.006,ty+0.003,bw,0.016,COL.amber,"ORDER",COL.ink,0.0105,2)
@@ -1066,18 +1068,43 @@ function T.frame()
     local gx,gy,gr,gt=x+w/2,y+0.19,0.075,0.016
     local A0,A1=math.pi,0
     local function at(v) return A0+(A1-A0)*v end
-    arc(gx,gy,gr,gt,at(0),at(0.5),mix(COL.track,COL.green,0.25))
-    arc(gx,gy,gr,gt,at(0.5),at(0.8),mix(COL.track,COL.amber,0.25))
-    arc(gx,gy,gr,gt,at(0.8),at(1),mix(COL.track,COL.red,0.35))
     local tc=t>=0.8 and COL.red or t>=0.5 and COL.orange or t>=0.3 and COL.amber or COL.green
-    if t>0.005 then arc(gx,gy,gr,gt,at(0),at(t),tc) end
-    local na=at(t)
-    vh.draw.line(gx,gy,gx+math.cos(na)*(gr-gt*0.3)/UI.ar,gy-math.sin(na)*(gr-gt*0.3),0.004,COL.text)
-    dot(gx,gy,0.006,COL.text)
-    vh.draw.text(("%d%%"):format(math.floor(t*100+0.5)),gx,gy-0.058,0.03,tc,1,2)
-    vh.draw.text("LINE TENSION",gx,gy+0.008,0.013,COL.faint,1,2)
-    vh.draw.text("slack",gx-gr/UI.ar,gy+0.008,0.012,COL.faint,1,3)
-    vh.draw.text("snap",gx+gr/UI.ar,gy+0.008,0.012,COL.faint,1,3)
+    if T.themeName=="Leonida" then
+        -- Canvas gauge: a tick ring outside the arc, coloured zones (slack, safe, careful, snap from
+        -- 80 %), the filled part in the tension colour and a bright marker riding the ring.
+        local function polar(a,r) return gx+math.cos(a)*r/UI.ar,gy-math.sin(a)*r end
+        for k=0,30 do
+            local a=at(k/30)
+            local x1,y1=polar(a,gr+0.006)
+            local x2,y2=polar(a,gr+(k%5==0 and 0.017 or 0.011))
+            vh.draw.line(x1,y1,x2,y2,0.0018,mix(COL.track,COL.text,k%5==0 and 0.75 or 0.4))
+        end
+        arc(gx,gy,gr,gt,at(0),at(0.2),mix(COL.track,COL.blue,0.45))
+        arc(gx,gy,gr,gt,at(0.2),at(0.67),mix(COL.track,COL.green,0.45))
+        arc(gx,gy,gr,gt,at(0.67),at(0.8),mix(COL.track,COL.amber,0.45))
+        arc(gx,gy,gr,gt,at(0.8),at(1),mix(COL.track,COL.red,0.55))
+        if t>0.005 then arc(gx,gy,gr,gt*0.45,at(0),at(t),tc) end
+        local x1,y1=polar(at(t),gr+0.01)
+        local x2,y2=polar(at(t),gr-gt-0.006)
+        vh.draw.line(x1,y1,x2,y2,0.007,COL.ink)
+        vh.draw.line(x1,y1,x2,y2,0.0045,COL.text)
+        vh.draw.text(("%d%%"):format(math.floor(t*100+0.5)),gx,gy-0.062,0.038,tc,1,2)
+        vh.draw.text("LINE TENSION",gx,gy-0.019,0.0115,COL.faint,1,2)
+        vh.draw.text("SLACK",gx-(gr+0.004)/UI.ar,gy+0.008,0.012,COL.dim,0,2)
+        vh.draw.text("SNAP 100%",gx+(gr+0.004)/UI.ar,gy+0.008,0.012,COL.red,2,2)
+    else
+        arc(gx,gy,gr,gt,at(0),at(0.5),mix(COL.track,COL.green,0.25))
+        arc(gx,gy,gr,gt,at(0.5),at(0.8),mix(COL.track,COL.amber,0.25))
+        arc(gx,gy,gr,gt,at(0.8),at(1),mix(COL.track,COL.red,0.35))
+        if t>0.005 then arc(gx,gy,gr,gt,at(0),at(t),tc) end
+        local na=at(t)
+        vh.draw.line(gx,gy,gx+math.cos(na)*(gr-gt*0.3)/UI.ar,gy-math.sin(na)*(gr-gt*0.3),0.004,COL.text)
+        dot(gx,gy,0.006,COL.text)
+        vh.draw.text(("%d%%"):format(math.floor(t*100+0.5)),gx,gy-0.058,0.03,tc,1,2)
+        vh.draw.text("LINE TENSION",gx,gy+0.008,0.013,COL.faint,1,2)
+        vh.draw.text("slack",gx-gr/UI.ar,gy+0.008,0.012,COL.faint,1,3)
+        vh.draw.text("snap",gx+gr/UI.ar,gy+0.008,0.012,COL.faint,1,3)
+    end
     -- Fish stamina: ten cells, from the pull of the latest fight against the first.
     local energy=f.firstPull and f.firstPull>0 and (f.peak and f.bursts>1 and f.peak/f.firstPull or 1) or 1
     energy=math.max(0,math.min(1,energy))

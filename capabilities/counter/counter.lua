@@ -248,6 +248,18 @@ function M:rows(env, metres)
         else
             local q, why = shop.quote(s, cat, ctx, {kind="sell", ids=ids})
             if not q then reason = M.explain(why) end
+            -- UI01: the trip's sale preview (order progress, bonus, saved purchase, wallet) for the
+            -- counter's THIS SALE column. Display only; recomputed when the marks, the ledger or
+            -- two seconds of time change, never every frame.
+            if q and cat.trip and cat.trip.saleLines then
+                local key = table.concat(ids, ",").."|"..tostring(s.revision).."|"..tostring(s.pending)
+                    .."|"..tostring((env.tick or 0)//2000)
+                if not self.preview or self.preview.key ~= key then
+                    local ok, lines = pcall(cat.trip.saleLines, q, s)
+                    self.preview = {key=key, lines=ok and type(lines) == "table" and lines or nil}
+                end
+                status.preview = self.preview.lines
+            end
         end
         rows[#rows+1] = {id="sell", label="Sell "..count.." fish   $"..total, enabled=reason == nil,
             reason=reason, request={kind="sell", ids=ids}, tab="sell", name="Sell "..count.." marked fish",

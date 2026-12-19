@@ -383,6 +383,12 @@ mod cards {
     /// Leonida only: the sunset stripe and the cash colour.
     const SUNSET: [[u8; 3]; 3] = [[255, 62, 138], [255, 138, 76], [255, 198, 92]];
     const CASH: [u8; 3] = [111, 227, 138];
+    /// Leonida headings: horizontal squeeze and slant (pixels per pixel of height).
+    const NARROW: f32 = 0.84;
+    const SLANT: f32 = 0.2;
+    /// Leonida card surface and its raised (focused) shade.
+    const CARD: [u8; 3] = [21, 24, 41];
+    const CARD_ON: [u8; 3] = [30, 34, 60];
     /// Longest text drawn on one line; longer text is cut, wide text shrinks to fit.
     pub const MAX_CHARS: usize = 56;
 
@@ -548,6 +554,48 @@ mod cards {
             let w = self.width(&text, size).min(limit);
             self.text(&text, right - w.ceil() as i32, y, size, limit, c)
         }
+        /// Leonida headings: uppercase, narrowed and slanted, like the canvas's condensed heavy
+        /// italic, drawn from the one phone font. Classic draws plain text.
+        pub fn display(&mut self, s: &str, x: i32, y: i32, size: f32, limit: f32, c: [u8; 3]) -> f32 {
+            if !leonida() {
+                return self.text(s, x, y, size, limit, c);
+            }
+            let text: String = s.chars().filter(|c| !c.is_control()).take(MAX_CHARS).flat_map(|c| c.to_uppercase()).collect();
+            let mut size = size;
+            let w = self.display_width(&text, size);
+            if w > limit {
+                size *= limit / w
+            }
+            let mut pen = x as f32;
+            for ch in text.chars() {
+                let (m, b) = self.font.rasterize(ch, size);
+                let mw = m.width.max(1);
+                for (p, a) in b.iter().enumerate() {
+                    if *a == 0 {
+                        continue;
+                    }
+                    let yy = y - m.ymin - m.height as i32 + (p / mw) as i32;
+                    let xx = pen + (m.xmin as f32 + (p % mw) as f32) * NARROW + (y - yy) as f32 * SLANT;
+                    let (xi, fr) = (xx.floor(), xx - xx.floor());
+                    let al = *a as f32 / 255.0;
+                    self.put(xi as i32, yy, c, al * (1.0 - fr));
+                    self.put(xi as i32 + 1, yy, c, al * fr);
+                }
+                pen += m.advance_width * NARROW;
+            }
+            pen - x as f32
+        }
+        pub fn display_width(&self, s: &str, size: f32) -> f32 {
+            if !leonida() {
+                return self.width(s, size);
+            }
+            s.chars().flat_map(|c| c.to_uppercase()).map(|c| self.font.metrics(c, size).advance_width * NARROW).sum::<f32>()
+                + size * SLANT * 0.7
+        }
+        pub fn display_right(&mut self, s: &str, right: i32, y: i32, size: f32, limit: f32, c: [u8; 3]) -> f32 {
+            let w = self.display_width(s, size).min(limit);
+            self.display(s, right - w.ceil() as i32, y, size, limit, c)
+        }
         fn lock(&mut self, x: i32, y: i32, c: [u8; 3]) {
             // Padlock 14 x 17 with its top-left at (x, y).
             self.outline(x + 2, y, 10, 11, 5, 2, c);
@@ -635,7 +683,7 @@ mod cards {
         }
         cv.rect(x + w - 43, y + 16, 1, 30, mix(AMBER(), BG(), 0.5), 1.0);
         cv.text("LEONIDA FISHING CLUB", x + 18, y + 26, 11., 220., mix(PAPER(), acc, 0.4));
-        cv.text(c.title, x + 18, y + 54, 23., (w - 100) as f32, PAPER());
+        cv.display(c.title, x + 18, y + 54, 25., (w - 100) as f32, PAPER());
         let mut fy = y + 64;
         for f in c.face.iter().take(2) {
             fy += face_line(cv, f, x + 18, fy, w - 36, mix(PAPER(), BG(), 0.15), acc);
@@ -678,8 +726,19 @@ mod cards {
             }
             let acc = accent(c.style);
             let locked = c.locked();
-            cv.round(x, y, w, h, 10, tint(c.style, if on { 0.34 } else { 0.16 }), 1.0);
-            cv.round(x, y, 6, h, 3, acc, if on { 1.0 } else { 0.85 });
+            if leonida() {
+                // Canvas cards: rounder, no side bar. Next step and orders glow teal, the black
+                // market pink; the focused card lifts and takes a bright outline.
+                let loud = matches!(c.style, "club" | "market" | "danger");
+                let base = if loud { mix(CARD, acc, if on { 0.22 } else { 0.13 }) } else if on { CARD_ON } else { CARD };
+                cv.round(x, y, w, h, 16, base, 1.0);
+                if loud && !on {
+                    cv.outline(x, y, w, h, 16, 2, mix(CARD, acc, 0.6));
+                }
+            } else {
+                cv.round(x, y, w, h, 10, tint(c.style, if on { 0.34 } else { 0.16 }), 1.0);
+                cv.round(x, y, 6, h, 3, acc, if on { 1.0 } else { 0.85 });
+            }
             if c.style == "danger" {
                 // Endangered: hazard stripes along the card's edge.
                 for j in 0..h {
@@ -693,17 +752,31 @@ mod cards {
                 }
             }
             if on {
-                cv.outline(x, y, w, h, 10, 2, acc);
+                if leonida() {
+                    cv.outline(x, y, w, h, 16, 2, PAPER());
+                } else {
+                    cv.outline(x, y, w, h, 10, 2, acc);
+                }
             }
             let mut tx = x + 20;
             if locked {
                 cv.lock(tx, y + 13, FAINT());
                 tx += 22;
             }
-            let bw = if c.badge.is_empty() { 0.0 } else { cv.width(c.badge, 18.).min(150.) + 16. };
-            cv.text(c.title, tx, y + 30, 20., (x + w - tx) as f32 - bw - 12., if locked { DIM() } else { PAPER() });
-            if !c.badge.is_empty() {
-                cv.text_right(c.badge, x + w - 14, y + 30, 18., 150., if locked { FAINT() } else { acc });
+            if leonida() {
+                let bw = if c.badge.is_empty() { 0.0 } else { cv.display_width(c.badge, 20.).min(150.) + 16. };
+                cv.display(c.title, tx, y + 31, 23., (x + w - tx) as f32 - bw - 12., if locked { DIM() } else { PAPER() });
+                if !c.badge.is_empty() {
+                    let money = c.badge.starts_with('$') || c.badge.starts_with("+$");
+                    let bc = if locked { FAINT() } else if money && !matches!(c.style, "market" | "danger") { CASH } else { acc };
+                    cv.display_right(c.badge, x + w - 16, y + 31, 20., 150., bc);
+                }
+            } else {
+                let bw = if c.badge.is_empty() { 0.0 } else { cv.width(c.badge, 18.).min(150.) + 16. };
+                cv.text(c.title, tx, y + 30, 20., (x + w - tx) as f32 - bw - 12., if locked { DIM() } else { PAPER() });
+                if !c.badge.is_empty() {
+                    cv.text_right(c.badge, x + w - 14, y + 30, 18., 150., if locked { FAINT() } else { acc });
+                }
             }
             let mut fy = y + 42;
             for f in &c.face {
@@ -1069,12 +1142,24 @@ mod cards {
 
     fn header(cv: &mut Canvas, t: &Tab, c: &Card, nav: &Nav, badge: &str, line: Option<String>) {
         let acc = accent(c.style);
-        cv.rect(0, TOP - 6, W as i32, 70, tint(c.style, 0.30), 1.0);
-        cv.rect(0, TOP + 62, W as i32, 3, acc, 1.0);
-        let bw = if badge.is_empty() { 0.0 } else { cv.width(badge, 19.).min(160.) + 16. };
-        cv.text(c.title, 20, TOP + 24, 24., 392. - bw, PAPER());
-        if !badge.is_empty() {
-            cv.text_right(badge, 412, TOP + 24, 19., 160., acc);
+        if leonida() {
+            // Canvas page header: a rounded panel in the card's colour, heading type.
+            cv.round(12, TOP - 2, W as i32 - 24, 64, 16, mix(CARD, acc, 0.16), 1.0);
+            let bw = if badge.is_empty() { 0.0 } else { cv.display_width(badge, 21.).min(160.) + 16. };
+            cv.display(c.title, 26, TOP + 28, 28., 380. - bw, PAPER());
+            if !badge.is_empty() {
+                let money = badge.starts_with('$') || badge.starts_with("+$");
+                let bc = if money && !matches!(c.style, "market" | "danger") { CASH } else { acc };
+                cv.display_right(badge, 406, TOP + 28, 21., 160., bc);
+            }
+        } else {
+            cv.rect(0, TOP - 6, W as i32, 70, tint(c.style, 0.30), 1.0);
+            cv.rect(0, TOP + 62, W as i32, 3, acc, 1.0);
+            let bw = if badge.is_empty() { 0.0 } else { cv.width(badge, 19.).min(160.) + 16. };
+            cv.text(c.title, 20, TOP + 24, 24., 392. - bw, PAPER());
+            if !badge.is_empty() {
+                cv.text_right(badge, 412, TOP + 24, 19., 160., acc);
+            }
         }
         let open: Vec<usize> = (0..t.cards.len()).filter(|&i| !t.cards[i].locked()).collect();
         let mut room = 392.;
@@ -1272,9 +1357,17 @@ mod cards {
             }
         }
         let hw = if head.is_empty() { 0.0 } else { cv.width(head, 20.).min(170.) + 12. };
-        cv.text(title, 60, 50, 21., 352. - hw, PAPER());
-        if !head.is_empty() {
-            cv.text_right(head, 412, 50, 20., 170., if leo { CASH } else { MINT() });
+        if leo {
+            let hw = if head.is_empty() { 0.0 } else { cv.display_width(head, 25.).min(170.) + 12. };
+            cv.display(title, 60, 52, 27., 352. - hw, PAPER());
+            if !head.is_empty() {
+                cv.display_right(head, 412, 52, 25., 170., CASH);
+            }
+        } else {
+            cv.text(title, 60, 50, 21., 352. - hw, PAPER());
+            if !head.is_empty() {
+                cv.text_right(head, 412, 50, 20., 170., MINT());
+            }
         }
         // Tabs.
         let stride = 404 / tabs.len() as i32;
@@ -1286,9 +1379,14 @@ mod cards {
                 name => name,
             };
             let x0 = 14 + stride * n as i32;
-            let lw = cv.width(label, 15.).min((stride - 8) as f32);
             let on = n == nav.tab;
-            cv.text(label, x0 + (stride - lw.ceil() as i32) / 2, 86, 15., (stride - 8) as f32, if on { if leo { PAPER() } else { MINT() } } else { DIM() });
+            if leo {
+                let lw = cv.display_width(label, 16.).min((stride - 6) as f32);
+                cv.display(label, x0 + (stride - lw.ceil() as i32) / 2, 86, 16., (stride - 6) as f32, if on { PAPER() } else { DIM() });
+            } else {
+                let lw = cv.width(label, 15.).min((stride - 8) as f32);
+                cv.text(label, x0 + (stride - lw.ceil() as i32) / 2, 86, 15., (stride - 8) as f32, if on { MINT() } else { DIM() });
+            }
             if on && leo {
                 let third = (stride - 20) / 3;
                 for (k, c) in SUNSET.iter().enumerate() {

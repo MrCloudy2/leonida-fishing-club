@@ -540,10 +540,69 @@ local function extras(cv, v, top, bottom)
 end
 
 -- Screens --------------------------------------------------------------------------------
+-- Leonida confirm card: how long the current confirm has been open, and a colour per line.
+local confirmSince
+local function confirmAge(tick)
+    confirmSince = confirmSince or tick
+    return tick-confirmSince
+end
+local function lineColour(s, i)
+    local l = s:lower()
+    if l:find("bonus", 1, true) then return C.gold end
+    if l:find("count", 1, true) and l:find("toward", 1, true) then return C.mint end
+    if l:find("pays saved", 1, true) or l:find("saved for", 1, true) then return C.warn end
+    if l:find("wallet", 1, true) then return C.ok end
+    return i == 1 and C.coral or C.muted
+end
+
+-- Leonida THIS SALE column beside the fish list (trip builds): what the marked fish do to the
+-- orders, any saved purchase and the wallet, from the counter's cached T.saleLines preview.
+local SIDE = 0.34
+local function saleColumn(cv, v, sx, top, sw, h)
+    local st = v.status or {}
+    cv.rect(sx, top-0.004, sw, h+0.008, alpha(C.row, 0xd0))
+    cv.text("THIS SALE", sx+0.018, top+0.012, 0.0165, C.muted, 0, F.semi)
+    local lines = st.preview
+    if not lines or (st.selected or 0) == 0 then
+        cv.text("Mark fish to see what", sx+0.018, top+0.05, 0.0185, C.text, 0, F.body, sw-0.036)
+        cv.text("this sale pays and completes.", sx+0.018, top+0.078, 0.0185, C.text, 0, F.body, sw-0.036)
+        return
+    end
+    local ly, cash = top+0.05, nil
+    for i, s in ipairs(lines) do
+        local amount = s:match("^Then pays %$([%d,]+) into your wallet")
+        if amount then cash = amount
+        elseif i <= 6 then
+            -- "Order complete: bonus +$160" → label left, amount right in the line's colour.
+            local label, amount2 = s:match("^(.-):?%s*([%+%-]%$[%d,]+)$")
+            local mark = lineColour(s, 2)
+            cv.poly(circle(sx+0.024, ly+0.011, 0.005, 12), mark)
+            if label and amount2 then
+                local aw = cv.text(amount2, sx+sw-0.018, ly, 0.0185, mark, 2, F.bold)
+                cv.text(label, sx+0.038, ly, 0.0175, C.text, 0, F.body, sw-0.07-aw)
+            else
+                cv.text(s, sx+0.038, ly, 0.0175, C.text, 0, F.body, sw-0.05)
+            end
+            ly = ly+0.03
+        end
+    end
+    if cash then
+        local by = top+h-0.075
+        cv.rect(sx+0.018, by-0.008, sw-0.036, 0.0015, C.faint)
+        cv.text("TO YOUR WALLET", sx+0.018, by+0.004, 0.0155, C.muted, 0, F.semi)
+        cv.text("+$"..cash, sx+0.018, by+0.026, 0.036, C.ok, 0, F.bold, sw-0.036)
+    end
+end
+
 local function listScreen(cv, o, v, y)
     local top = y
     local listH = G.rows*(G.row+G.gap)-G.gap
     local x, w = G.x, G.w
+    local side = o.theme == "Leonida" and v.tab == "sell" and CREDIT == "UNPAID CASH"
+    if side then
+        saleColumn(cv, v, x+w-SIDE, top, SIDE, listH)
+        w = w-SIDE-0.012
+    end
     cv.rect(x, top-0.004, w, listH+0.008, alpha(C.panel, 0xb0))
     local verb, dimA
     if #v.rows == 0 then
@@ -564,10 +623,11 @@ local function listScreen(cv, o, v, y)
         v._more = {up=first > 1, down=last < (pinned and pinned-1 or #v.rows)}
         local f = v.rows[at]
         verb, dimA = f and (f.verb or "Select"), f and not f.enabled
-        if last-first+1 < G.rows then extras(cv, v, top+used+0.004, top+listH) end
+        if last-first+1 < G.rows and not side then extras(cv, v, top+used+0.004, top+listH) end
         v._index = at
     end
     -- Footer: notice, or the tab's summary.
+    w = G.w
     local fy = top+listH+G.pad
     cv.rect(x, fy, w, G.footer, C.chip)
     local st = v.status or {}
@@ -615,21 +675,6 @@ end
 local function arrow(cv, x, cy, len, c)
     cv.rect(x, cy-0.002, len-0.008, 0.004, c)
     cv.poly({x+len-0.012, cy-0.009, x+len, cy, x+len-0.012, cy+0.009}, c)
-end
-
--- Leonida confirm card: how long the current confirm has been open, and a colour per line.
-local confirmSince
-local function confirmAge(tick)
-    confirmSince = confirmSince or tick
-    return tick-confirmSince
-end
-local function lineColour(s, i)
-    local l = s:lower()
-    if l:find("bonus", 1, true) then return C.gold end
-    if l:find("count", 1, true) and l:find("toward", 1, true) then return C.mint end
-    if l:find("pays saved", 1, true) or l:find("saved for", 1, true) then return C.warn end
-    if l:find("wallet", 1, true) then return C.ok end
-    return i == 1 and C.coral or C.muted
 end
 
 local function confirmScreen(cv, o, v, y, listBottom)
