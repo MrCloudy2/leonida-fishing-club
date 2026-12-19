@@ -809,6 +809,7 @@ display=function()
     if trip then
         page:info("Trial / $"..pending.." unpaid / "..#cooler.." of 6 fish")
         page:info(review or "Open Fishing Club on the phone")
+        trip.debug(page)   -- opt-in Fishing Debug page, linked here (never on the phone)
         return
     end
     page:info(job[1].."  |  $"..job[4])

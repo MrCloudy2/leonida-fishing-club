@@ -31,6 +31,9 @@ manifest before first use. Relaunch the same sibling without restaging to retain
      smooth spawn map, hotspot and both prices. *Open full map* shows the map full screen: up/down pick a hotspot
      or a spread of fishing spots, A marks it. *Show spots on the game map* pins up to six of them on the pause
      map for three minutes of play.
+   - Every Track, Go to, Mark hotspot, Nearest and full-map spot press also sets the game's waypoint, so the GPS
+     route shows at once (`TASK::_0x43D5F41AED047FF0`, the 1.0.2.1 waypoint setter). Hide clears it only while it
+     is still the Club's; automatic re-targeting after a keep never moves it.
 3. Fish normally. The native catch prompt shows **Store** when the Club can keep the fish (A or X stores it for
    the club), **Poach** when only the black market takes it (endangered, or no licence or tag for it) and nothing
    when it cannot be kept at all. B releases. The Overview offers the same choice for 90 seconds.
@@ -38,7 +41,7 @@ manifest before first use. Relaunch the same sibling without restaging to retain
    Sell, wait for the confirm delay, A confirms. The confirm card lists the fish that count toward an order, the
    completion bonus, any saved purchase it pays and what goes into the wallet. Payment follows automatically.
 
-**Fishing Debug** is a separate ViceMenu page. It starts with one toggle, *Enable debug tools*, and only then shows
+**Fishing Debug** is a separate ViceMenu page, linked from ViceMenu → Lua mods → Leonida Fishing Club (pad: RB + D-pad right). It starts with one toggle, *Enable debug tools*, and only then shows
 the quick boat (Dinghy or Speeder 700 GT ahead), the Squalo loaner and recall at Isla, the large-lure grant attempt
 (the game still drops it), sonar pings, the area marker style and an Isla or Squalo marker. Nothing spawns on its
 own and the phone has no test controls.

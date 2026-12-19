@@ -50,6 +50,45 @@ local function track(id)
     marker=nil
     vh.log("Trip track",id or "hidden")
 end
+-- In-game GPS: an explicit Track/Mark press also sets the player's waypoint, so the route shows at once.
+-- TASK::_0x43D5F41AED047FF0 is the waypoint setter (x, y, z, 0) on 1.0.2.1 (research in the PR). Automatic
+-- re-targeting after a keep never touches the waypoint; Hide clears it only while it is still ours.
+local nav={}
+local function call(name,...)
+    local ok,v=pcall(vh.native,name,...)
+    if ok then return v end
+end
+local function ours()
+    if not nav.x or call("HUD::IS_WAYPOINT_ACTIVE")~=true then return false end
+    local w=call("MAP::_GET_WAYPOINT_COORDS")
+    return type(w)=="table" and type(w.x)=="number" and (w.x-nav.x)^2+(w.y-nav.y)^2<=4
+end
+local function navigate(p)
+    if not p then
+        if ours() then
+            local ok=pcall(vh.native,"HUD::SET_WAYPOINT_OFF")
+            vh.log("Trip: nav cleared",tostring(ok))
+        end
+        nav={}
+        return
+    end
+    local ok,err=pcall(vh.native,"TASK::_0x43D5F41AED047FF0",p.x+0.0,p.y+0.0,(p.z or 0)+0.0,0)
+    nav={x=p.x,y=p.y,due=vh.ticks()+1500}
+    vh.log("Trip: nav set",ok and "sent" or tostring(err))
+end
+-- Logged once after a set: waypoint active, distance from the request and whether a route exists.
+function T.navCheck()
+    if not nav.due or vh.ticks()<nav.due then return end
+    nav.due=nil
+    local w=call("HUD::IS_WAYPOINT_ACTIVE")==true and call("MAP::_GET_WAYPOINT_COORDS")
+    local err=type(w)=="table" and type(w.x)=="number" and math.sqrt((w.x-nav.x)^2+(w.y-nav.y)^2)
+    vh.log("Trip: nav check","active="..tostring(w and true or false),"error="..(err and string.format("%.1f",err) or "-"),
+        "route="..tostring(call("PATHFIND::GET_GPS_BLIP_ROUTE_FOUND")),"length="..tostring(call("PATHFIND::GET_GPS_BLIP_ROUTE_LENGTH")))
+end
+local function go(id)
+    track(id)
+    navigate(id and points[id])
+end
 function T.markers()
     local wanted={}
     if target and target~=areaTarget then
@@ -128,6 +167,7 @@ function T.tick()
     -- The phone's coverage grid, built in small slices (about 120 samples per frame).
     if T.gridStep then T.gridStep(120) end
     if T.pinsDue and T.pinsDue() then T.clearPins() end
+    T.navCheck()
 end
 function T.clockDue() return T.now()-active.saved>=60000 end
 function T.held(pending)
@@ -957,13 +997,18 @@ local function debugBuild()
         look=look%#looks+1
         if areaTarget then track(areaTarget) end
     end)
-    act("Track Isla pier",function() track("dock") end)
-    if points.boat then act("Track Squalo",function() track("boat") end) end
+    act("Track Isla pier",function() go("dock") end)
+    if points.boat then act("Track Squalo",function() go("boat") end) end
 end
-function T.debug()
-    if debugPage or not vh.page then return end
-    debugPage=vh.page("Fishing Debug")
-    debugBuild()
+function T.debug(parent)
+    if not vh.page then return end
+    if not debugPage then
+        debugPage=vh.page("Fishing Debug")
+        debugBuild()
+    end
+    -- ViceHook 0.18 lists only a mod's first page under Lua mods: link it from the Club page, which
+    -- main.lua rebuilds, so the link is added again after every rebuild.
+    if parent and parent.link then parent:link("Fishing Debug",debugPage) end
 end
 
 -- Phone pages (card format, phone/sdk/lib.rs): every panel is a card that opens into its own page
@@ -1128,8 +1173,8 @@ local function fishPage(add,key,o,st,level,spot)
                 local id=spot("spot_"..key.."_"..n,function()
                     if q.hot then
                         local i=areaOf(key)
-                        if i then track("area_"..i) end
-                    else points.near={x=q.x,y=q.y,z=q.z}; track("near") end
+                        if i then go("area_"..i) end
+                    else points.near={x=q.x,y=q.y,z=q.z}; go("near") end
                 end)
                 add("%spot "..id.."|"..(q.hot and "Club hotspot" or "Fishing spot")..(h and ("  ·  "..h) or "").."|"..q.cell)
             end
@@ -1182,7 +1227,7 @@ local function fishMarks(button,key,label)
         local id="area_"..i
         local h=heading(p)
         button(id,(areaTarget==id and "Marked: " or "Mark ")..(label or "hotspot")..(h and ("  ·  "..h) or ""),
-            function() if areaTarget==id then track(nil) else track(id) end end,true)
+            function() if areaTarget==id then go(nil) else go(id) end end,true)
     end
     if not label then
         button("pins_"..key,"Show spots on the game map",function() T.showSpots(key) end,true)
@@ -1191,7 +1236,7 @@ local function fishMarks(button,key,label)
     if near and (not p or d<distance(p)-150) then
         button("near_"..key,"Nearest "..(label and short(key) or "spawn").."  ·  "..heading(near),function()
             local q=T.nearest(key)
-            if q then points.near=q; track("near") end
+            if q then points.near=q; go("near") end
         end,true)
     end
 end
@@ -1226,7 +1271,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     local function stylePoach(key) return T.career.prohibited[key] and "danger" or "market" end
     local function route(id,name)
         local h=heading(points[id])
-        button("go_"..id,(target==id and "Following " or "Go to ")..name..(h and ("  ·  "..h) or ""),function() track(id) end,true)
+        button("go_"..id,(target==id and "Following " or "Go to ")..name..(h and ("  ·  "..h) or ""),function() go(id) end,true)
     end
     local NAME={legal="Club order",dealer="Black market order"}
     local STYLE={legal="club",dealer="market"}
@@ -1400,7 +1445,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     route("shop","Clubhouse")
     route("dealer9","black market")
     route("home","home pier")
-    if target then button("hide","Hide marker",function() track(nil) end,true) end
+    if target then button("hide","Hide marker",function() go(nil) end,true) end
 
     -- Orders --------------------------------------------------------------------------------
     add("@Orders")

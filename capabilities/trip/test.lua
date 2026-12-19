@@ -11,6 +11,7 @@ do local f=io.open(dir.."/habitat.txt"); if f then pristine["habitat.txt"]=f:rea
 local files,now,pad,frame,callbacks,texts,logs,writes,adds,removes,styles,natives
 local pos   -- {x,y,z,h (degrees), water}
 local mission,spawns=false,0
+local waypoint   -- the player's map waypoint {x,y}
 local cash,lures,claims=1000,0,0
 pages={}
 local function launch(session)
@@ -30,6 +31,7 @@ local function launch(session)
                 p.info=function(_,t) p.infos[#p.infos+1]=t end
                 p.action=function(_,label,fn) p.actions[#p.actions+1]={label=label,fn=fn} end
                 p.toggle=function(_,label,v,fn) p.actions[#p.actions+1]={label=label,fn=function() fn(not v) end,toggle=true} end
+                p.link=function(_,label,other) p.actions[#p.actions+1]={label=label,link=other} end
                 pages[title]=p
                 return p
             end,
@@ -53,7 +55,14 @@ local function launch(session)
             ui={window=function(t,_,_,_,d) texts[#texts+1]=t; d() end,label=function(t) texts[#texts+1]=t end,focus=function() end},
             draw={rect=function() end,line=function() end,poly=function() end,
                 text=function(t) texts[#texts+1]=t end},
-            native=function(n,a,b,c)
+            native=function(n,a,b,c,d)
+                -- The player's waypoint (navigation): set, read and cleared by the phone's Track buttons.
+                if n=="TASK::_0x43D5F41AED047FF0" then assert(math.type(a)=="float" and d==0); waypoint={x=a,y=b}; return end
+                if n=="HUD::IS_WAYPOINT_ACTIVE" then return waypoint~=nil end
+                if n=="MAP::_GET_WAYPOINT_COORDS" then return waypoint and {x=waypoint.x,y=waypoint.y,z=0} end
+                if n=="HUD::SET_WAYPOINT_OFF" then waypoint=nil; return end
+                if n=="PATHFIND::GET_GPS_BLIP_ROUTE_FOUND" then return waypoint~=nil end
+                if n=="PATHFIND::GET_GPS_BLIP_ROUTE_LENGTH" then return waypoint and 1200 or 0 end
                 if n=="MAP::BLIP_ADD_FOR_RADIUS" then assert(PREVIEW or c==25);return 1234 end
                 if n=="MAP::BLIP_ADD_MODIFIER" then assert(a==1234);return true end
                 if n=="HUD::REMOVE_BLIP" then assert(a.v==1234);a.v=0;return end
@@ -213,13 +222,26 @@ for _,bad in ipairs({" fast|"," fastpick|"," lure|"," recover|"," scan|"," look|
 end
 assert(spawns==0,"no automatic test spawn")
 walk(60,211,1,0);settle(20);assert(spawns==0,"no automatic loaner near the dock")
--- Fishing Debug is a separate ViceMenu page and opt-in.
+-- Fishing Debug is a separate ViceMenu page and opt-in, linked from the Club page (ViceHook 0.18 lists
+-- only a mod's first page).
 local dbg=assert(pages["Fishing Debug"])
+local linked=false
+for _,x in ipairs(pages["Leonida Fishing Club"].actions) do if x.link==dbg then linked=true end end
+assert(linked,"Fishing Debug linked from the Club page")
 assert(#dbg.actions==1 and dbg.actions[1].toggle)
 dbg.actions[1].fn();assert(#dbg.actions>4 and logged("Fishing Debug enabled"))
 for _,a in ipairs(dbg.actions) do if a.label:match("^Spawn Dinghy") then a.fn() end end
 assert(spawns==1 and logged("Trip fast boat Dinghy 1002"))
 dbg.actions[1].fn();assert(#dbg.actions==1)
+
+-- A Track press also sets the game waypoint (GPS route); Hide clears it only while it is ours.
+press("go_shop")
+assert(logged("Trip: nav set sent") and waypoint and logged("Trip track shop"))
+settle(10)
+assert(logged("Trip: nav check active=true error=0.0 route=true length=1200"))
+press("hide");assert(waypoint==nil and logged("Trip: nav cleared true"))
+press("go_shop");waypoint={x=1,y=2}   -- the player moves the waypoint: Hide leaves theirs alone
+press("hide");assert(waypoint and waypoint.x==1);waypoint=nil
 
 -- Starter prices: legal list = guide x6 for tier 1. The dealer pays 125 % for endangered fish and
 -- for legal fish its job takes, and a fence rate (80 % of list) for an ordinary poached fish.
