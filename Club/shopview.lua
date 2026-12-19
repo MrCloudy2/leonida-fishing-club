@@ -279,7 +279,8 @@ local function header(cv, o, y)
     local leonida = o.theme == "Leonida"
     if leonida then
         -- Sunset stripe along the top instead of the coral side bar.
-        for i, c in ipairs(V.SUNSET) do cv.rect(x+(i-1)*w/3, y, w/3, 0.005, c) end
+        if o.dealer then cv.rect(x, y, w, 0.005, C.coral)
+        else for i, c in ipairs(V.SUNSET) do cv.rect(x+(i-1)*w/3, y, w/3, 0.005, c) end end
     else
         cv.rect(x, y, 0.007, h, C.coral)
     end
@@ -376,7 +377,9 @@ local function tabs(cv, o, v, y)
         local bg = on and C.coral or t.offered and C.tab or C.tabOff
         local fg = on and C.navy or t.offered and C.text or C.dim
         cv.rect(x, y+0.006, w, h-0.012, bg)
-        if on and o.theme == "Leonida" then
+        if on and o.theme == "Leonida" and o.dealer then
+            cv.rect(x, y+h-0.006, w, 0.006, C.gold)
+        elseif on and o.theme == "Leonida" then
             for k, c in ipairs(V.SUNSET) do cv.rect(x+(k-1)*w/3, y+h-0.006, w/3, 0.006, c) end
         elseif on then cv.rect(x, y+h-0.006, w, 0.006, C.cream) end
         local label = t.label:upper()
@@ -427,7 +430,7 @@ local function icon(cv, r, x, cy, focus)
     end
 end
 
-local function rowAt(cv, o, v, r, x, y, w, h, focus)
+local function rowAt(cv, o, v, r, x, y, w, h, focus, compact)
     cv.rect(x, y, w, h, focus and C.rowFocus or C.row)
     if focus then
         cv.rect(x, y, 0.006, h, C.coral)
@@ -438,10 +441,12 @@ local function rowAt(cv, o, v, r, x, y, w, h, focus)
     local cy = y+h/2
     icon(cv, r, x+0.022, cy, focus)
     local right = x+w-0.012
-    local actionW = 0.17
+    -- compact: beside the THIS SALE column the action is only the A glyph (the verb is in the
+    -- prompt bar), so the fish names keep their room.
+    local actionW = compact and 0.045 or 0.17
     local priceR = right-actionW-0.012
     local nameX = x+0.066
-    local nameMax = priceR-nameX-0.085
+    local nameMax = priceR-nameX-(compact and 0.07 or 0.085)
     local nameColor = not r.enabled and not r.held and C.muted or focus and C.white or C.text
     if r.action then nameColor = r.enabled and (focus and C.white or C.mintSoft) or C.muted end
     cv.text(r.name or r.label, nameX, y+0.006, 0.0235, nameColor, 0, F.body, nameMax)
@@ -456,12 +461,12 @@ local function rowAt(cv, o, v, r, x, y, w, h, focus)
     if r.enabled then
         local gh = 0.03
         local gw = glyph(cv, o, "a", ax+0.006, cy, gh, not focus)
-        if focus then cv.mid(r.verb or "Select", ax+gw+0.016, y, h, 0.0205, C.white, 0, F.semi, actionW-gw-0.02) end
+        if focus and not compact then cv.mid(r.verb or "Select", ax+gw+0.016, y, h, 0.0205, C.white, 0, F.semi, actionW-gw-0.02) end
     elseif r.held then
         cv.box(ax+0.006, cy-0.013, 0.07, 0.026, 0.006, alpha(C.ok, 0x38))
         cv.mid("HELD", ax+0.041, cy-0.013, 0.026, 0.0165, C.ok, 1, F.bold)
     elseif r.reason then
-        local room = r.price and actionW or actionW+0.09
+        local room = (r.price and actionW or actionW+0.09)+(compact and 0.09 or 0)
         cv.mid(r.reason, right, y, h, cv.fit(r.reason, 0.0175, F.semi, room), r.reason == "Not offered here" and C.dim
             or C.warn, 2, F.semi, room)
     end
@@ -557,25 +562,33 @@ end
 
 -- Leonida THIS SALE column beside the fish list (trip builds): what the marked fish do to the
 -- orders, any saved purchase and the wallet, from the counter's cached T.saleLines preview.
-local SIDE = 0.34
-local function saleColumn(cv, v, sx, top, sw, h)
+local SIDE = 0.32
+local function saleColumn(cv, o, v, sx, top, sw, h)
     local st = v.status or {}
     cv.rect(sx, top-0.004, sw, h+0.008, alpha(C.row, 0xd0))
-    cv.text("THIS SALE", sx+0.018, top+0.012, 0.0165, C.muted, 0, F.semi)
-    local lines = st.preview
-    if not lines or (st.selected or 0) == 0 then
-        cv.text("Mark fish to see what", sx+0.018, top+0.05, 0.0185, C.text, 0, F.body, sw-0.036)
-        cv.text("this sale pays and completes.", sx+0.018, top+0.078, 0.0185, C.text, 0, F.body, sw-0.036)
+    if o.dealer then cv.rect(sx, top-0.004, sw, 0.003, C.coral)
+    else for i, c in ipairs(V.SUNSET) do cv.rect(sx+(i-1)*sw/3, top-0.004, sw/3, 0.003, c) end end
+    cv.text("THIS SALE", sx+0.018, top+0.014, 0.022, C.white, 0, F.bold)
+    local lines, n = st.preview, st.selected or 0
+    if not lines or n == 0 then
+        cv.text("Mark fish to see what", sx+0.018, top+0.058, 0.0185, C.muted, 0, F.body, sw-0.036)
+        cv.text("this sale pays and completes.", sx+0.018, top+0.086, 0.0185, C.muted, 0, F.body, sw-0.036)
         return
     end
-    local ly, cash = top+0.05, nil
+    -- Summary: how many fish and what they fetch, then what the sale does.
+    cv.text(n == 1 and "1 FISH" or n.." FISH", sx+0.018, top+0.052, 0.018, C.muted, 0, F.semi)
+    cv.text("$"..(st.total or 0), sx+sw-0.018, top+0.044, 0.03, C.gold, 2, F.bold)
+    cv.rect(sx+0.018, top+0.086, sw-0.036, 0.0012, C.faint)
+    local ly, cash = top+0.1, nil
     for i, s in ipairs(lines) do
         local amount = s:match("^Then pays %$([%d,]+) into your wallet")
         if amount then cash = amount
         elseif i <= 6 then
             -- "Order complete: bonus +$160" → label left, amount right in the line's colour.
             local label, amount2 = s:match("^(.-):?%s*([%+%-]%$[%d,]+)$")
+            if label then label = label:gsub("^Pays saved ", "Saved: ") end
             local mark = lineColour(s, 2)
+            s = s:gsub(" count toward ", " for ")
             cv.poly(circle(sx+0.024, ly+0.011, 0.005, 12), mark)
             if label and amount2 then
                 local aw = cv.text(amount2, sx+sw-0.018, ly, 0.0185, mark, 2, F.bold)
@@ -600,7 +613,7 @@ local function listScreen(cv, o, v, y)
     local x, w = G.x, G.w
     local side = o.theme == "Leonida" and v.tab == "sell" and CREDIT == "UNPAID CASH"
     if side then
-        saleColumn(cv, v, x+w-SIDE, top, SIDE, listH)
+        saleColumn(cv, o, v, x+w-SIDE, top, SIDE, listH)
         w = w-SIDE-0.012
     end
     cv.rect(x, top-0.004, w, listH+0.008, alpha(C.panel, 0xb0))
@@ -612,12 +625,12 @@ local function listScreen(cv, o, v, y)
         for i = first, last do
             local r = v.rows[i]
             local ry = top+(i-first)*(G.row+G.gap)
-            rowAt(cv, o, v, r, x, ry, w, G.row, r.id == v.focus)
+            rowAt(cv, o, v, r, x, ry, w, G.row, r.id == v.focus, side)
         end
         local used = (last-first+1)*(G.row+G.gap)
         if pinned then
             local r = v.rows[pinned]
-            rowAt(cv, o, v, r, x, top+used, w, G.row, r.id == v.focus)
+            rowAt(cv, o, v, r, x, top+used, w, G.row, r.id == v.focus, side)
             used = used+G.row+G.gap
         end
         v._more = {up=first > 1, down=last < (pinned and pinned-1 or #v.rows)}
