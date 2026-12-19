@@ -509,11 +509,11 @@ local UI={ar=16/9,at=-1e9}
 local THEMES={
     Classic={card=0x0A141CE0,edge=0xFFFFFF14,text=0xF2F6F8FF,dim=0x9FB2BCFF,faint=0x5E7380FF,track=0x1E2E38FF,
         green=0x6EE7A0FF,amber=0xFFC857FF,orange=0xFF9B5BFF,red=0xFF4B4BFF,blue=0x5AB0FFFF,pink=0xFF78BEFF,
-        club=0x6BEBCBFF,market=0xF05270FF,danger=0xFF8028FF,ink=0x0A141CFF,redDim=0xB02828FF,radius=0.012,stamina=0x5AB0FFFF,
+        club=0x6BEBCBFF,market=0xF05270FF,danger=0xFF8028FF,fresh=0x6EE7A0FF,ink=0x0A141CFF,redDim=0xB02828FF,radius=0.012,stamina=0x5AB0FFFF,
         tier={0xB0C0C4FF,0x70E28EFF,0x5CACFFFF,0xC084FFFF,0xFFCA5CFF}},
     Leonida={card=0x0A0B18D8,edge=0xFFFFFF1A,text=0xF4F1EAFF,dim=0xCFCDE0FF,faint=0x8E8CA3FF,track=0x22253AFF,
         green=0x36E2C4FF,amber=0xFFC65CFF,orange=0xFF8A4CFF,red=0xFF3E6CFF,blue=0x5AB0FFFF,pink=0xFF78BEFF,
-        club=0x6FE38AFF,market=0xFF5C93FF,danger=0xFF8A4CFF,ink=0x0A0B18FF,redDim=0x9E2244FF,radius=0.018,stamina=0xFFB547FF,
+        club=0x6FE38AFF,market=0xFF5C93FF,danger=0xFF8A4CFF,fresh=0x7BE08FFF,ink=0x0A0B18FF,redDim=0x9E2244FF,radius=0.018,stamina=0xFFB547FF,
         tier={0xC9D1E0FF,0x7BE08FFF,0x7DB8FFFF,0xC59BFFFF,0xFFC65CFF}},
 }
 local COL={}
@@ -613,7 +613,7 @@ local function lureKind(l)
     l=(l or ""):lower()
     if l:find("candy") then return "candy" elseif l:find("fresh") then return "fresh" else return "salt" end
 end
-local function lureColour(l) local k=lureKind(l); return k=="candy" and COL.pink or k=="fresh" and COL.green or COL.blue end
+local function lureColour(l) local k=lureKind(l); return k=="candy" and COL.pink or k=="fresh" and COL.fresh or COL.blue end
 local function lureFits(fish,mine)
     if not fish or not mine then return false end
     if fish==mine then return true end
@@ -853,6 +853,110 @@ function T.nearest(key)
     end
     return best,bd and math.sqrt(bd)
 end
+-- Leonida Biting here, after the first canvas design: sunset stripe, eyebrow and big title, a
+-- two-part lure chip, one tile per fish with a fish icon, where it sells and its price, ORDER
+-- chips, and the active orders with progress pips at the bottom. Same data as the Classic panel.
+local SUNSET={0xFF3E8AFF,0xFF8A4CFF,0xFFC65CFF}
+local function biteLeonida(now,catch)
+    -- Wider than the Classic column (the canvas panel was about 28 % of the screen); same right edge.
+    local w=0.25
+    local x,y=PX+PW-w,PY
+    local u=1/UI.ar                         -- one height unit across
+    local function tw(t,size) return vh.text_width and vh.text_width(t,size)*1.08 or #t*size*0.5*u end
+    local orders=T.orderSummary and T.orderSummary() or {}
+    local rowsH=math.max(1,#A.bite)*0.052
+    local alsoH=#catch>0 and (0.03+#catch*0.03) or 0
+    local ordH=0
+    for i,o in ipairs(orders) do if i<=2 then ordH=ordH+0.034+math.min(#o.fish,3)*0.024 end end
+    if ordH>0 then ordH=ordH+0.016 end
+    local h=0.082+rowsH+alsoH+ordH+0.012
+    rrect(x,y,w,h,COL.radius,COL.card)
+    for i,c in ipairs(SUNSET) do vh.draw.rect(x+0.008+(i-1)*(w-0.016)/3,y,(w-0.016)/3,0.004,c) end
+    -- Header.
+    vh.draw.text("AROUND YOUR LURE",x+0.012,y+0.015,0.012,COL.faint,0,2)
+    vh.draw.text("BITING HERE",x+0.012,y+0.034,0.032,COL.text,0,2)
+    if A.lure then
+        local k=lureKind(A.lure)
+        local size=k=="candy" and "CANDY" or (((A.lure or ""):lower():match("^(%a+)") or ""):upper().." LURE")
+        local water=k=="candy" and "" or (k=="fresh" and "FRESH" or "SALT")
+        local w1,w2=tw(size,0.012)+0.012,water~="" and tw(water,0.012)+0.012 or 0
+        -- On the eyebrow line, top right: the big title below always has the full width.
+        local cx,cy=x+w-0.012-w1-w2,y+0.011
+        pill(cx,cy,w1+w2,0.022,mix(COL.card,COL.text,0.18))
+        pill(cx,cy,w1,0.022,COL.text,size,COL.ink,0.012,2)
+        if water~="" then vh.draw.text(water,cx+w1+w2/2,cy+0.005,0.012,lureColour(A.lure),1,2) end
+    end
+    -- Fish around the lure: one tile each.
+    local ty=y+0.08
+    if #A.bite==0 then
+        vh.draw.text("Fish are gathering"..("."):rep((now//400)%4),x+0.014,ty+0.016,0.0175,COL.dim,0,3)
+        ty=ty+0.052
+    end
+    for _,e in ipairs(A.bite) do
+        local tag,tc=T.keepTag and T.keepTag(e.key)
+        local want=T.wanted and T.wanted(e.key)
+        rrect(x+0.006,ty,w-0.012,0.046,0.01,want and mix(COL.card,COL.amber,0.14) or mix(COL.card,COL.text,0.045))
+        rrect(x+0.012,ty+0.008,0.03*1.45*u,0.03,0.008,mix(COL.card,COL.text,0.08))
+        fishGlyph(x+0.012+0.015*1.45*u,ty+0.023,0.016,COL.tier[e.tier or 1])
+        local nx=x+0.016+0.03*1.45*u+0.004
+        local name=(e.count>1 and (e.count.."×  ") or "")..e.name
+        vh.draw.text(name,nx,ty+0.006,0.0175,COL.text,0,2)
+        local meta=tag==nil and "" or tag=="POACH" and "Poach · Dealer 9" or tag=="ENDANGERED" and "Endangered · Dealer 9 only"
+            or tag=="RELEASE" and "No buyer yet · release" or "Store for the Clubhouse"
+        vh.draw.text(meta,nx,ty+0.027,0.0125,COL.faint,0,3)
+        if want then
+            local nw=tw(name,0.0175)
+            if nx+nw+0.006+0.034<x+w-0.07 then pill(nx+nw+0.006,ty+0.008,0.034,0.016,COL.amber,"ORDER",COL.ink,0.0105,2) end
+        end
+        if tag=="RELEASE" then
+            local rw=tw(tag,0.013)+0.014
+            vh.draw.rect(x+w-0.014-rw,ty+0.012,rw,0.0015,COL.faint); vh.draw.rect(x+w-0.014-rw,ty+0.0335,rw,0.0015,COL.faint)
+            vh.draw.text(tag,x+w-0.014-rw/2,ty+0.015,0.013,COL.dim,1,2)
+        elseif tag=="POACH" or tag=="ENDANGERED" then
+            vh.draw.text(tag,x+w-0.014,ty+0.014,0.0145,tc or COL.market,2,2)
+        elseif tag then
+            vh.draw.text(tag,x+w-0.014,ty+0.004,0.022,tc or COL.club,2,2)
+            vh.draw.text("+$2/lb",x+w-0.014,ty+0.029,0.011,COL.faint,2,3)
+        end
+        ty=ty+0.052
+    end
+    -- What else this lure can catch here: compact rows.
+    if #catch>0 then
+        vh.draw.rect(x+0.012,ty+0.004,w-0.024,0.0012,COL.edge)
+        vh.draw.text("THIS LURE CAN ALSO CATCH",x+0.012,ty+0.012,0.012,COL.faint,0,2)
+        ty=ty+0.03
+        for _,e in ipairs(catch) do
+            local tag,tc=T.keepTag and T.keepTag(e.key)
+            dot(x+0.017,ty+0.01,0.0042,e.rare and COL.faint or COL.tier[e.tier or 1])
+            vh.draw.text(e.name..(e.rare and "  (rare)" or ""),x+0.027,ty,0.0155,e.rare and COL.dim or COL.text,0,3)
+            if tag then vh.draw.text(tag,x+w-0.014,ty+0.001,0.0145,tc or COL.dim,2,2) end
+            ty=ty+0.03
+        end
+    end
+    -- Active orders: name, bonus and a pip per fish still to deliver.
+    if ordH>0 then
+        ty=ty+0.006
+        vh.draw.rect(x+0.012,ty,w-0.024,0.0012,COL.edge)
+        ty=ty+0.01
+        for i,o in ipairs(orders) do
+            if i>2 then break end
+            vh.draw.text(o.name:upper(),x+0.012,ty,0.0175,COL.text,0,2)
+            vh.draw.text("+"..T.money(o.bonus),x+w-0.012,ty,0.0175,o.market and COL.market or COL.amber,2,2)
+            ty=ty+0.03
+            for k,f in ipairs(o.fish) do
+                if k>3 then break end
+                vh.draw.text(f.name,x+0.012,ty,0.0135,COL.dim,0,3)
+                vh.draw.text(f.have.."/"..f.need,x+w-0.012,ty,0.0135,COL.faint,2,3)
+                local pw,gap=0.016,0.003
+                local n=math.min(f.need,5)
+                local px=x+w-0.04-n*(pw+gap)
+                for j=1,n do rrect(px+(j-1)*(pw+gap),ty+0.006,pw,0.006,0.003,j<=f.have and (o.market and COL.market or COL.green) or COL.track) end
+                ty=ty+0.024
+            end
+            ty=ty+0.004
+        end
+    end
+end
 function T.around(now)
     -- A new cast starts when the panel was not drawn for a while: only its own spawns count.
     if now-A.seen>1500 then A.cast=now; A.next=0 end
@@ -925,6 +1029,7 @@ function T.around(now)
     local catch={}
     for _,e in ipairs(A.map) do if e.mine then catch[#catch+1]=e end end
     while #catch>5 do table.remove(catch) end
+    if T.themeName=="Leonida" then return biteLeonida(now,catch) end
     local rows=math.max(1,#A.bite)+(#catch>0 and #catch or 0)
     local leonida=T.themeName=="Leonida"
     local h=0.072+rows*0.03+(#catch>0 and 0.034 or 0)+(leonida and 0.034 or 0)
@@ -1036,7 +1141,8 @@ function T.frame()
         end
     end
     local r,f=F.r,F.fight
-    if r and r.phase==8 and not f then T.around(now) end
+    -- A new cast dismisses the last fight's result card, so it never sits on the Biting here panel.
+    if r and r.phase==8 and not f then F.done=nil; T.around(now) end
     aspect(now)
     if F.done and now<F.done.until_ and not f then
         local o=F.done.outcome
@@ -1295,6 +1401,28 @@ end
 local Info=assert(load(assert(vh.read_file("fishinfo.lua")),"=fishinfo.lua","t"))()
 T.info=Info
 local function short(key) local n=cat.fish[key] or "?"; return SHORT[n] or n end
+-- Active orders for the Leonida bite panel: name, bonus and per-fish delivered counts. Once a second.
+local orderSum={at=-1e9,list={}}
+function T.orderSummary()
+    local now=vh.ticks()
+    if now-orderSum.at<1000 then return orderSum.list end
+    orderSum={at=now,list={}}
+    local ok,st=pcall(careerState)
+    if not (ok and type(st)=="table" and st.orders and T.career) then return orderSum.list end
+    for _,track_ in ipairs(Career.TRACKS) do
+        local o=st.orders[track_]
+        local r=o and o.recipe and T.career.recipes[o.recipe]
+        if r then
+            local fish={}
+            for i,f in ipairs(r.fish) do
+                local okN,n=pcall(short,f.key)
+                fish[#fish+1]={name=okN and n or "?",have=(o.progress or {})[i] or 0,need=f.count or 1}
+            end
+            orderSum.list[#orderSum.list+1]={name=r.name,bonus=o.bonus or 0,market=track_=="dealer",fish=fish}
+        end
+    end
+    return orderSum.list
+end
 function T.sound(name)
     if vh.audio and vh.audio.play then pcall(vh.audio.play,name..".wav",{volume=0.55}) end
 end

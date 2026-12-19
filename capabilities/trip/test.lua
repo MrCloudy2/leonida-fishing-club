@@ -18,6 +18,8 @@ pages={}
 local function launch(session)
     files={}
     for k,v in pairs(pristine) do files[k]=v end
+    -- UI01: the checks below were written for the Classic look; the Leonida block switches theme.
+    files["theme.txt"]=files["theme.txt"] or "Classic\n"
     files["locations.txt"]=pristine["locations.txt"]
     return function(keep)
         if keep then for k,v in pairs(keep) do files[k]=v end end
@@ -259,6 +261,22 @@ do
     assert(t:find("EASE OFF",1,true) or t:find("REEL IN",1,true),t)
     assert(not logged("Trip fight readout stopped"),"overlay error")
     files["fight.txt"]=nil;files["spawns.txt"]=nil;tick(nil,1200)
+end
+
+-- UI01: the phone's Theme button switches the panels to Leonida and back, saved in theme.txt.
+do
+    assert(has("theme"),"Theme card on the phone")
+    press("theme")
+    assert(files["theme.txt"]=="Leonida\n","Leonida saved")
+    local function lure() files["fight.txt"]=("%s %d 8 0 0.000 0.2 0 0.0 0.5 -1.000 0 0 0 0 90199B638F00EACB\n"):format(vh.session(),now) end
+    files["spawns.txt"]=("%s %d %s %f %f\n"):format(vh.session(),now,"55583DCC6F7F4F4D",pos.x+5,pos.y+5):rep(2)
+    for _=1,15 do drawn={}; lure(); tick(nil,100) end
+    local t=table.concat(drawn," | ")
+    assert(t:find("BITING HERE",1,true) and t:find("SMALL LURE",1,true) and t:find("Store for the Clubhouse",1,true),t)
+    assert(t:find("Stoplight Parrotfish",1,true) and t:find("$",1,true),t)
+    files["fight.txt"]=nil;files["spawns.txt"]=nil;tick(nil,1200)
+    press("theme")
+    assert(files["theme.txt"]=="Classic\n","Classic saved")
 end
 
 -- A Track press also sets the game waypoint (GPS route); Hide clears it only while it is ours.
