@@ -162,6 +162,17 @@ return function(place,trial)
         if ok and type(m)=="table" and type(m.layout)=="function" then look=m end
     end
     local ASPECT=16/9
+    -- UI01: Club/theme.txt says Leonida or Classic. Read at most once a second, never per frame.
+    local themeAt,themeNow=-1e9,"Classic"
+    local function themeName()
+        local now=vh.ticks()
+        if now-themeAt>=1000 then
+            themeAt=now
+            local ok,t=pcall(vh.read_file,"theme.txt")
+            themeNow=(ok and type(t)=="string" and t:match("^%s*Leonida")) and "Leonida" or "Classic"
+        end
+        return themeNow
+    end
     -- vh.text_width measures font 0 only, and each call crosses into the game's text code. Results
     -- are kept until the window changes size (a probe once a second). Other fonts are scaled from
     -- font 0 but never below look.WIDE: a system without Bahnschrift (Wine) draws a wider fallback.
@@ -426,8 +437,9 @@ return function(place,trial)
                 local ok,err=pcall(function()
                     look.paint(look.layout(v,{aspect=ASPECT,input=keyboard and "keyboard" or "pad",
                         keys=keyboard and letters or nil,measure=measure,tick=vh.ticks(),wide=gdi or nil,
-                        shop="Tackle & Supply",site=act and act.name or v.title,fixture=trial or nil,
-                        marker=marker()}),vh.draw,ASPECT)
+                        shop=themeName()=="Leonida" and rawget(vh,"club_trip") and "Clubhouse" or "Tackle & Supply",
+                        site=act and act.name or v.title,fixture=trial or nil,
+                        marker=marker(),theme=themeName(),dealer=act and act.id=="port_gellhorn" or nil}),vh.draw,ASPECT)
                 end)
                 timed()
                 if ok then return end

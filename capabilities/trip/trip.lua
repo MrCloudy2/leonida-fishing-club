@@ -504,10 +504,43 @@ end
 -- vh.draw. Positions are fractions of the window; radii and thickness are fractions of its height,
 -- widened by the window's aspect so circles stay round. Colours 0xRRGGBBAA, matching the phone.
 local UI={ar=16/9,at=-1e9}
-local COL={card=0x0A141CE0,edge=0xFFFFFF14,text=0xF2F6F8FF,dim=0x9FB2BCFF,faint=0x5E7380FF,track=0x1E2E38FF,
-    green=0x6EE7A0FF,amber=0xFFC857FF,orange=0xFF9B5BFF,red=0xFF4B4BFF,blue=0x5AB0FFFF,pink=0xFF78BEFF,
-    club=0x6BEBCBFF,market=0xF05270FF,danger=0xFF8028FF,
-    tier={0xB0C0C4FF,0x70E28EFF,0x5CACFFFF,0xC084FFFF,0xFFCA5CFF}}
+-- UI01 themes: Classic is the LOOP2 look unchanged, Leonida the sunset look. COL holds the active
+-- one; Club/theme.txt stores the choice ("Leonida" or "Classic"), shared with the phone and counter.
+local THEMES={
+    Classic={card=0x0A141CE0,edge=0xFFFFFF14,text=0xF2F6F8FF,dim=0x9FB2BCFF,faint=0x5E7380FF,track=0x1E2E38FF,
+        green=0x6EE7A0FF,amber=0xFFC857FF,orange=0xFF9B5BFF,red=0xFF4B4BFF,blue=0x5AB0FFFF,pink=0xFF78BEFF,
+        club=0x6BEBCBFF,market=0xF05270FF,danger=0xFF8028FF,ink=0x0A141CFF,redDim=0xB02828FF,radius=0.012,
+        tier={0xB0C0C4FF,0x70E28EFF,0x5CACFFFF,0xC084FFFF,0xFFCA5CFF}},
+    Leonida={card=0x0A0B18D8,edge=0xFFFFFF1A,text=0xF4F1EAFF,dim=0xCFCDE0FF,faint=0x8E8CA3FF,track=0x22253AFF,
+        green=0x36E2C4FF,amber=0xFFC65CFF,orange=0xFF8A4CFF,red=0xFF3E6CFF,blue=0x5AB0FFFF,pink=0xFF78BEFF,
+        club=0x6FE38AFF,market=0xFF5C93FF,danger=0xFF8A4CFF,ink=0x0A0B18FF,redDim=0x9E2244FF,radius=0.018,
+        tier={0xC9D1E0FF,0x7BE08FFF,0x7DB8FFFF,0xC59BFFFF,0xFFC65CFF}},
+}
+local COL={}
+T.themeName="Classic"
+local function applyTheme(name)
+    if not THEMES[name] then name="Classic" end
+    T.themeName=name
+    for k,v in pairs(THEMES[name]) do COL[k]=v end
+end
+-- Read once at load; a missing or unknown file means a first run: Leonida, written for the phone.
+function T.loadTheme()
+    local ok,text=pcall(vh.read_file,"theme.txt")
+    local name=ok and type(text)=="string" and text:match("^%s*(%a+)") or nil
+    if not THEMES[name] then
+        name="Leonida"
+        pcall(vh.write_file,"theme.txt",name.."\n")
+    end
+    applyTheme(name)
+end
+function T.setTheme(name)
+    if not THEMES[name] or name==T.themeName then return end
+    local ok=pcall(vh.write_file,"theme.txt",name.."\n")
+    applyTheme(name)
+    vh.log("Club theme",name,ok and "saved" or "not saved")
+end
+applyTheme("Classic")
+pcall(T.loadTheme)
 local function aspect(now)
     if now-UI.at<2000 then return end
     UI.at=now
@@ -562,7 +595,7 @@ local function pill(x,y,w,h,c,text,tc,size,font)
     if text then vh.draw.text(text,x+w/2,y+(h-size)/2-size*0.12,size,tc,1,font or 2) end
 end
 local function card(x,y,w,h,accent)
-    rrect(x,y,w,h,0.012,COL.card)
+    rrect(x,y,w,h,COL.radius,COL.card)
     if accent then rrect(x+0.006,y,w-0.012,0.004,0.002,accent) end
 end
 local function mix(a,b,t)   -- blend two 0xRRGGBBAA colours
@@ -900,7 +933,7 @@ function T.around(now)
     if A.lure then
         local chip=lureChip(A.lure)
         local cw=vh.text_width and math.max(0.05,vh.text_width(chip,0.014)*1.05+0.016) or 0.075
-        pill(x+w-cw-0.01,y+0.016,cw,0.022,lc,chip,0x0A141CFF,0.014,2)
+        pill(x+w-cw-0.01,y+0.016,cw,0.022,lc,chip,COL.ink,0.014,2)
     end
     local ty=y+0.052
     local function row(e,label,right,rc,muted)
@@ -982,7 +1015,7 @@ function T.frame()
         local c=o=="landed" and COL.green or COL.red
         local t=o=="landed" and "LANDED" or o=="snapped" and "LINE SNAPPED" or "FISH GOT AWAY"
         local fade=math.min(1,(F.done.until_-now)/600)
-        pill(PX,PY,PW,0.05,mix(c&0xFFFFFF00,c,fade),t,0x0A141CFF,0.03,2)
+        pill(PX,PY,PW,0.05,mix(c&0xFFFFFF00,c,fade),t,COL.ink,0.03,2)
     end
     if not (r and f) then return end
     -- Reel panel: the cue, a tension gauge, fish stamina and how much line is out.
@@ -993,12 +1026,12 @@ function T.frame()
     local snapIn=f.rate and f.rate>0.05 and r.tension>=0.4 and (1-r.tension)/f.rate
     local danger=r.tension>=0.8 or (snapIn and snapIn<1.5)
     local cue,cc
-    if danger then cue,cc="EASE OFF",(now//250)%2==0 and COL.red or 0xB02828FF
+    if danger then cue,cc="EASE OFF",(now//250)%2==0 and COL.red or COL.redDim
     elseif struggle then cue,cc="STOP REELING",COL.orange
     else cue,cc="REEL IN",COL.green end
     local h=0.335
     card(x,y,w,h,cc)
-    pill(x+0.012,y+0.016,w-0.024,0.05,cc,cue,0x0A141CFF,0.032,2)
+    pill(x+0.012,y+0.016,w-0.024,0.05,cc,cue,COL.ink,0.032,2)
     local status=snapIn and ("Line snaps in %.1f s"):format(snapIn) or struggle and "The fish is fighting"
         or ("Calm"..(f.onset and ("  ·  next fight in ~%d s"):format(math.max(0,(f.onset+12000-now)//1000)) or ""))
     vh.draw.text(status,x+w/2,y+0.074,0.0165,danger and COL.red or COL.dim,1,3)
@@ -1110,13 +1143,13 @@ function T.keepTag(key)
     local s=T.lastState
     if not (s and key and T.career) then return nil end
     local now=vh.ticks()
-    if now-tags.at>1000 then tags={at=now} end
+    if now-tags.at>1000 or tags.theme~=T.themeName then tags={at=now,theme=T.themeName} end
     if tags[key]==nil then
         local ok,mode=pcall(keepMode,s,careerState(),key)
         if not ok then tags[key]=false
-        elseif mode=="store" then tags[key]={money(T.price(key,0,true,"club")),0x6BEBCBFF}
-        elseif mode=="poach" then tags[key]={T.career.prohibited[key] and "ENDANGERED" or "POACH",T.career.prohibited[key] and 0xFF8028FF or 0xF05270FF}
-        else tags[key]={"RELEASE",0x5E7380FF} end
+        elseif mode=="store" then tags[key]={money(T.price(key,0,true,"club")),COL.club}
+        elseif mode=="poach" then tags[key]={T.career.prohibited[key] and "ENDANGERED" or "POACH",T.career.prohibited[key] and COL.danger or COL.market}
+        else tags[key]={"RELEASE",COL.faint} end
     end
     local t=tags[key]
     if t then return t[1],t[2] end
@@ -1179,6 +1212,11 @@ function T.debug(parent)
     -- ViceHook 0.18 lists only a mod's first page under Lua mods: link it from the Club page, which
     -- main.lua rebuilds, so the link is added again after every rebuild.
     if parent and parent.link then parent:link("Fishing Debug",debugPage) end
+    -- UI01: the theme switch on the player's Club page (main.lua rebuilds it, so the label follows).
+    if parent and parent.action then
+        local other=T.themeName=="Leonida" and "Classic" or "Leonida"
+        parent:action("Theme: "..T.themeName.."  ·  switch to "..other,function() T.setTheme(other) end)
+    end
 end
 
 -- Phone pages (card format, phone/sdk/lib.rs): every panel is a card that opens into its own page
@@ -1617,6 +1655,11 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     route("dealer9","black market")
     route("home","home pier")
     if target then button("hide","Hide marker",function() go(nil) end,true) end
+    -- UI01: one setting for the look of the phone, both counters and the fishing panels.
+    local otherTheme=T.themeName=="Leonida" and "Classic" or "Leonida"
+    card("gold","theme","Theme",T.themeName)
+    face("Phone, counters and fishing panels")
+    button("theme","Switch to "..otherTheme,function() T.setTheme(otherTheme) end,true)
 
     -- Orders --------------------------------------------------------------------------------
     add("@Orders")

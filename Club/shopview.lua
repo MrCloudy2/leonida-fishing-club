@@ -8,7 +8,8 @@
 -- o = {aspect=16/9, input="pad"|"keyboard", keys={up=,down=,left=,right=,a=,b=} (keyboard),
 --      measure=function(text, size, font) -> width in height units or nil, tick=,
 --      shop="Tackle & Supply", site="Key Lento landing", fixture=true|nil, marker=true|nil,
---      wide=true when fonts 2-4 may be drawn in a wider fallback (measure then includes it too)}
+--      wide=true when fonts 2-4 may be drawn in a wider fallback (measure then includes it too),
+--      theme="Leonida"|"Classic" (UI01, default Classic), dealer=true at the Dealer 9 counter}
 local CREDIT = type(rawget(_G, "vh")) == "table" and rawget(vh, "club_trip") and "UNPAID CASH" or "CLUB CREDIT"
 local V = {VERSION=1}
 
@@ -22,6 +23,33 @@ local C = {
     padA=0x4cc779ff, padB=0xf0645aff, padGrey=0x60798aff, outline=0xffffff38,
 }
 V.C = C
+-- UI01 themes. o.theme == "Leonida" swaps these colours into C for the frame; anything else keeps
+-- the Classic values above unchanged. o.dealer marks the Dealer 9 counter (black market look).
+local CLASSIC = {}
+for k, c in pairs(C) do CLASSIC[k] = c end
+local LEONIDA = {
+    club = {panel=0x0e1022f2, header=0x12152bfa, chip=0x181b33f2, row=0x151830e8, rowFocus=0x262a4cff,
+        tab=0x181b33f2, tabOff=0x0e1022e8, coral=0xff8a4cff, coralDeep=0xff3e8aff, gold=0x6fe38aff,
+        cream=0xf4f1eaff, mint=0x36e2c4ff, mintSoft=0x36e2c4ff, white=0xf4f1eaff, text=0xe6e3ecff,
+        muted=0xa9a7beff, dim=0x6e6c8aff, faint=0x2a2d4aff, warn=0xffb547ff, bad=0xff5c93ff,
+        ok=0x36e2c4ff, navy=0x0e1022ff},
+    dealer = {panel=0x0b0a10f4, header=0x0f0d16fa, chip=0x17131ff2, row=0x141019e8, rowFocus=0x2a1430ff,
+        tab=0x17131ff2, tabOff=0x0b0a10e8, coral=0xff2e88ff, coralDeep=0xff2e88ff, gold=0xffc65cff,
+        cream=0xf2eef4ff, mint=0xff5c9eff, mintSoft=0xff5c9eff, white=0xf2eef4ff, text=0xe8e2eaff,
+        muted=0xa79fb2ff, dim=0x6c6478ff, faint=0x2c2234ff, warn=0xffc65cff, bad=0xff5c93ff,
+        ok=0xffc65cff, navy=0x0b0a10ff},
+}
+V.SUNSET = {0xff3e8aff, 0xff8a4cff, 0xffc65cff}
+local applied
+local function theme(o)
+    local key = (o and o.theme == "Leonida") and (o.dealer and "dealer" or "club") or "classic"
+    if key == applied then return key end
+    applied = key
+    for k, c in pairs(CLASSIC) do C[k] = c end
+    if key ~= "classic" then for k, c in pairs(LEONIDA[key]) do C[k] = c end end
+    return key
+end
+V.theme = theme
 local F = {body=0, bold=2, semi=3, light=4}
 V.F = F
 
@@ -248,11 +276,38 @@ end
 local function header(cv, o, y)
     local x, w, h = G.x, G.w, G.header
     cv.rect(x, y, w, h, C.header)
-    cv.rect(x, y, 0.007, h, C.coral)
-    sun(cv, x+0.052, y+0.052, 0.026)
-    cv.text((o.shop or "Tackle & Supply"):upper(), x+0.095, y+0.009, 0.040, C.white, 0, F.bold, w-0.30)
-    cv.text(((o.site or "Club counter").."  ·  Fishing Club counter"):upper(), x+0.096, y+0.058, 0.0185,
-        C.mintSoft, 0, F.semi, w-0.30)
+    local leonida = o.theme == "Leonida"
+    if leonida then
+        -- Sunset stripe along the top instead of the coral side bar.
+        for i, c in ipairs(V.SUNSET) do cv.rect(x+(i-1)*w/3, y, w/3, 0.005, c) end
+    else
+        cv.rect(x, y, 0.007, h, C.coral)
+    end
+    if leonida and o.dealer then
+        -- Dealer 9: an outlined "9" badge and a hazard band under the header.
+        local s = 0.066
+        cv.frame(x+0.02, y+0.011, s, s, C.coral, 0.004)
+        cv.mid("9", x+0.02+s/2, y+0.011, s, 0.052, C.coral, 1, F.bold)
+        local by, bh, step = y+h, 0.006, 0.024
+        local bx = x
+        while bx < x+w-step/2 do
+            cv.poly({bx, by+bh, bx+step*0.5, by, bx+step*0.5+0.012, by, bx+0.012, by+bh}, C.coralDeep)
+            bx = bx+step
+        end
+    else
+        sun(cv, x+0.052, y+0.052, 0.026)
+    end
+    local title = o.shop or "Tackle & Supply"
+    local sub = ((o.site or "Club counter").."  ·  Fishing Club counter"):upper()
+    if leonida and o.dealer then title, sub = "Dealer 9", "BLACK MARKET  ·  "..(o.site or "Port Gellhorn"):upper() end
+    cv.text(title:upper(), x+0.095, y+0.009, 0.040, C.white, 0, F.bold, w-0.30)
+    cv.text(sub, x+0.096, y+0.058, 0.0185, C.mintSoft, 0, F.semi, w-0.30)
+    if leonida and o.dealer then
+        local stamp = "OFF THE BOOKS"
+        local sw = cv.width(stamp, 0.018, F.bold)+0.024
+        cv.frame(x+w-sw-0.02, y+0.048, sw, 0.03, C.coral, 0.002)
+        cv.mid(stamp, x+w-sw/2-0.02, y+0.048, 0.03, 0.018, C.coral, 1, F.bold)
+    end
     if o.fixture then
         local label = "TEST FIXTURE"
         local tw = cv.width(label, 0.017, F.bold)+0.02
@@ -720,6 +775,7 @@ end
 -- Builds the command list for one frame of the counter view.
 function V.layout(v, o)
     o = o or {}
+    theme(o)
     local cv = canvas(o)
     if type(v) ~= "table" then return cv.out end
     if v.screen == "closed" then
