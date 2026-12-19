@@ -38,7 +38,8 @@ bool supported() {
     return true;
 }
 template<class T> T at(Bytes base,unsigned offset) { T v; std::memcpy(&v,base+offset,sizeof v); return v; }
-struct Row { int phase=-1; unsigned rod=0; float tension=NAN,pull=NAN,f9c=NAN,line=NAN,input=NAN,peak=-1; int lx=0,ly=0,rt=0; };
+struct Row { int phase=-1; unsigned rod=0; float tension=NAN,pull=NAN,f9c=NAN,line=NAN,input=NAN,peak=-1; int lx=0,ly=0,rt=0;
+             unsigned lureMode=2; uint64_t lureKey=0; };
 // Per hooked fight, for the snap log: tension-seconds, seconds above the 0.5 shake mark.
 struct Strain { uint64_t last; double area,over; float peak; int phase; } strain{};
 bool sample(Row& r) {
@@ -61,6 +62,10 @@ bool sample(Row& r) {
         r.tension=at<float>(rod,0x98);
         r.f9c=at<float>(rod,0x9c);
         r.line=reinterpret_cast<float(*)(unsigned)>(uintptr_t(image)+0x2553d60)(at<unsigned>(rod,0x54));
+        // Equipped lure (static research, captures only): the fishing program applies the lure to
+        // the rod as mode +0x30 and a 64-bit key, +0x38 for mode 0 (the six lures), +0x40 for mode 1.
+        r.lureMode=at<unsigned>(rod,0x30);
+        if(r.lureMode<=1) r.lureKey=at<uint64_t>(rod,r.lureMode?0x40:0x38);
     } __except(EXCEPTION_EXECUTE_HANDLER) { fault=true; return false; }
     alignas(16) float out[4]={NAN};
     nativeInit(0x790A5E6474E3089Full);   // _GET_FISHING_REEL_INPUT (player, float*)
@@ -156,9 +161,14 @@ void tick() {
         if(bits) r.peak=snap::asFloat(bits);
         probe(r,now);
     }
-    char line[256];
-    snprintf(line,sizeof line,"%llu %llu %d %u %.3f %.4f %.4f %.3f %.3f %.3f %d %d %d\n",tripClose::session,now,
-             r.phase,r.rod,r.tension,r.pull,r.f9c,r.line,r.input,r.peak,r.lx,r.ly,r.rt);
+    static unsigned lastMode=~0u; static uint64_t lastKey;
+    if(r.phase>=8 && (r.lureMode!=lastMode || r.lureKey!=lastKey)) {
+        lastMode=r.lureMode; lastKey=r.lureKey;
+        vhLog("Trip lure on rod: mode %u key %016llX",r.lureMode,(unsigned long long)r.lureKey);
+    }
+    char line[288];
+    snprintf(line,sizeof line,"%llu %llu %d %u %.3f %.4f %.4f %.3f %.3f %.3f %d %d %d %u %016llX\n",tripClose::session,now,
+             r.phase,r.rod,r.tension,r.pull,r.f9c,r.line,r.input,r.peak,r.lx,r.ly,r.rt,r.lureMode,(unsigned long long)r.lureKey);
     const bool active=r.phase>=7 && r.phase<=13;
     if(active) lastFight=now;
     if(active || now-lastFight<3000) {

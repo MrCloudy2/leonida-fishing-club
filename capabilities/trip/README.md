@@ -37,6 +37,13 @@ manifest before first use. Relaunch the same sibling without restaging to retain
 3. Fish normally. The native catch prompt shows **Store** when the Club can keep the fish (A or X stores it for
    the club), **Poach** when only the black market takes it (endangered, or no licence or tag for it) and nothing
    when it cannot be kept at all. B releases. The Overview offers the same choice for 90 seconds.
+   While the lure is out, the **Biting here** panel (upper right, clear of the game's control prompts) shows the
+   lure on the rod as a chip (blue saltwater, green freshwater, pink candy), the fish that spawned around it and
+   what else that lure can catch here, each with its club price, Poach or Release. Hooked, the **reel panel**
+   shows the cue (Reel in / Stop reeling / Ease off), a tension gauge with the snap zone, fish stamina and the
+   line out with the fish closing on the rod. The lure is read from the rod (`fight.inc`: rod `+0x30` mode,
+   `+0x38` key for the six lures, from static research); without it the panel falls back to the lure class
+   of the fish spawning around the cast.
 4. Walk up to a buyer and open with D-pad Right. The Clubhouse buys club fish, Dealer 9 poached fish. Mark,
    Sell, wait for the confirm delay, A confirms. The confirm card lists the fish that count toward an order, the
    completion bonus, any saved purchase it pays and what goes into the wallet. Payment follows automatically.

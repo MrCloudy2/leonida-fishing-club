@@ -12,6 +12,7 @@ local files,now,pad,frame,callbacks,texts,logs,writes,adds,removes,styles,native
 local pos   -- {x,y,z,h (degrees), water}
 local mission,spawns=false,0
 local waypoint   -- the player's map waypoint {x,y}
+local drawn={}   -- overlay texts drawn this frame
 local cash,lures,claims=1000,0,0
 pages={}
 local function launch(session)
@@ -40,6 +41,7 @@ local function launch(session)
             mouse=function() return {x=0,y=0} end,pad=function() return pad end,
             key_down=function() return false end,key_pressed=function() return false end,block_input=function() end,
             text_width=function(t,size) return #t*size*0.3 end,
+            screen=function() return 1920,1080 end,
             spawn_vehicle=function(key) assert(key==0x1894B0C683E7E218 or key==0x5D1); spawns=spawns+1; return key==0x5D1 and 1002 or 1001 end,
             model_key=function(e) return e==1002 and 0x5D1 or 0x1894B0C683E7E218 end,
             find_model=function(n) assert(n=="dinghy"); return 0x5D1,"vehicle" end,
@@ -53,8 +55,9 @@ local function launch(session)
             end,
             marker_remove=function() removes=removes+1; return true end,
             ui={window=function(t,_,_,_,d) texts[#texts+1]=t; d() end,label=function(t) texts[#texts+1]=t end,focus=function() end},
-            draw={rect=function() end,line=function() end,poly=function() end,
-                text=function(t) texts[#texts+1]=t end},
+            draw={rect=function() end,line=function() end,outline=function() end,
+                poly=function(p) assert(#p>=6 and #p%2==0 and #p<=128,"poly points") end,
+                text=function(t) texts[#texts+1]=t; drawn[#drawn+1]=t end},
             native=function(n,a,b,c,d)
                 -- The player's waypoint (navigation): set, read and cleared by the phone's Track buttons.
                 if n=="TASK::_0x43D5F41AED047FF0" then assert(math.type(a)=="float" and d==0); waypoint={x=a,y=b}; return end
@@ -233,6 +236,30 @@ dbg.actions[1].fn();assert(#dbg.actions>4 and logged("Fishing Debug enabled"))
 for _,a in ipairs(dbg.actions) do if a.label:match("^Spawn Dinghy") then a.fn() end end
 assert(spawns==1 and logged("Trip fast boat Dinghy 1002"))
 dbg.actions[1].fn();assert(#dbg.actions==1)
+
+-- Bite panel (lure out, phase 8) and reel panel (fight, phase 9), drawn in the upper right.
+do
+    local function fight(phase,tension,line)
+        files["fight.txt"]=("%s %d %d 0 %.3f 0.2 0 %.1f 0.5 -1.000 0 0 0 0 90199B638F00EACB\n"):format(vh.session(),now,phase,tension,line)
+    end
+    local function drawnText() return table.concat(drawn," | ") end
+    local parrot="55583DCC6F7F4F4D"
+    fight(8,0,0)
+    files["spawns.txt"]=("%s %d %s %f %f\n"):format(vh.session(),now,parrot,pos.x+5,pos.y+5):rep(2)
+    for _=1,15 do drawn={}; fight(8,0,0); tick(nil,100) end
+    local t=drawnText()
+    assert(t:find("BITING HERE",1,true) and t:find("AROUND YOUR LURE",1,true),t)
+    assert(t:find("Stoplight Parrotfish",1,true) and t:find("SMALL  ·  SALT",1,true),t)
+    assert(t:find("$",1,true),"club price tag: "..t)
+    assert(logged("Trip: lure Small saltwater (rod)"),"lure read from the rod")
+    assert(not t:find("SWITCH LURE",1,true),"other lures are not listed")
+    for k=1,10 do drawn={}; fight(9,0.1*k,20-k); tick(nil,60) end
+    t=drawnText()
+    assert(t:find("LINE TENSION",1,true) and t:find("FISH STAMINA",1,true) and t:find("LINE OUT",1,true),t)
+    assert(t:find("EASE OFF",1,true) or t:find("REEL IN",1,true),t)
+    assert(not logged("Trip fight readout stopped"),"overlay error")
+    files["fight.txt"]=nil;files["spawns.txt"]=nil;tick(nil,1200)
+end
 
 -- A Track press also sets the game waypoint (GPS route); Hide clears it only while it is ours.
 press("go_shop")

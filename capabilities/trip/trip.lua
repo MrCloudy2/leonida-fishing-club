@@ -472,12 +472,18 @@ end
 -- reached 1.000, after climbing ~0.3/s while reeling flat out into a struggle. One earlier
 -- break at 0.47 is unexplained (a second rule, or a spike between samples).
 local F={next=0}
+-- The lure on the rod (fight.inc: rod mode +0x30, key +0x38), named as the guide names lure classes.
+local LURE_KEYS={["90199B638F00EACB"]="Small saltwater",["BCB496219FFA23DF"]="Medium saltwater",
+    ["F60339BB710DD614"]="Large saltwater",["F353E14184C0EBA0"]="Small freshwater",
+    ["FCC08681A5D84ECF"]="Medium freshwater",["8584D530592FA01F"]="Candy Cane"}
 local function fightRead(now)
     local text=vh.read_file("fight.txt") or ""
     local run,ms,phase,rod,tension,pull,_,line,input=text:match("^(%d+) (%d+) (%-?%d+) (%d+) (%S+) (%S+) (%S+) (%S+) (%S+)[^\n]*\n")
     if run~=session or now-tonumber(ms)>1000 then return nil end
+    local mode,key=text:match("^[^\n]* (%d+) (%x+)\n")
     return {ms=tonumber(ms),phase=tonumber(phase),rod=tonumber(rod),tension=tonumber(tension) or 0,
-        pull=tonumber(pull) or 0,line=tonumber(line),input=tonumber(input) or 0}
+        pull=tonumber(pull) or 0,line=tonumber(line),input=tonumber(input) or 0,
+        lure=mode=="0" and key and #key==16 and LURE_KEYS[key:upper()] or nil}
 end
 local function fightLog(f,outcome)
     local old=vh.read_file("fights.txt") or ""
@@ -494,10 +500,103 @@ local function fightLog(f,outcome)
             tonumber(h) or -1,tonumber(m) or -1,pos.x,pos.y))
     end
 end
-local function bar(x,y,w,h,v,color,mark)
-    vh.draw.rect(x,y,w,h,0x00000088)
-    vh.draw.rect(x,y,w*math.max(0,math.min(1,v)),h,color)
-    if mark then vh.draw.rect(x+w*mark-0.001,y-0.003,0.002,h+0.006,0xFFFFFFFF) end
+-- Overlay kit for the bite and reel panels: rounded cards, pills, arcs and a fish glyph drawn with
+-- vh.draw. Positions are fractions of the window; radii and thickness are fractions of its height,
+-- widened by the window's aspect so circles stay round. Colours 0xRRGGBBAA, matching the phone.
+local UI={ar=16/9,at=-1e9}
+local COL={card=0x0A141CE0,edge=0xFFFFFF14,text=0xF2F6F8FF,dim=0x9FB2BCFF,faint=0x5E7380FF,track=0x1E2E38FF,
+    green=0x6EE7A0FF,amber=0xFFC857FF,orange=0xFF9B5BFF,red=0xFF4B4BFF,blue=0x5AB0FFFF,pink=0xFF78BEFF,
+    club=0x6BEBCBFF,market=0xF05270FF,danger=0xFF8028FF,
+    tier={0xB0C0C4FF,0x70E28EFF,0x5CACFFFF,0xC084FFFF,0xFFCA5CFF}}
+local function aspect(now)
+    if now-UI.at<2000 then return end
+    UI.at=now
+    local w,h=vh.screen and vh.screen()
+    if w and h and h>0 then UI.ar=w/h end
+end
+local function arcPts(cx,cy,r,a0,a1,n)
+    local pts={}
+    for i=0,n do
+        local a=a0+(a1-a0)*i/n
+        pts[#pts+1]=cx+math.cos(a)*r/UI.ar; pts[#pts+1]=cy-math.sin(a)*r
+    end
+    return pts
+end
+local function rrect(x,y,w,h,r,c)
+    r=math.min(r,h/2,w*UI.ar/2)
+    local rx=r/UI.ar
+    vh.draw.rect(x+rx,y,w-2*rx,h,c)
+    if h>2*r then
+        vh.draw.rect(x,y+r,rx,h-2*r,c)
+        vh.draw.rect(x+w-rx,y+r,rx,h-2*r,c)
+    end
+    for _,k in ipairs({{x+rx,y+r,math.pi/2},{x+w-rx,y+r,0},{x+w-rx,y+h-r,-math.pi/2},{x+rx,y+h-r,math.pi}}) do
+        local pts={k[1],k[2]}
+        for _,v in ipairs(arcPts(k[1],k[2],r,k[3],k[3]+math.pi/2,5)) do pts[#pts+1]=v end
+        vh.draw.poly(pts,c)
+    end
+end
+-- A ring segment from angle a0 to a1 (radians, 0 = right, counter-clockwise).
+local function arc(cx,cy,r,thick,a0,a1,c)
+    local n=math.max(2,math.ceil(math.abs(a1-a0)/0.12))
+    for i=0,n-1 do
+        local t0,t1=a0+(a1-a0)*i/n,a0+(a1-a0)*(i+1)/n
+        local ro,ri=r,r-thick
+        vh.draw.poly({cx+math.cos(t0)*ro/UI.ar,cy-math.sin(t0)*ro,cx+math.cos(t1)*ro/UI.ar,cy-math.sin(t1)*ro,
+            cx+math.cos(t1)*ri/UI.ar,cy-math.sin(t1)*ri,cx+math.cos(t0)*ri/UI.ar,cy-math.sin(t0)*ri},c)
+    end
+end
+local function dot(cx,cy,r,c)
+    local pts=arcPts(cx,cy,r,0,2*math.pi,14); pts[#pts-1],pts[#pts]=nil,nil
+    vh.draw.poly(pts,c)
+end
+-- A small fish facing left (toward the rod), centred on cx,cy, h tall.
+local function fishGlyph(cx,cy,h,c)
+    local u=h/UI.ar
+    vh.draw.poly({cx-1.1*u,cy, cx-0.5*u,cy-0.42*h, cx+0.5*u,cy-0.32*h, cx+0.9*u,cy,
+        cx+0.5*u,cy+0.32*h, cx-0.5*u,cy+0.42*h},c)
+    vh.draw.poly({cx+0.8*u,cy, cx+1.4*u,cy-0.45*h, cx+1.4*u,cy+0.45*h},c)
+end
+local function pill(x,y,w,h,c,text,tc,size,font)
+    rrect(x,y,w,h,h/2,c)
+    if text then vh.draw.text(text,x+w/2,y+(h-size)/2-size*0.12,size,tc,1,font or 2) end
+end
+local function card(x,y,w,h,accent)
+    rrect(x,y,w,h,0.012,COL.card)
+    if accent then rrect(x+0.006,y,w-0.012,0.004,0.002,accent) end
+end
+local function mix(a,b,t)   -- blend two 0xRRGGBBAA colours
+    local out=0
+    for sh=24,0,-8 do
+        local ca,cb=(a>>sh)&255,(b>>sh)&255
+        out=out|(math.floor(ca+(cb-ca)*t+0.5)<<sh)
+    end
+    return out
+end
+-- Panel column: the upper right, clear of the game's control prompts at the bottom.
+local PX,PY,PW=0.772,0.15,0.205
+-- Lure classes as the guide names them: "Small saltwater", "Small or large saltwater*", "Candy Cane".
+local function lureKind(l)
+    l=(l or ""):lower()
+    if l:find("candy") then return "candy" elseif l:find("fresh") then return "fresh" else return "salt" end
+end
+local function lureColour(l) local k=lureKind(l); return k=="candy" and COL.pink or k=="fresh" and COL.green or COL.blue end
+local function lureFits(fish,mine)
+    if not fish or not mine then return false end
+    if fish==mine then return true end
+    local f,m=fish:lower(),mine:lower()
+    if lureKind(f)~=lureKind(m) then return false end
+    for _,size in ipairs({"small","medium","large"}) do
+        if m:find(size) and f:find(size) then return true end
+    end
+    return false
+end
+T.lureFits=lureFits
+local function lureChip(l)
+    local k=lureKind(l)
+    if k=="candy" then return "CANDY" end
+    local size=(l or ""):lower():match("^(%a+)") or ""
+    return size:upper().."  ·  "..(k=="fresh" and "FRESH" or "SALT")
 end
 -- What can bite here. The fishing script does not pick species from a table: it looks at the
 -- ambient fish already swimming near the lure (GET_ENTITY_MODEL) and spawns more of those whose
@@ -737,12 +836,17 @@ function T.around(now)
             end
         end
         table.sort(order,function(a,b) return counts[a]>counts[b] end)
-        A.lure=nil
-        for lure,n in pairs(classes) do if not A.lure or n>classes[A.lure] then A.lure=lure end end
+        -- The lure on the rod when the readout has it, else the lure class most fish around it share.
+        local was=A.lure
+        A.lure,A.sure=F.r and F.r.lure,F.r and F.r.lure~=nil
+        if not A.lure then
+            for lure,n in pairs(classes) do if not A.lure or n>classes[A.lure] then A.lure=lure end end
+        end
+        if A.lure and A.lure~=was then vh.log("Trip: lure",A.lure,A.sure and "(rod)" or "(spawns)") end
         A.bite={}
         for i=1,math.min(5,#order) do
             local key=order[i]
-            A.bite[i]={name=cat.fish[key],count=counts[key]}
+            A.bite[i]={key=key,name=cat.fish[key],count=counts[key],tier=T.info and T.info.TIERS[cat.fish[key]] or 1}
         end
         -- Ambient fish nearby of another lure class, one line per species.
         A.other={}
@@ -770,7 +874,7 @@ function T.around(now)
                 local g=cat.guide[key]
                 if cat.fish[key] and g and not shown[cat.fish[key]] then
                     -- Under half a dedicated spawner: a member of a mixed set, seldom seen.
-                    A.map[#A.map+1]={name=cat.fish[key],lure=g.lure,mine=g.lure==A.lure,score=score,rare=score<0.5}
+                    A.map[#A.map+1]={key=key,name=cat.fish[key],lure=g.lure,mine=lureFits(g.lure,A.lure),score=score,rare=score<0.5,tier=T.info and T.info.TIERS[cat.fish[key]] or 1}
                 end
             end
             -- Common before rare, then your lure first, then the most likely.
@@ -782,36 +886,47 @@ function T.around(now)
             while #A.map>6 do table.remove(A.map) end
         end
     end
-    local x,y,w=0.715,0.56,0.25
-    local rows=math.max(1,#A.bite)+(#A.other>0 and #A.other+1 or 0)+(#A.map>0 and #A.map+1 or 0)
-    vh.draw.rect(x-0.01,y-0.01,w+0.02,0.05+0.03*rows,0x0B1A24CC)
-    vh.draw.text("BITING ON YOUR LURE",x,y,0.02,0x6EE7A0FF,0,2)
-    if A.lure then vh.draw.text(A.lure,x+w,y+0.003,0.015,0xA9BAC4FF,2,3) end
-    local ty=y+0.005
-    if #A.bite==0 then
+    -- Draw: what spawned around the lure, then what else this lure can catch here.
+    aspect(now)
+    local x,y,w=PX,PY,PW
+    local catch={}
+    for _,e in ipairs(A.map) do if e.mine then catch[#catch+1]=e end end
+    while #catch>5 do table.remove(catch) end
+    local rows=math.max(1,#A.bite)+(#catch>0 and #catch or 0)
+    local h=0.072+rows*0.03+(#catch>0 and 0.034 or 0)
+    local lc=A.lure and lureColour(A.lure) or COL.faint
+    card(x,y,w,h,lc)
+    vh.draw.text("BITING HERE",x+0.012,y+0.016,0.021,COL.text,0,2)
+    if A.lure then
+        local chip=lureChip(A.lure)
+        local cw=vh.text_width and math.max(0.05,vh.text_width(chip,0.014)*1.05+0.016) or 0.075
+        pill(x+w-cw-0.01,y+0.016,cw,0.022,lc,chip,0x0A141CFF,0.014,2)
+    end
+    local ty=y+0.052
+    local function row(e,label,right,rc,muted)
+        dot(x+0.017,ty+0.011,0.0045,muted and COL.faint or COL.tier[e.tier or 1])
+        vh.draw.text(label,x+0.027,ty,0.0175,muted and COL.dim or COL.text,0,3)
+        if right then vh.draw.text(right,x+w-0.012,ty+0.001,0.0155,rc or COL.dim,2,2) end
         ty=ty+0.03
-        vh.draw.text("No fish spawned yet, wait a few seconds",x,ty,0.016,0xD7E3EAFF,0,3)
+    end
+    vh.draw.text("AROUND YOUR LURE",x+0.012,ty,0.0135,COL.faint,0,2)
+    ty=ty+0.022
+    if #A.bite==0 then
+        local dots=("."):rep((now//400)%4)
+        vh.draw.text("Fish are gathering"..dots,x+0.027,ty,0.0175,COL.dim,0,3)
+        ty=ty+0.03
     end
     for _,e in ipairs(A.bite) do
-        ty=ty+0.03
-        vh.draw.text(("%dx  %s"):format(e.count,e.name),x,ty,0.017,0xFFFFFFFF,0,3)
+        local tag,tc=T.keepTag and T.keepTag(e.key)
+        row(e,(e.count>1 and (e.count.."×  ") or "")..e.name,tag,tc)
     end
-    if #A.other>0 then
-        ty=ty+0.035
-        vh.draw.text("ALSO HERE, SWITCH LURE",x,ty,0.016,0xF2C14EFF,0,2)
-        for _,e in ipairs(A.other) do
-            ty=ty+0.03
-            vh.draw.text(e.name,x,ty,0.016,0xD7E3EAFF,0,3)
-            vh.draw.text(e.lure,x+w,ty,0.015,0xA9BAC4FF,2,3)
-        end
-    end
-    if #A.map>0 then
-        ty=ty+0.035
-        vh.draw.text("SPAWN MAP HERE",x,ty,0.016,0x7FC8F8FF,0,2)
-        for _,e in ipairs(A.map) do
-            ty=ty+0.03
-            vh.draw.text(e.rare and e.name.." (rare)" or e.name,x,ty,0.016,e.rare and 0x8EA3B0FF or e.mine and 0xFFFFFFFF or 0xD7E3EAFF,0,3)
-            vh.draw.text(e.mine and "your lure" or e.lure,x+w,ty,0.015,e.mine and not e.rare and 0x6EE7A0FF or 0xA9BAC4FF,2,3)
+    if #catch>0 then
+        ty=ty+0.006
+        vh.draw.text("THIS LURE CAN ALSO CATCH",x+0.012,ty,0.0135,COL.faint,0,2)
+        ty=ty+0.022
+        for _,e in ipairs(catch) do
+            local tag,tc=T.keepTag and T.keepTag(e.key)
+            row(e,e.name..(e.rare and "  (rare)" or ""),tag,tc,e.rare)
         end
     end
 end
@@ -861,36 +976,73 @@ function T.frame()
     end
     local r,f=F.r,F.fight
     if r and r.phase==8 and not f then T.around(now) end
+    aspect(now)
     if F.done and now<F.done.until_ and not f then
         local o=F.done.outcome
-        vh.draw.text(o=="landed" and "LANDED" or o=="snapped" and "LINE SNAPPED" or "FISH GOT AWAY",0.84,0.70,0.04,
-            o=="landed" and 0x6EE7A0FF or 0xFF6B6BFF,1,2)
+        local c=o=="landed" and COL.green or COL.red
+        local t=o=="landed" and "LANDED" or o=="snapped" and "LINE SNAPPED" or "FISH GOT AWAY"
+        local fade=math.min(1,(F.done.until_-now)/600)
+        pill(PX,PY,PW,0.05,mix(c&0xFFFFFF00,c,fade),t,0x0A141CFF,0.03,2)
     end
     if not (r and f) then return end
-    local x,y,w=0.715,0.60,0.25
-    vh.draw.rect(x-0.01,y-0.01,w+0.02,0.235,0x0B1A24CC)
+    -- Reel panel: the cue, a tension gauge, fish stamina and how much line is out.
+    local x,y,w=PX,PY,PW
     local struggle=r.rod&8~=0
-    local cue,color
     -- Owner play and logs: struggles every ~11.7 s, ~5 s long. The one break came while reeling
     -- through most of a struggle at only 0.43 tension, so the cue follows the struggle, not tension.
     local snapIn=f.rate and f.rate>0.05 and r.tension>=0.4 and (1-r.tension)/f.rate
-    if r.tension>=0.8 or (snapIn and snapIn<1.5) then cue,color=(now//250)%2==0 and "EASE OFF!" or "",0xFF3B3BFF
-    elseif struggle then cue,color="STOP REELING",0xFF6B6BFF
-    else cue,color="REEL",0x6EE7A0FF end
-    vh.draw.text(cue,x+w/2,y,0.045,color,1,2)
-    vh.draw.text(snapIn and ("Line snaps in ~%.1fs"):format(snapIn) or struggle and "Fish is fighting" or ("Calm"..(f.onset and (" / next fight ~%ds"):format(math.max(0,(f.onset+12000-now)//1000)) or "")),
-        x+w/2,y+0.05,0.019,0xD7E3EAFF,1,3)
-    vh.draw.text("LINE TENSION  (snaps at 100%)",x,y+0.08,0.016,0xA9BAC4FF,0,3)
-    bar(x,y+0.102,w,0.016,r.tension,r.tension>=0.8 and 0xFF3B3BFF or r.tension>=0.5 and 0xFF9B5BFF or r.tension>=0.3 and 0xFFC857FF or 0x6EE7A0FF,0.8)
-    vh.draw.text(("%d%%"):format(math.floor(r.tension*100+0.5)),x+w,y+0.08,0.016,0xFFFFFFFF,2,3)
+    local danger=r.tension>=0.8 or (snapIn and snapIn<1.5)
+    local cue,cc
+    if danger then cue,cc="EASE OFF",(now//250)%2==0 and COL.red or 0xB02828FF
+    elseif struggle then cue,cc="STOP REELING",COL.orange
+    else cue,cc="REEL IN",COL.green end
+    local h=0.335
+    card(x,y,w,h,cc)
+    pill(x+0.012,y+0.016,w-0.024,0.05,cc,cue,0x0A141CFF,0.032,2)
+    local status=snapIn and ("Line snaps in %.1f s"):format(snapIn) or struggle and "The fish is fighting"
+        or ("Calm"..(f.onset and ("  ·  next fight in ~%d s"):format(math.max(0,(f.onset+12000-now)//1000)) or ""))
+    vh.draw.text(status,x+w/2,y+0.074,0.0165,danger and COL.red or COL.dim,1,3)
+    -- Tension gauge: a half ring from slack (left) to snap (right), red past 80 %.
+    local t=math.max(0,math.min(1,r.tension))
+    local gx,gy,gr,gt=x+w/2,y+0.19,0.075,0.016
+    local A0,A1=math.pi,0
+    local function at(v) return A0+(A1-A0)*v end
+    arc(gx,gy,gr,gt,at(0),at(0.5),mix(COL.track,COL.green,0.25))
+    arc(gx,gy,gr,gt,at(0.5),at(0.8),mix(COL.track,COL.amber,0.25))
+    arc(gx,gy,gr,gt,at(0.8),at(1),mix(COL.track,COL.red,0.35))
+    local tc=t>=0.8 and COL.red or t>=0.5 and COL.orange or t>=0.3 and COL.amber or COL.green
+    if t>0.005 then arc(gx,gy,gr,gt,at(0),at(t),tc) end
+    local na=at(t)
+    vh.draw.line(gx,gy,gx+math.cos(na)*(gr-gt*0.3)/UI.ar,gy-math.sin(na)*(gr-gt*0.3),0.004,COL.text)
+    dot(gx,gy,0.006,COL.text)
+    vh.draw.text(("%d%%"):format(math.floor(t*100+0.5)),gx,gy-0.058,0.03,tc,1,2)
+    vh.draw.text("LINE TENSION",gx,gy+0.008,0.013,COL.faint,1,2)
+    vh.draw.text("slack",gx-gr/UI.ar,gy+0.008,0.012,COL.faint,1,3)
+    vh.draw.text("snap",gx+gr/UI.ar,gy+0.008,0.012,COL.faint,1,3)
+    -- Fish stamina: ten cells, from the pull of the latest fight against the first.
     local energy=f.firstPull and f.firstPull>0 and (f.peak and f.bursts>1 and f.peak/f.firstPull or 1) or 1
-    vh.draw.text("FISH ENERGY",x,y+0.128,0.016,0xA9BAC4FF,0,3)
-    bar(x,y+0.15,w,0.016,energy,0x5AB0FFFF)
-    vh.draw.text(("%d%%  /  fight %d"):format(math.floor(energy*100+0.5),f.bursts),x+w,y+0.128,0.016,0xFFFFFFFF,2,3)
-    vh.draw.text("LINE OUT",x,y+0.176,0.016,0xA9BAC4FF,0,3)
-    local progress=f.line0 and f.line0>0 and r.line and r.line/f.line0 or 0
-    bar(x,y+0.198,w,0.016,progress,0xC9A7FFFF)
-    vh.draw.text(r.line and ("%.1f"):format(r.line) or "?",x+w,y+0.176,0.016,0xFFFFFFFF,2,3)
+    energy=math.max(0,math.min(1,energy))
+    local sy=y+0.228
+    vh.draw.text("FISH STAMINA",x+0.012,sy,0.0135,COL.faint,0,2)
+    vh.draw.text(f.bursts>0 and (f.bursts==1 and "1 fight" or f.bursts.." fights") or "",x+w-0.012,sy,0.0135,COL.dim,2,2)
+    local cells,gap=10,0.003
+    local cw=(w-0.024-gap*(cells-1))/cells
+    local lit=math.ceil(energy*cells-0.001)
+    for k=1,cells do
+        rrect(x+0.012+(k-1)*(cw+gap),sy+0.022,cw,0.012,0.004,k<=lit and (struggle and COL.orange or COL.blue) or COL.track)
+    end
+    -- Line out: the fish swims toward the rod as you reel.
+    local ly=y+0.275
+    vh.draw.text("LINE OUT",x+0.012,ly,0.0135,COL.faint,0,2)
+    vh.draw.text(r.line and ("%.1f m"):format(r.line) or "?",x+w-0.012,ly,0.0135,COL.text,2,2)
+    local left,right=x+0.03,x+w-0.03
+    local frac=f.line0 and f.line0>0 and r.line and math.max(0,math.min(1,r.line/f.line0)) or 1
+    local fx=left+(right-left)*frac
+    local my=ly+0.034
+    vh.draw.line(left,my,right,my,0.002,COL.track)
+    vh.draw.line(left,my,fx,my,0.003,mix(COL.dim,tc,0.5))
+    vh.draw.line(left-0.008,my-0.012,left-0.008,my+0.012,0.004,COL.dim)   -- the rod tip
+    fishGlyph(fx+0.004,my,0.016,struggle and COL.orange or COL.text)
 end
 -- Share the phone's single-use choices. Never suppress the game's throw-back button.
 local quick
@@ -950,6 +1102,24 @@ local function keepMode(s,st,key)
     local okD,dealerWhy=T.career:keep(T.career:parse(T.career:lines(st)),key,false,ctx)
     if okD then return "poach",legalWhy end
     return nil,legalWhy,dealerWhy
+end
+-- The bite panel's tag per species: the club price when it may be stored, Poach when only the black
+-- market takes it, Release otherwise. Uses the last phone state; refreshed at most once a second.
+local tags={at=-1e9}
+function T.keepTag(key)
+    local s=T.lastState
+    if not (s and key and T.career) then return nil end
+    local now=vh.ticks()
+    if now-tags.at>1000 then tags={at=now} end
+    if tags[key]==nil then
+        local ok,mode=pcall(keepMode,s,careerState(),key)
+        if not ok then tags[key]=false
+        elseif mode=="store" then tags[key]={money(T.price(key,0,true,"club")),0x6BEBCBFF}
+        elseif mode=="poach" then tags[key]={T.career.prohibited[key] and "ENDANGERED" or "POACH",T.career.prohibited[key] and 0xFF8028FF or 0xF05270FF}
+        else tags[key]={"RELEASE",0x5E7380FF} end
+    end
+    local t=tags[key]
+    if t then return t[1],t[2] end
 end
 -- The game's Store prompt says Poach for an illegal keep: our own text label (ViceHook 0.16+).
 local poachLabel
@@ -1243,6 +1413,7 @@ end
 
 function T.phone(view,offer,minute,add,button,change,consume,payout)
     local s=view.state
+    T.lastState=s
     local st=careerState()
     local rank=st.rankNow
     local R=Career.RANKS[rank]
