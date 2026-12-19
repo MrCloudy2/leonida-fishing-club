@@ -357,10 +357,82 @@ pub mod registry {
 }
 
 /// The text view format shared with apps.rs, without app-specific layouts.
+///
+/// Card grammar (format 3, inside any tab): `*style|key|title|badge` starts a selectable card.
+/// After it, `:text` lines are the card face shown in the list, `!id|label` (or `!+id|label` for
+/// a single-press action, `!|label|reason` for a disabled one) are the actions on the card's
+/// own page, and every other line is a row of that page. Tabs without cards keep the 0.3 rows,
+/// entries and bottom buttons.
 pub mod view {
-    /// Bytes read from a view per refresh (apps.rs reads 16 KiB).
-    pub const MAX_BYTES: usize = 16384;
+    /// Bytes read from a view per refresh. Card views carry one page per species.
+    pub const MAX_BYTES: usize = 65536;
     pub const MAX_TABS: usize = 5;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct Button<'a> {
+        pub id: &'a str,
+        pub label: &'a str,
+        /// Sent on the first press (navigation, markers). Everything else needs a second press.
+        pub instant: bool,
+    }
+
+    #[derive(Default, Debug)]
+    pub struct Card<'a> {
+        pub style: &'a str,
+        pub key: &'a str,
+        pub title: &'a str,
+        pub badge: &'a str,
+        pub face: Vec<&'a str>,
+        pub rows: Vec<&'a str>,
+        pub buttons: Vec<Button<'a>>,
+    }
+
+    impl<'a> Card<'a> {
+        /// A locked card is shown greyed out and never opens.
+        pub fn locked(&self) -> bool {
+            self.style == "lock"
+        }
+        /// A page with a `%map` figure gets a first action that opens the map full screen.
+        pub fn has_map(&self) -> bool {
+            self.rows.iter().any(|r| r.starts_with("%map "))
+        }
+        /// Actions before the card's own buttons (the map opener).
+        pub fn lead(&self) -> usize {
+            usize::from(self.has_map())
+        }
+        pub fn action_count(&self) -> usize {
+            self.lead() + self.buttons.len()
+        }
+        /// The card's own button behind an action index, if it is not the map opener.
+        pub fn button_at(&self, action: usize) -> Option<&Button<'a>> {
+            action.checked_sub(self.lead()).and_then(|i| self.buttons.get(i))
+        }
+        /// Selectable map spots: `%spot id|label|cell` rows, as (id, label, display cell).
+        pub fn spots(&self) -> Vec<(&'a str, &'a str, usize)> {
+            self.rows
+                .iter()
+                .filter_map(|r| r.strip_prefix("%spot "))
+                .filter_map(|r| {
+                    let mut f = r.splitn(3, '|');
+                    let (id, label) = (f.next()?, f.next()?);
+                    let cell = f.next()?.trim().parse().ok()?;
+                    (!id.is_empty()).then_some((id, label, cell))
+                })
+                .collect()
+        }
+        /// Focus keys of the page's actions. Disabled actions stay focusable to show their reason.
+        pub fn action_keys(&self) -> Vec<String> {
+            let lead = self.has_map().then(|| "#map".to_string());
+            lead.into_iter()
+                .chain(
+                    self.buttons
+                        .iter()
+                        .enumerate()
+                        .map(|(i, b)| if b.id.is_empty() { format!("#disabled{i}") } else { b.id.to_string() }),
+                )
+                .collect()
+        }
+    }
 
     #[derive(Default, Debug)]
     pub struct Tab<'a> {
@@ -369,6 +441,7 @@ pub mod view {
         pub entries: Vec<(&'a str, Vec<&'a str>)>,
         /// (action id, caption). An empty id is a disabled button.
         pub buttons: Vec<(&'a str, &'a str)>,
+        pub cards: Vec<Card<'a>>,
     }
 
     impl Tab<'_> {
@@ -376,9 +449,11 @@ pub mod view {
         pub fn open_entries(&self) -> impl Iterator<Item = &(&str, Vec<&str>)> {
             self.entries.iter().filter(|e| e.0 != "~")
         }
-        /// Keys of focusable items in display order: entry labels or button ids.
+        /// Keys of focusable items in display order: card keys, entry labels or button ids.
         pub fn focus_keys(&self) -> Vec<String> {
-            if self.entries.is_empty() {
+            if !self.cards.is_empty() {
+                self.cards.iter().map(|c| c.key.to_string()).collect()
+            } else if self.entries.is_empty() {
                 self.buttons
                     .iter()
                     .enumerate()
@@ -388,9 +463,22 @@ pub mod view {
                 self.open_entries().map(|e| e.0.split('|').next().unwrap_or("").to_string()).collect()
             }
         }
+        /// Every action id the tab offers, bottom buttons and card actions alike.
+        pub fn offers(&self, id: &str) -> bool {
+            self.buttons.iter().any(|b| b.0 == id)
+                || self.cards.iter().any(|c| c.buttons.iter().any(|b| b.id == id) || c.spots().iter().any(|s| s.0 == id))
+        }
     }
 
-    /// Same line grammar as apps.rs::parse.
+    fn card(spec: &str) -> Option<Card<'_>> {
+        let mut f = spec.splitn(4, '|');
+        let (style, key, title) = (f.next()?, f.next()?, f.next()?);
+        let badge = f.next().unwrap_or("");
+        (!style.is_empty() && !key.is_empty() && !title.is_empty())
+            .then(|| Card { style, key, title, badge, ..Card::default() })
+    }
+
+    /// Same line grammar as apps.rs::parse, plus cards.
     pub fn parse(body: &str) -> Vec<Tab<'_>> {
         let mut tabs: Vec<Tab> = Vec::new();
         for line in body.lines() {
@@ -405,6 +493,24 @@ pub mod view {
                 tabs.push(Tab::default())
             }
             let tab = tabs.last_mut().unwrap();
+            if let Some(c) = line.strip_prefix('*').and_then(card) {
+                tab.cards.push(c);
+                continue;
+            }
+            if let Some(c) = tab.cards.last_mut() {
+                if let Some(f) = line.strip_prefix(':') {
+                    c.face.push(f)
+                } else if let Some(b) = line.strip_prefix('!') {
+                    let (instant, b) = b.strip_prefix('+').map_or((false, b), |r| (true, r));
+                    match b.split_once('|') {
+                        Some((id, label)) => c.buttons.push(Button { id, label, instant }),
+                        None => c.rows.push(line),
+                    }
+                } else {
+                    c.rows.push(line)
+                }
+                continue;
+            }
             if let Some(label) = line.strip_prefix('>') {
                 tab.entries.push((label, Vec::new()))
             } else if let Some(button) = line.strip_prefix('!').and_then(|v| v.split_once('|')) {
@@ -464,7 +570,7 @@ impl Input {
 
 /// Navigation with focus held by stable key rather than index.
 pub mod nav {
-    use super::view::Tab;
+    use super::view::{Card, Tab};
     use super::{Input, Key};
     use std::collections::HashMap;
 
@@ -473,8 +579,12 @@ pub mod nav {
         pub tab: usize,
         pub item: usize,
         pub detail: bool,
+        /// Focused action on an open card page.
+        pub action: usize,
         /// Action id awaiting the second Accept.
         pub confirm: Option<String>,
+        /// Full-screen map of the open card, with the selected spot.
+        pub map: Option<usize>,
         /// Last focused key per tab name, restored on return to that tab.
         remembered: HashMap<String, String>,
     }
@@ -489,6 +599,8 @@ pub mod nav {
         Close,
         /// Second Accept on an enabled button with an unchanged id.
         Request(String),
+        /// A short notice for the player (locked card, disabled action).
+        Note(String),
     }
 
     impl Nav {
@@ -541,6 +653,23 @@ pub mod nav {
                 }
             }
             self.item = self.item.min(keys.len().saturating_sub(1));
+            if !t.cards.is_empty() {
+                if t.cards.get(self.item).is_none_or(|c| c.locked()) {
+                    self.detail = false;
+                }
+                if !self.detail {
+                    self.action = 0;
+                    self.confirm = None;
+                }
+                match t.cards.get(self.item) {
+                    Some(c) if self.detail && c.has_map() => {
+                        let n = c.spots().len();
+                        self.map = self.map.map(|s| s.min(n.saturating_sub(1)));
+                    }
+                    _ => self.map = None,
+                }
+                return;
+            }
             if t.open_entries().next().is_none() {
                 self.detail = false;
             }
@@ -554,11 +683,167 @@ pub mod nav {
             tabs.get(self.tab).and_then(|t| Self::key_at(t, self.item))
         }
 
+        /// The card whose page is open, if any.
+        pub fn open_card<'b, 'a>(&self, tabs: &'b [Tab<'a>]) -> Option<&'b Card<'a>> {
+            if !self.detail {
+                return None;
+            }
+            tabs.get(self.tab).and_then(|t| t.cards.get(self.item))
+        }
+
+        /// Key of the focused action on an open card page.
+        pub fn focused_action(&self, tabs: &[Tab]) -> Option<String> {
+            self.open_card(tabs).and_then(|c| c.action_keys().get(self.action).cloned())
+        }
+
+        /// Re-anchor the focused action after a refresh. A ticketed id `<ticket> <action>` keeps
+        /// focus on the same action when the ticket changes. The confirmation still drops.
+        pub fn reconcile_action(&mut self, tabs: &[Tab], previous: Option<&str>) {
+            let Some(c) = self.open_card(tabs) else { return };
+            let keys = c.action_keys();
+            if let Some(k) = previous
+                && keys.get(self.action).map(String::as_str) != Some(k)
+            {
+                let at = self.action;
+                let near = |hit: &dyn Fn(&str) -> bool| {
+                    keys.iter()
+                        .enumerate()
+                        .filter(|(_, x)| hit(x))
+                        .min_by_key(|(i, _)| i.abs_diff(at))
+                        .map(|(i, _)| i)
+                };
+                let action = k.rsplit_once(' ').map(|(_, a)| a);
+                if let Some(p) = near(&|x| x == k)
+                    .or_else(|| action.and_then(|a| near(&|x| x.rsplit_once(' ').is_some_and(|(_, b)| b == a))))
+                {
+                    self.action = p;
+                }
+            }
+            self.action = self.action.min(keys.len().saturating_sub(1));
+            let current = c.button_at(self.action).map(|b| b.id);
+            if self.confirm.is_some() && self.confirm.as_deref() != current {
+                self.confirm = None;
+            }
+        }
+
+        /// Input on a tab made of cards: the list, or one card's page with its own actions.
+        fn apply_cards(&mut self, tabs: &[Tab], input: Input) -> Outcome {
+            let t = &tabs[self.tab];
+            let n = t.cards.len();
+            if let (Some(sel), true) = (self.map, self.detail) {
+                // Full-screen map: arrows pick a spot, A marks it on the game map, B goes back.
+                let spots = t.cards[self.item].spots();
+                let m = spots.len();
+                match input.key {
+                    Key::Up | Key::Left if m > 0 => self.map = Some((sel + m - 1) % m),
+                    Key::Down | Key::Right if m > 0 => self.map = Some((sel + 1) % m),
+                    Key::Accept => {
+                        return match spots.get(sel) {
+                            Some(s) => Outcome::Request(s.0.to_string()),
+                            None => Outcome::Note("No spots to pick yet".into()),
+                        };
+                    }
+                    Key::Back => self.map = None,
+                    _ => return Outcome::Ignored,
+                }
+                return Outcome::Handled;
+            }
+            match input.key {
+                Key::Left | Key::Right if self.detail => {
+                    // Page through the other open cards of this tab.
+                    let step = if input.key == Key::Left { n - 1 } else { 1 };
+                    let mut i = self.item;
+                    for _ in 1..n {
+                        i = (i + step) % n;
+                        if !t.cards[i].locked() {
+                            self.item = i;
+                            self.action = 0;
+                            self.confirm = None;
+                            self.map = None;
+                            self.remember(tabs);
+                            return Outcome::Handled;
+                        }
+                    }
+                    return Outcome::Ignored;
+                }
+                Key::Left | Key::Right if tabs.len() > 1 => {
+                    self.remember(tabs);
+                    let m = tabs.len();
+                    self.tab = (self.tab + if input.key == Key::Left { m - 1 } else { 1 }) % m;
+                    self.detail = false;
+                    self.action = 0;
+                    self.confirm = None;
+                    self.map = None;
+                    self.restore(tabs);
+                }
+                Key::Up | Key::Down if self.detail => {
+                    let m = t.cards[self.item].action_count();
+                    if m == 0 {
+                        return Outcome::Ignored;
+                    }
+                    self.action = (self.action + if input.key == Key::Up { m - 1 } else { 1 }) % m;
+                    self.confirm = None;
+                }
+                Key::Up | Key::Down => {
+                    self.item = (self.item + if input.key == Key::Up { n - 1 } else { 1 }) % n;
+                    self.confirm = None;
+                    self.remember(tabs);
+                }
+                Key::Accept if self.detail => {
+                    let c = &t.cards[self.item];
+                    if c.has_map() && self.action == 0 {
+                        self.map = Some(0);
+                        self.confirm = None;
+                        return Outcome::Handled;
+                    }
+                    let Some(b) = c.button_at(self.action) else { return Outcome::Ignored };
+                    if b.id.is_empty() {
+                        let reason = b.label.split_once('|').map_or(b.label, |(_, r)| r);
+                        return Outcome::Note(reason.to_string());
+                    }
+                    if b.instant || self.confirm.as_deref() == Some(b.id) {
+                        self.confirm = None;
+                        return Outcome::Request(b.id.to_string());
+                    }
+                    self.confirm = Some(b.id.to_string());
+                }
+                Key::Accept => {
+                    let c = &t.cards[self.item];
+                    if c.locked() {
+                        return Outcome::Note(c.face.first().map_or("Locked", |f| f.split('|').next().unwrap_or("")).to_string());
+                    }
+                    self.remember(tabs);
+                    self.detail = true;
+                    self.action = 0;
+                    self.confirm = None;
+                }
+                Key::Back if self.confirm.is_some() => self.confirm = None,
+                Key::Back if self.detail => {
+                    self.detail = false;
+                    self.action = 0;
+                    self.map = None;
+                }
+                Key::Back => {
+                    self.remember(tabs);
+                    self.confirm = None;
+                    self.detail = false;
+                    return Outcome::Close;
+                }
+                _ => return Outcome::Ignored,
+            }
+            Outcome::Handled
+        }
+
         pub fn apply(&mut self, tabs: &[Tab], input: Input) -> Outcome {
             let anchor = self.focused_key(tabs);
+            let action = self.focused_action(tabs);
             self.reconcile(tabs, anchor.as_deref());
+            self.reconcile_action(tabs, action.as_deref());
             if input.repeat && matches!(input.key, Key::Accept | Key::Alt) {
                 return Outcome::Ignored;
+            }
+            if !tabs[self.tab].cards.is_empty() {
+                return self.apply_cards(tabs, input);
             }
             let t = &tabs[self.tab];
             let size = t.focus_keys().len();
@@ -737,8 +1022,10 @@ pub mod host {
         pub fn refresh_tabs(&mut self, slot: usize, tabs: &[Tab], old: &[Tab]) {
             let s = &mut self.slots[slot];
             let anchor = s.nav.focused_key(old);
+            let action = s.nav.focused_action(old);
             s.nav.reconcile(tabs, anchor.as_deref());
-            s.delivered.retain(|d| tabs.iter().any(|t| t.buttons.iter().any(|b| b.0 == d)));
+            s.nav.reconcile_action(tabs, action.as_deref());
+            s.delivered.retain(|d| tabs.iter().any(|t| t.offers(d)));
         }
 
         pub fn input(&mut self, slot: usize, body: &str, input: Input) -> Event {
@@ -755,6 +1042,10 @@ pub mod host {
             s.message.clear();
             match s.nav.apply(tabs, input) {
                 Outcome::Handled | Outcome::Ignored => Event::Handled,
+                Outcome::Note(m) => {
+                    s.message = m;
+                    Event::Handled
+                }
                 Outcome::Close => {
                     self.open = None;
                     Event::Closed

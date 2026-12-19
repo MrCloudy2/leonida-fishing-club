@@ -1,4 +1,4 @@
-"""Apply the Club changes to pinned ViceHook 0.13.0 in the build directory."""
+"""Apply the Club changes to pinned ViceHook 0.18.0 in the build directory."""
 from pathlib import Path
 
 
@@ -40,26 +40,4 @@ if os.getenv('CLUB_TRIP') == '1':
     inp = inp.replace('namespace {', 'extern "C" { std::atomic<uint64_t> tripBackUntil{0}; }\nnamespace {', 1)
     nav = '    if (r == ERROR_SUCCESS && state && blocked(VH_BLOCK_PAD_NAV)) state->Gamepad.wButtons &= ~kPadNav;'
     Path('input.cpp').write_text(edit(inp, nav, nav + '\n    if (r == ERROR_SUCCESS && state && !slot && GetTickCount64() < tripBackUntil.load()) state->Gamepad.wButtons |= XINPUT_GAMEPAD_B;'))
-    # Trial only: give an inventory item with an explicit count (Kerosene's vspawn::giveItem block:
-    # count, -1, reason "DEFAULT", 1). giveWeapon's mode 2 gives a lure nothing.
-    sp = (src / 'spawn.cpp').read_text()
-    tail = '    vhLog("%s: gave 0x%08X", what, weaponKey);\n    return TRUE;\n}\n'
-    Path('spawn.cpp').write_text(edit(sp, tail, tail + """
-VH_API BOOL giveItemCount(Ped ped, uint32_t itemKey, int count) {
-    const char* what = "giveItemCount";
-    if (!itemKey || count < 1 || count > 99 || !ready(what)) return FALSE;
-    uint32_t token = tokenFor(kGiveTask);
-    if (!token) return vhLog("%s: no give task type in this script program", what), FALSE;
-    uint32_t req[12] = {};
-    req[4] = itemKey, req[6] = uint32_t(count), req[7] = 0xFFFFFFFF, req[9] = 0xE4DF46D5, req[10] = 1;
-    uint64_t cells[10] = {};
-    memcpy(&cells[0], &ped, sizeof(Entity));
-    memcpy(&cells[2], req, sizeof(req));
-    cells[9] = token;
-    nativeInit(kGiveItem);
-    for (uint64_t c : cells) nativePush64(c);
-    if (!finish(nativeCall()[0], nullptr, what)) return FALSE;
-    vhLog("%s: gave %d of 0x%08X", what, count, itemKey);
-    return TRUE;
-}
-"""))
+    # The trial lure grant uses upstream giveItem (0.17+ sends any count the game takes).

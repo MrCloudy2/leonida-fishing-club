@@ -13,13 +13,104 @@ and `dealer9` (dry ground near 9). The generated scripts contain coordinates.
 Use only a guarded, independent V02 sibling, one trial per profile. Verify the
 manifest before first use. Relaunch the same sibling without restaging to retain progress.
 
-## Controller
+## Controller (LOOP2)
 
-1. Hold LB, point at the lower-right Equipment slot and cycle RT to Fishing Rod (3 of 3 on this checkpoint). Check the home pier if absent. The Squalo moors automatically near Isla. It supplies no rod.
-2. Phone → Fishing Club → Navigate. Use left/right for tabs, up/down and two A presses for an action. Track a buyer, pier, boat or Parrotfish. The phone bearing is clockwise from north. Buyers and piers use native objective dots. Catalogue → A opens a species. A again marks its area, or clears it when marked. All 35 locations are free in this trial. Hide removes the objective. No route is set.
-   Sonar → Show fish pings marks up to three recently observed in-water fish within 80 m on the minimap. The tracker samples at most 16 candidates. An empty screen means no recent sightings. Trophy areas are leads, not species boundaries. The owner also catches Parrotfish at home.
-3. Fish normally with small saltwater. B releases normally. With the trial DLL, release held buttons and press A on the native Store prompt for a legal practice keep, or X for off-book. A locked Store shows a reason at landing. After a successful save, the trial attempts to close the hold animation. If necessary use B. Without the prompt, release in game and choose in Overview within 90 seconds of landing. Each new landing supersedes the last offer. All guide fish qualify for this temporary comparison.
-4. Walk up on foot and open with D-pad Right. A marks a fish, Sell previews the net, B cancels and a separate A confirms. Mark all selects the eligible catch at this buyer. Clubhouse starts at $85 legal and dealer at $306 off-book. Add $1 per whole pound. Check Stock for receipts and return to Catalogue.
+1. Hold LB, point at the lower-right Equipment slot and cycle RT to Fishing Rod (3 of 3 on this checkpoint).
+2. Phone → Fishing Club. Left/right switch tabs, up/down pick a button, two A presses run it, B backs out.
+   - **Overview**: cash on you and unpaid cash, cooler space, rank, the next objective with missing fish, buyer
+     and payout, then the last catch. Track the Clubhouse, Dealer 9 or the home pier, mark the next fish's area,
+     hide the marker, pay unpaid cash into the wallet.
+   - **Orders**: one legal and one dealer order side by side, each with its buyer, bonus, delivered count and
+     the fish still to catch. Accept, skip (free, new offer at once), mark the next fish's area or abandon (the
+     second press confirms; partial bonus progress is lost, cash from earlier sales is never taken back).
+   - **Cooler**: every fish with its class, price at its buyer and whether an order wants it, then recent sales
+     and order bonuses.
+   - **Licence**: permanent passes as cards, harvest tags, the endangered list and what sales are being saved for.
+   - **Catalogue**: all 35 areas, free. A species page shows the fish portrait (when the player rendered them, see
+     below), a lure strip (blue saltwater, green freshwater, the right size lit), difficulty and sections, the
+     smooth spawn map, hotspot and both prices. *Open full map* shows the map full screen: up/down pick a hotspot
+     or a spread of fishing spots, A marks it. *Show spots on the game map* pins up to six of them on the pause
+     map for three minutes of play.
+   - Every Track, Go to, Mark hotspot, Nearest and full-map spot press also sets the game's waypoint, so the GPS
+     route shows at once (`TASK::_0x43D5F41AED047FF0`, the 1.0.2.1 waypoint setter). Hide clears it only while it
+     is still the Club's; automatic re-targeting after a keep never moves it.
+3. Fish normally. The native catch prompt shows **Store** when the Club can keep the fish (A or X stores it for
+   the club), **Poach** when only the black market takes it (endangered, or no licence or tag for it) and nothing
+   when it cannot be kept at all. B releases. The Overview offers the same choice for 90 seconds.
+   While the lure is out, the **Biting here** panel (upper right, clear of the game's control prompts) shows the
+   lure on the rod as a chip (blue saltwater, green freshwater, pink candy), the fish that spawned around it and
+   what else that lure can catch here, each with its club price, Poach or Release. Hooked, the **reel panel**
+   shows the cue (Reel in / Stop reeling / Ease off), a tension gauge with the snap zone, fish stamina and the
+   line out with the fish closing on the rod. The lure is read from the rod (`fight.inc`: rod `+0x30` mode,
+   `+0x38` key for the six lures, from static research); without it the panel falls back to the lure class
+   of the fish spawning around the cast.
+4. Walk up to a buyer and open with D-pad Right. The Clubhouse buys club fish, Dealer 9 poached fish. Mark,
+   Sell, wait for the confirm delay, A confirms. The confirm card lists the fish that count toward an order, the
+   completion bonus, any saved purchase it pays and what goes into the wallet. Payment follows automatically.
+
+**Fishing Debug** is a separate ViceMenu page, linked from ViceMenu → Lua mods → Leonida Fishing Club (pad: RB + D-pad right). It starts with one toggle, *Enable debug tools*, and only then shows
+the quick boat (Dinghy or Speeder 700 GT ahead), the Squalo loaner and recall at Isla, the large-lure grant attempt
+(the game still drops it), sonar pings, the area marker style and an Isla or Squalo marker. Nothing spawns on its
+own and the phone has no test controls.
+
+## LOOP2 career
+
+[career.lua](career.lua) holds the rules; [balance.py](balance.py) mirrors the prices and `--check` compares
+all 140 species-by-rank prices with the Lua. Every change is one ledger revision: a sale, its order deliveries, at
+most one bonus per completed order and any saved purchase it funds commit together (see `ledger.lua`, trip
+branch). A replayed quote returns the original receipt and pays nothing.
+
+- **Ranks by variety**: Starter, Regular, Specialist and Pro at 0, 3, 8 and 15 distinct species landed
+  (releases count). The dealer buys tier-1 and tier-2 species from Starter and tier 3 from Specialist. The first
+  time a rank is reached it is logged.
+- **Legal**: the basic pass keeps tier-1 fish. The permanent Coastal permit ($4,000) and Offshore permit
+  ($10,000) unlock tier 2 and 3 club keeps. Legal lists are guide × 6, 8 and 10 by tier, +$2 per whole pound and
+  +25 % of list above the five challenge weights.
+- **Club fiction lists**: protected Hogfish, Northern Red Snapper, Black Grouper, Common Snook, Permit and Cobia
+  need one species tag per club keep (35 % of the certified list, which is 150 % of normal). A tag is spent only
+  by a successful keep. Yellowtail Snapper, Spotted Moray Eel and Atlantic Tarpon are **endangered**: never legal,
+  poach only, and the dealer pays 125–250 % of list by rank plus 30 %. None of this reflects real conservation
+  status.
+- **Poaching**: only endangered fish and fish the player cannot keep legally right now (no permit, or no tag) can
+  be poached, and only once the black market is open and takes that tier at the player's rank. A licensed fish is
+  always stored for the club. An ordinary poached fish fetches the fence price, 80 % of the plain list, so a
+  licence with tags pays about 26 % more than poaching the same fish.
+- **Orders**: named bundles per track, filtered by owned lure classes (small and medium saltwater always, others
+  only when the inventory shows the lure), permit and rank. Better orders unlock with completed orders: legal
+  stages at 0, 2, 5 and 9 club orders, dealer stages at 0, 2, 4 and 7 jobs. The black market opens after two
+  club orders and each further job needs one more club order, so continuous offers mean working both tracks.
+  Dealer jobs at stages 1–2 ask only for endangered fish; ordinary fish join from stage 3, and club fish
+  delivered to a dealer job count at the dealer price. A legal completion pays $40, 80, 130 or 200 per requested
+  fish by rank; a dealer completion pays 40, 50, 60 or 75 % of the bundle's dealer bids, both +25 % per extra
+  species. Cooldowns after a completion are 5 and
+  3 minutes of active play at Starter, halved at Regular and none from Specialist. Skips are free and never
+  reset a cooldown. Active time advances only on free-roam frames, at most a second per frame, and is saved
+  with the Club about once a minute.
+- **Money**: story cash only. Without a verified debit, permits and tags are bought from unsettled sale
+  proceeds. *Buy* debits unpaid cash at once. *Save for* reserves the item: the next sales pay it in full, never
+  partly and never into debt, before the rest goes to the wallet; *Stop saving* releases the money. Payouts
+  are capped at the $20,000 pocket limit and the remainder stays unpaid until there is room.
+
+Six-fish trips with the private atlas, Bombora speed and LOOP1 bite timings (`balance.py ATLAS CONFIG`):
+
+| Trip | Before (LOOP1) | After (LOOP2) |
+|---|---|---|
+| Starter legal Parrotfish | $500, $1.7k/h | $501, $1.7k/h, no fees |
+| Starter legal with two orders | – | $800, $2.7k/h (+60 %), Coastal saved in 5 trips |
+| Dealer Parrotfish | $624, $2.1k/h | poaching a licensed fish is refused |
+| Starter poached Yellowtail (endangered) | – | $1,422, $4.8k/h (2.8× early legal) |
+| Pro poached Yellowtail | – | $2,826, $9.5k/h (5.6× early legal) |
+| Regular poached Hogfish (fence) | – | $1,289, $3.2k/h; $2,396 with a Hog Box job |
+| Coastal legal Hogfish with $125 tags | – | $1,621, $4.1k/h (+26 % over poaching it) |
+| Coastal legal Tiger Grouper | – | $1,698, $4.3k/h, permit back in 2.4 trips |
+| Specialist poached Moray Eel | – | $8,645, $21.6k/h (12.8× early legal) |
+
+These are planning figures from assumed bite, loss and weight rates.
+
+**Fish portraits.** The game's fish models cannot be redistributed, so the mod ships none. A player can render
+their own: [assets.py](assets.py) packs 200×110 PNGs named by species key into `Club/portraits/*.rgba` when the
+build runs with `CLUB_PORTRAITS=<dir>`. Missing portraits fall back to the drawn silhouette. The build also writes
+three short synthesised sounds (sale, order, market open) played through ViceHook audio.
 
 ## Boundaries
 
@@ -38,7 +129,7 @@ There is no verified early large-lure unlock. No credit is taken for gear.
 ## Evidence and reuse
 
 - V02, 0.13.0, Xbox 1.0.2.1, VODKA 0.7.5. At a58c7bc the home Bombora reached the Isla entrance in about two minutes. Phone navigation and empty counter opened. The water probe passed and the Squalo could be driven but had no rod. At 9d351bd the disposable save resumed at Isla. The operator invoked the published Borrow action through the local phone inbox. The Bombora spawned 13 m away. The owner boarded and confirmed empty holders.
-- [ViceHook 253970c](https://github.com/0x000NULL/vicehook/tree/253970c86cd931351a26370b34de96e5970820dd) (MIT) provides script-thread spawning, buffers and markers. Stay on V02. [0.14.2](https://github.com/0x000NULL/vicehook/releases/tag/v0.14.2) reduces mission polling stalls and adds experimental in-frame drawing. Its native ABI list and Lua signatures match V02 byte for byte. Test a rebuilt fork separately.
+- [ViceHook 253970c](https://github.com/0x000NULL/vicehook/tree/253970c86cd931351a26370b34de96e5970820dd) (MIT) provided script-thread spawning, buffers and markers through LOOP2. LOOP2 moves the Club to [0.18.0 a822b7b](https://github.com/0x000NULL/vicehook/tree/a822b7bcb3da07ce0d763bbbf238eafcd8dd625a). Its Lua API only adds calls. The trial lure grant now uses upstream `giveItem` (count fixed in 0.17) instead of a local patch.
 - [Boatworks](https://github.com/sjackp/brians-boatworks-marina/tree/b16cc790a32df8d1f84c9167d39218614be05ac0) (all rights reserved) is a marina purchase system. Avoid its lift and reuse no code. GitHub fishing results included EasyFishing and FiveM icons, neither supplies a usable rod. The mod listing returned no content. [Missing rod reports](https://gta6walkthrough.org/guides/fishing-rod-locations/) suggest the wheel, locker and trunk. The owner found Fishing Rod in Equipment 3 of 3 aboard the Bombora. No purchase was required.
 
 - At 9d351bd the owner used Equipment 3 of 3 aboard the Bombora. From departure to the free lead took 66 seconds, then 77 seconds to the first Littlehead Porgy. It added no stock. Two of four Stoplight Parrotfish went into practice stock through the phone, one of each class. At 889666e the next launch returned to the home balcony instead of the boat. The Club loaded both original sources, all five journal entries and zero credit. The HUD and sonar toggle rendered.

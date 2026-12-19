@@ -43,7 +43,10 @@ local function modules()
     ledger=shop and get("ledger.lua",shop)
     cat=ledger and shop.parse_catalogue(vh.read_file("species.txt") or "",vh.read_file("guide.txt") or "")
     if not cat then ledger=nil return false end
-    if trip then trip.configure(cat) end
+    if trip then
+        trip.configure(cat)
+        trip.lines=function() return view and view.club or {} end
+    end
     store=ledger.vh(vh)
     return true
 end
@@ -239,8 +242,9 @@ local function clubLines()
         lines[#lines+1]="order "..k.." "..(r.order or 0)
         lines[#lines+1]=string.format("fish %s %d %d %d",k,r.count,r.latest,r.biggest)
     end
-    if trip then trip.copyLead(view,lines) end
     for _,v in ipairs(history) do lines[#lines+1]="recent "..v end
+    -- Trip lead and LOOP2 career lines stay last, carried over from the committed revision.
+    if trip then trip.copyLead(view,lines) end
     return lines
 end
 local function save()
@@ -476,6 +480,9 @@ local function counterCommit(e)
     local v,why=ledger.confirm(store,cat,view,e.quote,ctx)
     if v then
         adopt(v)
+        -- LOOP2: an order bonus or a funded purchase changes the stored balance from the
+        -- counter's proposal. The sale is durable either way, so the payout follows.
+        if trip and trip.cash then payoutDue=true end
         vh.log("Counter",tostring(e.receipt and e.receipt.id),"revision",v.revision)
         if holds(v.state,e.receipt) and shop.encode(v.state)==shop.encode(e.state) then return v.state end
         return nil   -- durable, but not the exact proposal: the controller judges the ledger
@@ -615,20 +622,34 @@ local function publish()
     revision=revision+1
     local ticket=run.."-"..vh.ticks().."-"..revision
     actions={}
-    local function button(id,text,fn)
+    -- hidden: register the action only and return its id, for rows that carry their own
+    -- selectable targets (the phone's full-screen map spots).
+    local function button(id,text,fn,instant,hidden)
         actions[ticket.." "..id]=fn
-        add("!"..ticket.." "..id.."|"..text)
+        if hidden then return ticket.." "..id end
+        add((instant and "!+" or "!")..ticket.." "..id.."|"..text)
     end
     if trip and view and not review then
         local function change(op)
             local v,why=ledger.practice(store,cat,view,op)
-            if v then adopt(v); vh.log("Trip",op.kind,v.revision,pending); return true
+            if v then
+                adopt(v)
+                vh.log("Trip",op.kind,op.op or (op.legal==nil and "" or op.legal and "legal" or "off-book"),
+                    op.track or op.item or (op.catch and op.catch.key) or "",tostring(why),"revision",v.revision,"pending",pending)
+                if op.kind=="career" then
+                    vh.notify(op.op=="accept" and "Order accepted" or op.op=="skip" and "New offer ready"
+                        or op.op=="abandon" and "Order abandoned" or op.op=="cancel" and "Saving stopped"
+                        or tostring(why):match("^reserve") and "Purchase reserved" or "Done")
+                    payoutDue=true
+                end
+                return true
             elseif view.locked or why=="stale snapshot" or tostring(why):match("^uncertain") then hold(why)
             else vh.notify(tostring(why)) end
         end
         trip.phone(view,offer,minute,add,button,change,function() offer=nil end,request)
         vh.write_file("phone.txt",table.concat(body,"\n").."\n")
-        vh.write_file("logbook.txt",#history>0 and table.concat(history,"\n") or "No club catches yet")
+        vh.write_file("logbook.txt",trip.logbook and trip.logbook(records)
+            or #history>0 and table.concat(history,"\n") or "No club catches yet")
         return
     end
     if review then add("# CLUB NEEDS REVIEW\n"..review.."\nNothing is saved until the files are checked") end
@@ -746,9 +767,18 @@ request=function()
     local inv=vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED",ped)
     if not inv or inv==0 then return vh.notify("Wallet unavailable") end
     local cash=vh.native("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID",inv,0x7C407083,true)
-    if not cash or cash<0 or cash+pending>20000 then return vh.notify("Make room in your wallet first") end
+    local amount=pending
+    if trip then
+        -- LOOP2: proceeds saved for a reserved purchase stay unsettled. The rest is paid up to
+        -- the $20,000 pocket cap; anything over stays pending for the next payout.
+        amount=pending-trip.held(pending)
+        if amount<1 then return end
+        if not cash or cash<0 then return vh.notify("Wallet unavailable") end
+        amount=math.min(amount,20000-cash)
+        if amount<1 then return vh.notify("Wallet full at $20,000. Unpaid cash stays safe") end
+    elseif not cash or cash<0 or cash+pending>20000 then return vh.notify("Make room in your wallet first") end
     serial=serial+1
-    claim=string.format("claim %s %d %d %d %d",run,serial,pending,cash,vh.ticks())
+    claim=string.format("claim %s %d %d %d %d",run,serial,amount,cash,vh.ticks())
     save()
     display()
 end
@@ -777,8 +807,9 @@ display=function()
     local job=jobs[stage]
     page:clear()
     if trip then
-        page:info("Practice only / $"..pending.." / "..#cooler.." of 6")
+        page:info("Trial / $"..pending.." unpaid / "..#cooler.." of 6 fish")
         page:info(review or "Open Fishing Club on the phone")
+        trip.debug(page)   -- opt-in Fishing Debug page, linked here (never on the phone)
         return
     end
     page:info(job[1].."  |  $"..job[4])
@@ -863,6 +894,7 @@ end
 local nextRead=0
 local fightOff=false
 vh.on_frame(function()
+    if trip then trip.tick() end
     if trip and trip.frame and not fightOff then
         local ok,err=pcall(trip.frame)
         if not ok then fightOff=true; vh.log("Trip fight readout stopped",tostring(err)) end
@@ -904,6 +936,8 @@ vh.on_frame(function()
         return
     end
     if trip and trip.poll() then refresh=true end
+    -- Active play time for order cooldowns, saved about once a minute.
+    if trip and view and claim=="idle" and trip.clockDue() then save() end
     reconcile()
     if payoutDue and claim=="idle" and view then
         payoutDue=false
@@ -930,6 +964,7 @@ vh.on_frame(function()
     end
 end)
 if view then adopt(view) end
+if trip then trip.debug() end
 if old and not old:find("\nserial ") then save() end
 display()
 vh.log("Club ready",run,"next contract",jobs[stage][1])

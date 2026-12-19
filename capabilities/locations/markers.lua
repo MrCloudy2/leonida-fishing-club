@@ -38,7 +38,7 @@ function M.new(adapter, opts)
     if not M.STYLES[style] then error("marker style must be objective, friendly or safehouse") end
     local self = setmetatable({adapter=adapter, style=style, label=opts.label, max=opts.max or M.MAX,
         session=opts.session, owned={}, pending={}, adds={}, stranded={}, world=1, settle=nil,
-        calls={add=0, remove=0, name=0}, log={}, changed=false}, Markers)
+        calls={add=0, remove=0, name=0, look=0}, log={}, changed=false}, Markers)
     if type(adapter) ~= "table" or type(adapter.add) ~= "function" or type(adapter.remove) ~= "function" then
         self.adapter, self.unsupported = nil, true   -- never create what we could not remove
     end
@@ -138,6 +138,8 @@ function Markers:sync(wanted, now)
                 end
                 self.owned[site] = {id=id, at={x=at.x, y=at.y, z=at.z}}
                 self.adds[site] = nil
+                -- ViceHook 0.18: a colour of its own for this destination, when the host has it.
+                if want[site].colour and self.adapter.look then self:call("look", id, want[site]) end
                 count = count+1
                 self.changed = true
                 if self.label and self.adapter.name and self:call("name", id, self.label) ~= true then
@@ -251,6 +253,9 @@ function M.vh(vh)
         end,
         remove=function(id) return vh.marker_remove(id) == true end,
     }
+    if type(vh.marker_colour) == "function" then
+        a.look = function(id, w) return vh.marker_colour(id, w.colour) == true end
+    end
     if type(vh.marker_name) == "function" then
         a.name = function(id, label) return vh.marker_name(id, label) == true end
     end

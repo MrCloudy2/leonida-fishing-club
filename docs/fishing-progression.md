@@ -33,6 +33,10 @@ Fishing is always available without an order. Keep **one legal offer and one dea
 - **Deliver deliberately.** A marked order delivery advances only that buyer's list. Remaining fish can be sold normally. Show partial counts before confirmation. Pay one completion bonus per order ID and cap it at the requested quantities. Keep progress between sessions. No timers on accepted orders.
 - **Protect the farming route.** Keep a permanent per-fish dealer bid independent of missions, cooldowns and repeats. Target late solo farming at least four times early legal income per hour after expenses. Measure against the best repeatable legal bundle. A good dealer bundle should add roughly 25–50% over comparable solo fishing after travel. Adjust bids before adding new chores.
 
+### LOOP2 trial values (19 December 2026)
+
+The disposable trial implements both tracks with the values in [the trip README](../capabilities/trip/README.md#loop2-career). Passes are permanent: Coastal $4,000 and Offshore $10,000. Species tags cost 35 % of the certified list. Only the three endangered species are never legal; they are the first dealer jobs, and poaching any other fish is allowed only while the player has no licence or tag for it, at a fence price of 80 % of list. Better orders unlock with completed orders, and after the first two club orders each dealer job needs one more club order. Purchases are paid from unsettled sale proceeds after the player confirms them. [balance.py](../capabilities/trip/balance.py) compares the before and after economies: endangered poaching runs from 2.8× early legal income per hour at Starter to 5.6× at Pro for Yellowtail, and far more for the offshore Moray Eel.
+
 ## What the city regulates
 
 Ordinary fish need the basic permission. A regulated species requires its own expensive harvest tag per legal keep. A future multi-use book could cover several fish of the same species. Consume a use only on confirmed retention. An explicit off-book keep skips the levy and permanently restricts that fish to a dealer.
