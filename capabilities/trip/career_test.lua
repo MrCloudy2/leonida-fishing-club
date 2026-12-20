@@ -1,5 +1,5 @@
 -- LOOP2 career through the real shop and ledger: atomic sale + order + bonus + funded purchase,
--- replay and crash safety, cooldowns, late instant rerolls and a long rank fixture.
+-- replay and crash safety, cooldowns, no completion cooldown from Specialist, one free skip per order and a long rank fixture.
 local shop = dofile("capabilities/shop/shop.lua")
 local L = assert(loadfile("capabilities/shop/ledger/ledger.lua"))(shop)
 local Career = dofile("capabilities/trip/career.lua")
@@ -116,6 +116,16 @@ assert(not op({kind="career", op="accept", track="legal", recipe="cull"}))
 assert(op({kind="career", op="skip", track="legal", recipe=legal.id}))
 local legal2 = career:offer(st(), "legal", c0)
 assert(legal2.id ~= legal.id)
+-- One free skip per order: the second skip refuses the offer and the track waits C.REFUSE in
+-- active play, at every rank. The wait gives the free skip back. Abandoning also refuses.
+assert(not career:freeSkip(st(), "legal") and st().orders.legal.free == 0)
+assert(op({kind="career", op="skip", track="legal", recipe=legal2.id}))
+assert(select(2, career:offer(st(), "legal", c0)) == "cooldown" and st().orders.legal.free == 2)
+assert(st().orders.legal["until"] >= clock+Career.REFUSE.legal)
+assert(not op({kind="career", op="skip", track="legal", recipe=legal2.id}))
+clock = clock+Career.REFUSE.legal
+legal2 = career:offer(st(), "legal", c0)
+assert(legal2 and career:freeSkip(st(), "legal"))
 assert(op({kind="career", op="accept", track="legal", recipe=legal2.id}))
 assert(op({kind="career", op="accept", track="dealer", recipe=dealer.id}))
 -- Endangered species never keep legally; a tier-2 fish needs the permit legally. A licensed fish
@@ -264,4 +274,4 @@ for k in pairs(cat.fish) do
 end
 -- Passes are permanent and larger investments.
 assert(Career.PERMITS[2].cost == 4000 and Career.PERMITS[3].cost == 10000)
-print("Career ledger passed: atomic bonus, replay, crash, partial claims, tags, permits, ranks, instant rerolls")
+print("Career ledger passed: atomic bonus, replay, crash, partial claims, tags, permits, ranks, one free skip then refusal wait")

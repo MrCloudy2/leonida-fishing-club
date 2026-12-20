@@ -309,7 +309,10 @@ assert(logged("Trip discard  "..tossed.id),table.concat(logs,"\n"))
 assert(not has("toss_"..tossed.id))
 local legalOffer=T.career:offer(st(),"legal",ctx)
 assert(legalOffer.stage==1)
+assert(tab("Orders"):find("Skip for another (free once)",1,true),tab("Orders"))
 press("skip_legal")
+-- The free skip is used: the next one would refuse the order and wait.
+assert(tab("Orders"):find("Refuse  ·  next offer in 5:00",1,true),tab("Orders"))
 local second=T.career:offer(st(),"legal",ctx)
 assert(second.id~=legalOffer.id,"skip gives another recipe at once")
 press("take_legal")
@@ -436,7 +439,9 @@ assert(cash==5000+legalHog-100 and files["club.txt"]:match("^v1 %d+ %d+ %d+ 0 ")
 assert((st().orders.dealer.progress[1] or 0)>=1)   -- Yellowtail sold since then also count
 press("drop_dealer")
 assert(not st().orders.dealer.recipe and #st().deliver==0 and st().orders.dealer.prev==D.id)
-assert(tab("Orders"):find(":Black market order|New",1,true))
+-- Abandoning refuses the job: the dealer track waits before the next offer.
+assert(tab("Orders"):find(":Next order in 3:00",1,true) and tab("Orders"):find("Order refused",1,true),tab("Orders"))
+assert(st().orders.dealer.free==2)
 -- Restart keeps tags, permit, receipts and the done orders; no payment repeats.
 local paid=claims
 saved=files;launch(4244)(saved);settle(8);T=vh.club_trip

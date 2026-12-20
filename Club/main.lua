@@ -637,7 +637,8 @@ local function publish()
                 vh.log("Trip",op.kind,op.op or (op.legal==nil and "" or op.legal and "legal" or "off-book"),
                     op.track or op.item or op.id or (op.catch and op.catch.key) or "",tostring(why),"revision",v.revision,"pending",pending)
                 if op.kind=="career" then
-                    vh.notify(op.op=="accept" and "Order accepted" or op.op=="skip" and "New offer ready"
+                    vh.notify(op.op=="accept" and "Order accepted" or tostring(why):match("^refuse") and "Order refused: the next offer waits"
+                        or op.op=="skip" and "New offer ready"
                         or op.op=="abandon" and "Order abandoned" or op.op=="cancel" and "Saving stopped"
                         or tostring(why):match("^reserve") and "Purchase reserved" or "Done")
                     payoutDue=true

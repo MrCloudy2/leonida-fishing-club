@@ -21,8 +21,9 @@ manifest before first use. Relaunch the same sibling without restaging to retain
      and payout, then the last catch. Track the Clubhouse, Dealer 9 or the home pier, mark the next fish's area,
      hide the marker, pay unpaid cash into the wallet.
    - **Orders**: one legal and one dealer order side by side, each with its buyer, bonus, delivered count and
-     the fish still to catch. Accept, skip (free, new offer at once), mark the next fish's area or abandon (the
-     second press confirms; partial bonus progress is lost, cash from earlier sales is never taken back).
+     the fish still to catch. Accept, skip (once free per order, new offer at once), mark the next fish's area
+     or abandon (the second press confirms; partial bonus progress is lost, cash from earlier sales is never
+     taken back). A second skip or an abandon refuses the order (see below).
    - **Cooler**: every fish with its class, price at its buyer and whether an order wants it, then recent sales
      and order bonuses.
    - **Licence**: permanent passes as cards, harvest tags, the endangered list and what sales are being saved for.
@@ -83,8 +84,10 @@ branch). A replayed quote returns the original receipt and pays nothing.
   delivered to a dealer job count at the dealer price. A legal completion pays $40, 80, 130 or 200 per requested
   fish by rank; a dealer completion pays 40, 50, 60 or 75 % of the bundle's dealer bids, both +25 % per extra
   species. Cooldowns after a completion are 5 and
-  3 minutes of active play at Starter, halved at Regular and none from Specialist. Skips are free and never
-  reset a cooldown. Active time advances only on free-roam frames, at most a second per frame, and is saved
+  3 minutes of active play at Starter, halved at Regular and none from Specialist. Each order has one free
+  skip. A second skip, or abandoning an accepted order, refuses it: that track's next offer waits 5 minutes
+  (club) or 3 minutes (dealer) of active play at every rank, then comes with a free skip again. Skips never
+  shorten a cooldown. Active time advances only on free-roam frames, at most a second per frame, and is saved
   with the Club about once a minute.
 - **Money**: story cash only. Without a verified debit, permits and tags are bought from unsettled sale
   proceeds. *Buy* debits unpaid cash at once. *Save for* reserves the item: the next sales pay it in full, never

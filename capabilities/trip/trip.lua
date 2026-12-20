@@ -1647,7 +1647,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
             fishRows(e.r.fish,e.have)
             for _,n in ipairs(e.need) do fishMarks(button,n.key,short(n.key)) end
             route(ROUTE[track_],track_=="legal" and "Clubhouse" or "black market")
-            button("drop_"..track_,"Abandon order (bonus lost)",act{kind="career",track=track_,recipe=e.r.id,op="abandon"})
+            button("drop_"..track_,"Abandon  ·  bonus lost, wait "..clockText(Career.REFUSE[track_]),act{kind="career",track=track_,recipe=e.r.id,op="abandon"})
         elseif e.offer then
             local bonus=T.career:bonus(track_,e.offer,rank)
             card(style,key,e.offer.name,"+"..money(bonus))
@@ -1664,7 +1664,10 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
             add("# FISH NEEDED")
             fishRows(e.offer.fish)
             button("take_"..track_,"Accept order",act{kind="career",track=track_,recipe=e.offer.id,op="accept"})
-            button("skip_"..track_,"Skip for another (free)",act{kind="career",track=track_,recipe=e.offer.id,op="skip"})
+            -- One free skip per order; the next one refuses it and the track waits (career.lua).
+            local free=T.career:freeSkip(st,track_)
+            button("skip_"..track_,free and "Skip for another (free once)" or ("Refuse  ·  next offer in "..clockText(Career.REFUSE[track_])),
+                act{kind="career",track=track_,recipe=e.offer.id,op="skip"})
             for _,f in ipairs(e.offer.fish) do fishMarks(button,f.key,short(f.key)) end
         elseif e.why=="locked" then
             local done=T.career:clubDone(st)
@@ -1679,7 +1682,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
             card(style,key,track_=="legal" and "Club order" or "Black market","")
             if e.why=="cooldown" then
                 face("Next order in "..clockText(e.wait))
-                face("Fish still sell as usual meanwhile")
+                face(e.o.free==2 and "Order refused. Fish still sell meanwhile" or "Fish still sell as usual meanwhile")
                 add("Next order|"..clockText(e.wait))
                 add("The wait only counts while you play.")
             else
