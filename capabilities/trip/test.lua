@@ -36,7 +36,7 @@ local function launch(session)
                 pages[title]=p
                 return p
             end,
-            read_file=function(n) return files[n] end,
+            read_file=function(n) return files[n] end,perf=function() return 1.25,4 end,
             write_file=function(n,v) if n=="club.txt" then writes=writes+1 end files[n]=v end,
             mouse=function() return {x=0,y=0} end,pad=function() return pad end,
             key_down=function() return false end,key_pressed=function() return false end,block_input=function() end,
@@ -448,4 +448,8 @@ saved=files;launch(4244)(saved);settle(8);T=vh.club_trip
 assert(claims==paid and files["club.txt"]:find("\nmember 2 ",1,true) and #st().done==2 and st().rank==2)
 assert(files["phone.txt"]:find("Coastal permit",1,true))
 snap("late")
-print("LOOP2 career trip passed: phone, debug page, orders, partial delivery, skip, cooldown, tags, permits, wallet cap, restart")
+-- ViceHook 0.27's vh.perf: the Club's own frame time, logged once a minute.
+assert(not logged("Club perf"))
+for _=1,250 do tick(nil,250) end
+assert(logged("Club perf 1.25 4.00"))
+print("LOOP2 career trip passed: phone, debug page, orders, partial delivery, skip, cooldown, tags, permits, wallet cap, restart, perf log")

@@ -116,7 +116,13 @@ local function careerState()
     return st
 end
 T.state=function() return careerState() end
-function T.rank() return T.career:rank(T.career:parse(T.lines() or {}).distinct) end
+-- Every price on every phone page asks for the rank: parse the ledger lines only when they change.
+local rankText,rankValue
+function T.rank()
+    local text=table.concat(T.lines() or {},"\n")
+    if text~=rankText then rankText,rankValue=text,T.career:rank(T.career:parse(T.lines() or {}).distinct) end
+    return rankValue
+end
 function T.listed(key) return T.career and T.career:list(key) or 0 end
 -- buyer "club" or "market"; nil means the counter the player stands at (the dealer pays dealer
 -- rates for a legal fish its job takes).
@@ -722,8 +728,13 @@ local function displayAt(p)
     if c<0 or r<0 or c>=G.dw or r>=G.dh then return nil end
     return r*G.dw+c
 end
+-- A grid cell's mini map cell, computed once: the phone pages ask for it thousands of times.
 local function displayIndex(c,r)
-    return displayAt({x=G.x0+(c+0.5)*G.step,y=G.y1-(r+0.5)*G.step})
+    local i=r*G.cols+c
+    G.disp=G.disp or {}
+    local d=G.disp[i]
+    if d==nil then d=displayAt({x=G.x0+(c+0.5)*G.step,y=G.y1-(r+0.5)*G.step}) or false; G.disp[i]=d end
+    return d or nil
 end
 local function rle(cells,n)
     local out,last,count={},nil,0
@@ -753,8 +764,16 @@ function T.mapBase()
     return G.base
 end
 -- Overlay for some species: f = spawns, h = club hotspot, p = you, t = the marker you follow.
+-- Cached per species set until the player's or the marker's mini map cell changes: every phone
+-- refresh draws one map per fish page, and building them all took tens of ms a refresh.
 function T.mapFor(keys)
     if not G.done or G.none then return nil end
+    local t=target and displayAt(points[target])
+    local me=displayAt(pos)
+    local sig=tostring(t).." "..tostring(me)
+    if G.mapSig~=sig then G.mapSig,G.maps=sig,{} end
+    local id=table.concat(keys," ")
+    if G.maps[id] then return G.maps[id] end
     local cells={}
     for _,key in ipairs(keys) do
         for _,i in ipairs(G.fish[key] or {}) do local d=displayIndex(cellOf(i)); if d then cells[d]="f" end end
@@ -762,11 +781,10 @@ function T.mapFor(keys)
             if p.key==key then local d=displayAt(p); if d then cells[d]="h" end end
         end
     end
-    local t=target and displayAt(points[target])
     if t then cells[t]="t" end
-    local me=displayAt(pos)
     if me then cells[me]="p" end
-    return G.dw.." "..G.dh.." "..rle(cells,G.dw*G.dh)
+    G.maps[id]=G.dw.." "..G.dh.." "..rle(cells,G.dw*G.dh)
+    return G.maps[id]
 end
 -- Selectable spots for one species: its club hotspot and up to `n` spawn sections spread over
 -- its range (farthest-point picks, cached per species), nearest to the player first.
@@ -785,16 +803,20 @@ function T.spots(key,n)
         end
         local cx,cy=0,0
         for _,q in ipairs(xy) do cx,cy=cx+q[1]/#xy,cy+q[2]/#xy end
+        -- Farthest-point picks: the first nearest the centre, then each farthest from all picks so
+        -- far. near[k] keeps each section's distance to its nearest pick (one pass per pick).
+        local near={}
+        for k,q in ipairs(xy) do near[k]=-((q[1]-cx)^2+(q[2]-cy)^2) end
         for _=1,math.min(8,#xy) do
             local far,fd=nil,-math.huge
-            for k,q in ipairs(xy) do
-                local d=math.huge
-                for _,c in ipairs(picks) do d=math.min(d,(q[1]-c.x)^2+(q[2]-c.y)^2) end
-                if #picks==0 then d=-((q[1]-cx)^2+(q[2]-cy)^2) end
-                if d>fd then far,fd=k,d end
-            end
+            for k=1,#xy do if near[k]>fd then far,fd=k,near[k] end end
             if not far or (#picks>0 and fd<(G.step*3)^2) then break end
-            picks[#picks+1]={x=xy[far][1],y=xy[far][2],z=0}
+            local px,py=xy[far][1],xy[far][2]
+            picks[#picks+1]={x=px,y=py,z=0}
+            for k,q in ipairs(xy) do
+                local d=(q[1]-px)^2+(q[2]-py)^2
+                if #picks==1 or d<near[k] then near[k]=d end
+            end
         end
         G.spread[key]=picks
     end
@@ -809,16 +831,25 @@ function T.spots(key,n)
     return out
 end
 -- The nearest spawn section of a species to the player, as a temporary marker point.
+-- The pick is cached per species until the player moves 50 m; the distance is always fresh.
 function T.nearest(key)
     if not G.done or G.none or not pos then return nil end
-    local best,bd
-    for _,i in ipairs(G.fish[key] or {}) do
-        local c,r=cellOf(i)
-        local x,y=G.x0+(c+0.5)*G.step,G.y1-(r+0.5)*G.step
-        local d=(x-pos.x)^2+(y-pos.y)^2
-        if not bd or d<bd then best,bd={x=x,y=y,z=0},d end
+    local qx,qy=pos.x//50,pos.y//50
+    if G.nearX~=qx or G.nearY~=qy then G.nearX,G.nearY,G.near=qx,qy,{} end
+    local hit=G.near[key]
+    if hit==nil then
+        local cols,x0,y1,s,px,py=G.cols,G.x0,G.y1,G.step,pos.x,pos.y
+        local bx,by,bd
+        for _,i in ipairs(G.fish[key] or {}) do
+            local x,y=x0+(i%cols+0.5)*s,y1-(i//cols+0.5)*s
+            local d=(x-px)^2+(y-py)^2
+            if not bd or d<bd then bx,by,bd=x,y,d end
+        end
+        hit=bx and {bx,by} or false
+        G.near[key]=hit
     end
-    return best,bd and math.sqrt(bd)
+    if not hit then return nil end
+    return {x=hit[1],y=hit[2],z=0},math.sqrt((hit[1]-pos.x)^2+(hit[2]-pos.y)^2)
 end
 function T.around(now)
     -- A new cast starts when the panel was not drawn for a while: only its own spawns count.

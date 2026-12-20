@@ -894,6 +894,7 @@ local function landed(id,key,lb)
     if total==1 then vh.notify("First catch! Open Fishing Club on your phone.") end
 end
 local nextRead=0
+local nextPerf=60000
 local fightOff=false
 vh.on_frame(function()
     if trip then trip.tick() end
@@ -914,6 +915,12 @@ vh.on_frame(function()
     local now=vh.ticks()
     if now<nextRead then return end
     nextRead=now+250
+    -- This mod's own Lua time a frame (ViceHook 0.27+), once a minute for the filtered log.
+    if now>=nextPerf and rawget(vh,"perf") then
+        nextPerf=now+60000
+        local avg,most=vh.perf()
+        vh.log("Club perf",("%.2f"):format(avg or -1),("%.2f"):format(most or -1))
+    end
     -- Every managed step (expiry, claims, actions, landings) is for the linked owner only.
     if view and not review then
         local id=identity()
