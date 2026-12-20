@@ -1176,7 +1176,7 @@ function T.debug(parent)
         debugPage=vh.page("Fishing Debug")
         debugBuild()
     end
-    -- ViceHook 0.18 lists only a mod's first page under Lua mods: link it from the Club page, which
+    -- ViceHook 0.18+ lists only a mod's first page under Lua mods: link it from the Club page, which
     -- main.lua rebuilds, so the link is added again after every rebuild.
     if parent and parent.link then parent:link("Fishing Debug",debugPage) end
 end

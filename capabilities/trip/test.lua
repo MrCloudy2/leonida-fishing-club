@@ -225,7 +225,7 @@ for _,bad in ipairs({" fast|"," fastpick|"," lure|"," recover|"," scan|"," look|
 end
 assert(spawns==0,"no automatic test spawn")
 walk(60,211,1,0);settle(20);assert(spawns==0,"no automatic loaner near the dock")
--- Fishing Debug is a separate ViceMenu page and opt-in, linked from the Club page (ViceHook 0.18 lists
+-- Fishing Debug is a separate ViceMenu page and opt-in, linked from the Club page (ViceHook 0.18+ lists
 -- only a mod's first page).
 local dbg=assert(pages["Fishing Debug"])
 local linked=false
