@@ -85,9 +85,13 @@ function T.navCheck()
     vh.log("Trip: nav check","active="..tostring(w and true or false),"error="..(err and string.format("%.1f",err) or "-"),
         "route="..tostring(call("PATHFIND::GET_GPS_BLIP_ROUTE_FOUND")),"length="..tostring(call("PATHFIND::GET_GPS_BLIP_ROUTE_LENGTH")))
 end
+local PLACE={shop="Clubhouse",dealer9="Dealer 9",home="Home",dock="Dock",boat="Boat",near="Fishing spot"}
 local function go(id)
     track(id)
     navigate(id and points[id])
+    if T.themeName=="Leonida" and id and points[id] then
+        vh.notify("Waypoint set  ·  "..(PLACE[id] or points[id].guide or "Fishing spot"))
+    end
 end
 function T.markers()
     local wanted={}
@@ -405,6 +409,7 @@ local function giveLure()
 end
 local nextUpdate,lastFlow,nextFlow,nextCool,nextCash,lastCash=0,nil,0,0,0,nil
 local nextScan=0
+local themeDirty=false   -- set by T.setTheme; T.poll then refreshes the phone and Club page
 local function scan(now)
     if not sonar or now<nextScan then return end
     nextScan=now+1000
@@ -431,6 +436,7 @@ function T.poll()
     pos=ped and vh.native("ENTITY::GET_ENTITY_COORDS",ped,true)
     if not pos or (pos.x==0 and pos.y==0) then return end
     scan(vh.ticks())
+    if themeDirty then themeDirty=false; return true end
     if lureCheck and vh.ticks()>=lureCheck.at then
         local after=lureCount()
         vh.log("Trip lure count",tostring(lureCheck.before),tostring(after),lureCounts())
@@ -534,20 +540,22 @@ local function applyTheme(name)
     T.themeName=name
     for k,v in pairs(THEMES[name]) do COL[k]=v end
 end
--- Read once at load; a missing or unknown file means a first run: Leonida, written for the phone.
+-- Read once at load. A missing file is a first run: Leonida, written for the phone and counter.
+-- Anything else that is not "Leonida" means Classic, as in the other two readers.
 function T.loadTheme()
     local ok,text=pcall(vh.read_file,"theme.txt")
-    local name=ok and type(text)=="string" and text:match("^%s*(%a+)") or nil
-    if not THEMES[name] then
-        name="Leonida"
-        pcall(vh.write_file,"theme.txt",name.."\n")
+    if ok and text==nil then
+        text="Leonida\n"
+        pcall(vh.write_file,"theme.txt",text)
     end
-    applyTheme(name)
+    applyTheme(type(text)=="string" and text:match("^%s*Leonida%f[%A]") and "Leonida" or "Classic")
 end
+local function otherTheme() return T.themeName=="Leonida" and "Classic" or "Leonida" end
 function T.setTheme(name)
     if not THEMES[name] or name==T.themeName then return end
     local ok=pcall(vh.write_file,"theme.txt",name.."\n")
     applyTheme(name)
+    themeDirty=true
     vh.log("Club theme",name,ok and "saved" or "not saved")
 end
 applyTheme("Classic")
@@ -901,11 +909,16 @@ local function biteLeonida(now,catch)
     local function tw(t,size) return vh.text_width and vh.text_width(t,size)*1.08 or #t*size*0.5*u end
     local orders=T.orderSummary and T.orderSummary() or {}
     local rowsH=math.max(1,#A.bite)*0.052
+    local keyH=0.028
     local alsoH=#catch>0 and (0.03+#catch*0.03) or 0
     local ordH=0
-    for i,o in ipairs(orders) do if i<=2 then ordH=ordH+0.034+math.min(#o.fish,3)*0.024 end end
+    for i,o in ipairs(orders) do if i<=2 then ordH=ordH+0.034+#o.fish*0.024 end end
     if ordH>0 then ordH=ordH+0.016 end
-    local h=0.082+rowsH+alsoH+ordH+0.012
+    -- Keep the panel on screen: with long orders, fewer "can also catch" rows.
+    while #catch>1 and PY+0.082+rowsH+alsoH+ordH+keyH+0.012>0.92 do
+        table.remove(catch); alsoH=0.03+#catch*0.03
+    end
+    local h=0.082+rowsH+alsoH+ordH+keyH+0.012
     rrect(x,y,w,h,COL.radius,COL.card)
     for i,c in ipairs(SUNSET) do vh.draw.rect(x+0.008+(i-1)*(w-0.016)/3,y,(w-0.016)/3,0.004,c) end
     -- Header.
@@ -964,7 +977,13 @@ local function biteLeonida(now,catch)
         for _,e in ipairs(catch) do
             local tag,tc=T.keepTag and T.keepTag(e.key)
             dot(x+0.017,ty+0.01,0.0042,e.rare and COL.faint or COL.tier[e.tier or 1])
-            vh.draw.text(e.name..(e.rare and "  (rare)" or ""),x+0.027,ty,0.0155,e.rare and COL.dim or COL.text,0,3)
+            local name=e.name..(e.rare and "  (rare)" or "")
+            local want=not e.rare and T.wanted and T.wanted(e.key)
+            vh.draw.text(name,x+0.027,ty,0.0155,e.rare and COL.dim or COL.text,0,3)
+            if want then
+                local nw=tw(name,0.0155)
+                if 0.027+nw+0.006+0.034<w-0.05 then pill(x+0.027+nw+0.006,ty+0.002,0.034,0.016,COL.amber,"ORDER",COL.ink,0.0105,2) end
+            end
             if tag then vh.draw.text(tag,x+w-0.014,ty+0.001,0.0145,tc or COL.dim,2,2) end
             ty=ty+0.03
         end
@@ -979,8 +998,7 @@ local function biteLeonida(now,catch)
             vh.draw.text(o.name:upper(),x+0.012,ty,0.0175,COL.text,0,2)
             vh.draw.text("+"..T.money(o.bonus),x+w-0.012,ty,0.0175,o.market and COL.market or COL.amber,2,2)
             ty=ty+0.03
-            for k,f in ipairs(o.fish) do
-                if k>3 then break end
+            for _,f in ipairs(o.fish) do
                 vh.draw.text(f.name,x+0.012,ty,0.0135,COL.dim,0,3)
                 vh.draw.text(f.have.."/"..f.need,x+w-0.012,ty,0.0135,COL.faint,2,3)
                 local pw,gap=0.016,0.003
@@ -992,6 +1010,12 @@ local function biteLeonida(now,catch)
             ty=ty+0.004
         end
     end
+    -- Key to the tags, so a new player can read the panel without the phone.
+    local ky=y+h-keyH+0.002
+    vh.draw.rect(x+0.012,ky-0.006,w-0.024,0.0012,COL.edge)
+    vh.draw.text("$ club",x+0.012,ky,0.013,COL.club,0,3)
+    vh.draw.text("POACH Dealer 9",x+0.012+w*0.28,ky,0.013,COL.market,0,3)
+    vh.draw.text("RELEASE no buyer",x+w-0.012,ky,0.013,COL.dim,2,3)
 end
 function T.around(now)
     -- A new cast starts when the panel was not drawn for a while: only its own spawns count.
@@ -1067,8 +1091,7 @@ function T.around(now)
     while #catch>5 do table.remove(catch) end
     if T.themeName=="Leonida" then return biteLeonida(now,catch) end
     local rows=math.max(1,#A.bite)+(#catch>0 and #catch or 0)
-    local leonida=T.themeName=="Leonida"
-    local h=0.072+rows*0.03+(#catch>0 and 0.034 or 0)+(leonida and 0.034 or 0)
+    local h=0.072+rows*0.03+(#catch>0 and 0.034 or 0)
     local lc=A.lure and lureColour(A.lure) or COL.faint
     card(x,y,w,h,lc)
     vh.draw.text("BITING HERE",x+0.012,y+0.016,0.021,COL.text,0,2)
@@ -1078,21 +1101,10 @@ function T.around(now)
         pill(x+w-cw-0.01,y+0.016,cw,0.022,lc,chip,COL.ink,0.014,2)
     end
     local ty=y+0.052
-    -- Widths in panel units (fraction of width); vh.text_width measures font 0, the others run wider.
-    local function width(text,size) return vh.text_width and vh.text_width(text,size)*1.08 or nil end
     local function row(e,label,right,rc,muted)
-        local want=leonida and not muted and T.wanted and T.wanted(e.key)
-        if want then rrect(x+0.006,ty-0.004,w-0.012,0.027,0.008,mix(COL.card,COL.amber,0.16)) end
         dot(x+0.017,ty+0.011,0.0045,muted and COL.faint or COL.tier[e.tier or 1])
         vh.draw.text(label,x+0.027,ty,0.0175,muted and COL.dim or COL.text,0,3)
         if right then vh.draw.text(right,x+w-0.012,ty+0.001,0.0155,rc or COL.dim,2,2) end
-        -- Leonida: an ORDER tag on a species that an active club or dealer order still needs.
-        if want then
-            local nw,tw,bw=width(label,0.0175),width(right or "",0.0155),0.034
-            if nw and tw and x+0.027+nw+0.006+bw<x+w-0.012-tw-0.008 then
-                pill(x+0.027+nw+0.006,ty+0.003,bw,0.016,COL.amber,"ORDER",COL.ink,0.0105,2)
-            end
-        end
         ty=ty+0.03
     end
     vh.draw.text("AROUND YOUR LURE",x+0.012,ty,0.0135,COL.faint,0,2)
@@ -1113,22 +1125,6 @@ function T.around(now)
         for _,e in ipairs(catch) do
             local tag,tc=T.keepTag and T.keepTag(e.key)
             row(e,e.name..(e.rare and "  (rare)" or ""),tag,tc,e.rare)
-        end
-    end
-    if leonida then
-        -- Key to the tags, so a new player can read the panel without the phone.
-        local ky=y+h-0.03
-        vh.draw.rect(x+0.012,ky-0.006,w-0.024,0.0012,COL.edge)
-        local parts={{"$",COL.club},{" club   ",COL.faint},{"POACH",COL.market},{" Dealer 9   ",COL.faint},{"RELEASE",COL.dim}}
-        local kx=x+0.012
-        for _,p in ipairs(parts) do
-            local pw=width(p[1],0.013)
-            if not pw then
-                vh.draw.text("$ club   POACH Dealer 9   RELEASE",kx,ky,0.013,COL.faint,0,3)
-                break
-            end
-            vh.draw.text(p[1],kx,ky,0.013,p[2],0,3)
-            kx=kx+pw
         end
     end
 end
@@ -1172,13 +1168,20 @@ function T.frame()
                 local outcome=f.landed and "landed" or f.broken and "snapped" or "lost"
                 fightLog(f,outcome)
                 F.done={outcome=outcome,until_=now+4000}
+                F.idle=false
                 F.fight=nil
             end
         end
     end
     local r,f=F.r,F.fight
-    -- A new cast dismisses the last fight's result card, so it never sits on the Biting here panel.
-    if r and r.phase==8 and not f then F.done=nil; T.around(now) end
+    -- A lost fight drops back to phase 8 with the line still out, so phase 8 alone is not a new cast:
+    -- the line must have left the water first. Until then the result card stands in for the bite
+    -- panel (A.seen keeps the current cast's spawns).
+    if not (r and r.phase>=8 and r.phase<=10) then F.idle=true end
+    if F.done and (now>=F.done.until_ or F.idle and r and r.phase==8 and not f) then F.done=nil end
+    if r and r.phase==8 and not f then
+        if F.done then A.seen=now else T.around(now) end
+    end
     aspect(now)
     if F.done and now<F.done.until_ and not f then
         local o=F.done.outcome
@@ -1427,8 +1430,7 @@ function T.debug(parent)
     if parent and parent.link then parent:link("Fishing Debug",debugPage) end
     -- UI01: the theme switch on the player's Club page (main.lua rebuilds it, so the label follows).
     if parent and parent.action then
-        local other=T.themeName=="Leonida" and "Classic" or "Leonida"
-        parent:action("Theme: "..T.themeName.."  ·  switch to "..other,function() T.setTheme(other) end)
+        parent:action("Theme: "..T.themeName.."  ·  switch to "..otherTheme(),function() T.setTheme(otherTheme()) end)
     end
 end
 
@@ -1458,6 +1460,36 @@ function T.orderSummary()
         end
     end
     return orderSum.list
+end
+-- The Dealer 9 counter's read-only Jobs tab (Leonida). Nil anywhere else. Jobs are accepted and
+-- skipped on the phone.
+local jobs={at=-1e9}
+function T.jobs()
+    if T.themeName~="Leonida" or T.saleTrack()~="dealer" then return nil end
+    local now=vh.ticks()
+    if jobs.view and now-jobs.at<1000 then return jobs.view end
+    local ok,st=pcall(careerState)
+    if not (ok and type(st)=="table" and st.orders and T.career) then return nil end
+    local c=T.career
+    local rank=Career.RANKS[T.rank()]
+    local v={rank=rank.name,bid=rank.dealer,stages={}}
+    for _,o in ipairs(T.orderSummary()) do if o.market then v.active=o end end
+    local function orders(n) return n..(n==1 and " club order" or " club orders") end
+    if not v.active then
+        local owed,wait=c:clubOwed(st),st.orders.dealer["until"]-st.clock
+        if not c:marketOpen(st) then v.state="Black market opens after "..orders(Career.MARKET_UNLOCK-c:clubDone(st))
+        elseif owed>0 then v.state="Finish "..orders(owed).." first"
+        elseif wait>0 then v.state=("Next job in %d:%02d"):format(wait//60000,wait//1000%60)
+        else v.state="A job is waiting on your phone" end
+    end
+    local done=c:jobsDone(st)
+    for stage,need in ipairs(Career.STAGES.dealer) do
+        local names={}
+        for _,r in ipairs(c.recipes.dealer) do if r.stage==stage then names[#names+1]=r.name end end
+        v.stages[#v.stages+1]={stage=stage,names=table.concat(names,", "),left=math.max(0,need-done)}
+    end
+    jobs={at=now,view=v}
+    return v
 end
 function T.sound(name)
     if vh.audio and vh.audio.play then pcall(vh.audio.play,name..".wav",{volume=0.55}) end
@@ -1891,10 +1923,9 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     route("home","home pier")
     if target then button("hide","Hide marker",function() go(nil) end,true) end
     -- UI01: one setting for the look of the phone, both counters and the fishing panels.
-    local otherTheme=T.themeName=="Leonida" and "Classic" or "Leonida"
     card("gold","theme","Theme",T.themeName)
     face("Phone, counters and fishing panels")
-    button("theme","Switch to "..otherTheme,function() T.setTheme(otherTheme) end,true)
+    button("theme","Switch to "..otherTheme(),function() T.setTheme(otherTheme()) end,true)
 
     -- Orders --------------------------------------------------------------------------------
     add("@Orders")

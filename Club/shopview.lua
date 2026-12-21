@@ -300,7 +300,7 @@ local function header(cv, o, y)
     end
     local title = o.shop or "Tackle & Supply"
     local sub = ((o.site or "Club counter").."  ·  Fishing Club counter"):upper()
-    if leonida and o.dealer then title, sub = "Dealer 9", "BLACK MARKET  ·  "..(o.site or "Port Gellhorn"):upper() end
+    if leonida and o.dealer then title, sub = "Dealer 9", "BLACK MARKET  ·  PORT GELLHORN" end
     cv.text(title:upper(), x+0.095, y+0.009, 0.040, C.white, 0, F.bold, w-0.30)
     cv.text(sub, x+0.096, y+0.058, 0.0185, C.mintSoft, 0, F.semi, w-0.30)
     if leonida and o.dealer then
@@ -556,6 +556,7 @@ local function lineColour(s, i)
     if l:find("bonus", 1, true) then return C.gold end
     if l:find("count", 1, true) and l:find("toward", 1, true) then return C.mint end
     if l:find("pays saved", 1, true) or l:find("saved for", 1, true) then return C.warn end
+    if l:find("stays unpaid", 1, true) then return C.warn end
     if l:find("wallet", 1, true) then return C.ok end
     return i == 1 and C.coral or C.muted
 end
@@ -607,6 +608,39 @@ local function saleColumn(cv, o, v, sx, top, sw, h)
     end
 end
 
+-- UI01: the Dealer 9 Jobs tab, read-only: the current job, the later stages and the bid.
+local function jobsPanel(cv, v, top, h)
+    local j, x, w = v.jobs, G.x+0.024, G.w-0.048
+    cv.text("YOUR JOB", x, top+0.012, 0.0175, C.muted, 0, F.semi)
+    cv.text((j.rank.."  ·  bids "..j.bid.."%"):upper(), x+w, top+0.012, 0.0175, C.gold, 2, F.bold)
+    local y = top+0.04
+    if j.active then
+        local bw = cv.text("+$"..j.active.bonus, x+w, y, 0.028, C.gold, 2, F.bold)
+        cv.text(j.active.name:upper(), x, y, 0.028, C.white, 0, F.bold, w-bw-0.02)
+        y = y+0.038
+        for _, f in ipairs(j.active.fish) do
+            local cw = cv.text(f.have.." / "..f.need, x+w, y, 0.019, f.have >= f.need and C.ok or C.muted, 2, F.semi)
+            cv.text(f.name, x, y, 0.019, C.text, 0, F.body, w-cw-0.02)
+            y = y+0.026
+        end
+    else
+        cv.text(j.state or "", x, y, 0.024, C.text, 0, F.semi, w)
+        y = y+0.038
+    end
+    cv.rect(x, y+0.006, w, 0.0012, C.faint)
+    cv.text("JOB STAGES", x, y+0.016, 0.0175, C.muted, 0, F.semi)
+    y = y+0.044
+    for _, s in ipairs(j.stages) do
+        local open = s.left == 0
+        local rw = cv.text(open and "OPEN" or "after "..s.left..(s.left == 1 and " job" or " jobs"), x+w, y, 0.018,
+            open and C.ok or C.dim, 2, F.bold)
+        cv.text(s.stage.."   "..s.names, x, y, 0.018, open and C.text or C.dim, 0, F.body, w-rw-0.02)
+        y = y+0.026
+    end
+    cv.text("Bid rate on job and endangered fish. Other poached fish: 80% of list.", x, top+h-0.028, 0.0165,
+        C.muted, 0, F.body, w)
+end
+
 local function listScreen(cv, o, v, y)
     local top = y
     local listH = G.rows*(G.row+G.gap)-G.gap
@@ -618,7 +652,9 @@ local function listScreen(cv, o, v, y)
     end
     cv.rect(x, top-0.004, w, listH+0.008, alpha(C.panel, 0xb0))
     local verb, dimA
-    if #v.rows == 0 then
+    if v.jobs then
+        jobsPanel(cv, v, top, listH)
+    elseif #v.rows == 0 then
         emptyState(cv, v, top, listH)
     else
         local first, last, at, pinned = window(v)
@@ -658,6 +694,8 @@ local function listScreen(cv, o, v, y)
         cv.mid("TOTAL", x+0.4-cv.width("+$"..(st.total or 0), 0.03, F.bold)-tw-0.012, fy, G.footer, 0.0205, C.muted, 0, F.semi)
     elseif v.tab == "licences" then
         cv.mid("Prices come from your Club credit.", x+0.02, fy, G.footer, 0.0195, C.muted, 0, F.body, w-0.16)
+    elseif v.tab == "jobs" then
+        cv.mid("Accept and skip jobs on your phone.", x+0.02, fy, G.footer, 0.0195, C.muted, 0, F.body, w-0.16)
     elseif v.tab == "cooler" then
         cv.mid("Upgrades survive pass expiry.", x+0.02, fy, G.footer, 0.0195, C.muted, 0, F.body, w-0.16)
     else
@@ -913,6 +951,7 @@ end
 -- while the player walks up. o = {aspect=, x= (height units), y=, distance= metres, near=bool,
 -- tick=, measure=}. A coral disc with a fish, a pointer, and the shop's name and distance.
 function V.pin(o)
+    theme(o)
     local cv = canvas(o)
     local d = math.max(0, o.distance or 0)
     local r = 0.017+0.009*math.max(0, 1-d/90)
@@ -930,7 +969,7 @@ function V.pin(o)
     cv.poly(body, C.cream)
     cv.poly({x-r*0.28, y, x-r*0.62, y-r*0.3, x-r*0.54, y, x-r*0.62, y+r*0.3}, C.cream)
     cv.poly(circle(x+r*0.36, y-r*0.06, r*0.07, 8), C.navy)
-    local label = "TACKLE & SUPPLY"
+    local label = (o.shop or "Tackle & Supply"):upper()
     local sub = o.near and "Fishing Club counter" or ("%d m"):format(math.floor(d+0.5))
     local size, subSize = 0.0175, 0.0165
     local w = math.max(cv.width(label, size, F.bold), cv.width(sub, subSize, F.semi))+0.024

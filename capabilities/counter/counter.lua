@@ -290,8 +290,21 @@ function M:rows(env, metres)
 end
 
 -- Tabs ------------------------------------------------------------------------------------
+-- A trip counter never offers Licences or Cooler. UI01: where the trip has a jobs view (Dealer 9,
+-- Leonida), a read-only Jobs tab takes their place.
+local JOBS = {{id="sell", label="Sell Fish"}, {id="jobs", label="Jobs"}}
+function M:jobs()
+    local trip = self.cat.trip
+    if not (trip and trip.jobs) then return nil end
+    local ok, v = pcall(trip.jobs)
+    return ok and v or nil
+end
+function M:tablist() return self:jobs() and JOBS or M.TABS end
+local function indexOf(list, id)
+    for i, t in ipairs(list) do if t.id == id then return i end end
+end
 function M:offered(tab)
-    if self.cat.trip then return tab=="sell" end
+    if self.cat.trip then return tab=="sell" or tab=="jobs" end
     return not self.services or self.services[M.TABS[TAB[tab]].service] == true
 end
 
@@ -313,7 +326,7 @@ end
 
 -- Moves to tab id, keeping each tab's last focus.
 function M:switch(id)
-    if not TAB[id] or id == self.tab then return false end
+    if not indexOf(self:tablist(), id) or id == self.tab then return false end
     if self.tab then self.tabFocus[self.tab] = self.focus end
     self.tab, self.focus, self.notice = id, self.tabFocus[id], nil
     return true
@@ -416,8 +429,9 @@ function M:step(env, inputs)
                     end
                 end
                 if self.tabs and (key == "use" or key == "next" or key == "talk" or key == "prev") then
-                    local step = (key == "use" or key == "next") and 1 or #M.TABS-1
-                    self:switch(M.TABS[(TAB[self.tab]-1+step) % #M.TABS+1].id)
+                    local tabs = self:tablist()
+                    local step = (key == "use" or key == "next") and 1 or #tabs-1
+                    self:switch(tabs[((indexOf(tabs, self.tab) or 1)-1+step) % #tabs+1].id)
                 elseif (key == "up" or key == "down") and #list > 0 then
                     at = (at-1+(key == "down" and 1 or #list-1)) % #list+1
                     self.focus, self.notice = list[at].id, nil
@@ -711,12 +725,15 @@ function M:render(env, why, rows, info, metres)
         for _, r in ipairs(rows or {}) do
             if r.tab and (r.fish or r.request) and not r.action then counts[r.tab] = (counts[r.tab] or 0)+1 end
         end
-        for _, t in ipairs(M.TABS) do
+        local tabs = self:tablist()
+        if not indexOf(tabs, self.tab) then self.tab, v.tab = "sell", "sell" end
+        for _, t in ipairs(tabs) do
             v.tabs[#v.tabs+1] = {id=t.id, label=t.label, count=counts[t.id] or 0, offered=self:offered(t.id)}
         end
         if self.screen == "list" then
             v.rows = self:visible(rows or {})
-            if not self:offered(self.tab) then v.empty = "Not offered at this counter"
+            if self.tab == "jobs" then v.jobs = self:jobs()
+            elseif not self:offered(self.tab) then v.empty = "Not offered at this counter"
             elseif #v.rows == 0 then
                 v.empty = self.tab == "sell" and "Your cooler is empty" or "Nothing to buy here"
             end

@@ -486,6 +486,73 @@ do
     assert(T.logbook(recs,1):find("Needs ",1,true))
     assert(not T.logbook(recs,3):find("Needs ",1,true))
 end
+-- UI01: a missing theme file is a first run; anything but "Leonida" is Classic and left alone.
+do
+    local kept=files["theme.txt"]
+    local function load(text) files["theme.txt"]=text; T.loadTheme(); return T.themeName,files["theme.txt"] end
+    local n,f=load(nil); assert(n=="Leonida" and f=="Leonida\n",n)
+    for _,v in ipairs({"Classic\n","leonida\n","Leonidas\n","nonsense",""}) do n,f=load(v); assert(n=="Classic" and f==v,v) end
+    assert(load("Leonida\n")=="Leonida")
+    load(kept)
+end
+-- The ViceMenu switch works every time, and the phone's card follows it.
+for _,want in ipairs({"Leonida","Classic","Leonida"}) do
+    local entry
+    for _,a in ipairs(pages["Leonida Fishing Club"].actions) do if a.label:match("^Theme: ") then entry=a end end
+    assert(entry,"Theme entry on the Club page"); entry.fn(); settle(3)
+    assert(files["theme.txt"]==want.."\n",want)
+    assert(files["phone.txt"]:find("*gold|theme|Theme|"..want,1,true),"phone follows "..want)
+end
+-- A lost fight drops straight back to phase 8: its card stays in place of the bite panel. A new
+-- cast (the line left the water) clears it.
+do
+    local function fight(phase,frames)
+        for _=1,frames do
+            drawn={}
+            files["fight.txt"]=("%s %d %d 0 0.300 0.2 0 10.0 0.5 -1.000 0 0 0 0 90199B638F00EACB\n"):format(vh.session(),now,phase)
+            tick(nil,100)
+        end
+        return table.concat(drawn," | ")
+    end
+    fight(9,5)
+    local t=fight(8,10)
+    assert(t:find("FISH GOT AWAY",1,true) and not t:find("BITING HERE",1,true),t)
+    fight(5,3)
+    t=fight(8,10)
+    assert(t:find("BITING HERE",1,true) and not t:find("FISH GOT AWAY",1,true),t)
+    -- The Leonida panel: ORDER on a wanted "can also catch" species, all four fish of a long
+    -- order, and the tag key.
+    local spawnable,wanted,summary=T.spawnable,T.wanted,T.orderSummary
+    T.spawnable=function() return {[MACK]=2,[PORGY]=1} end
+    T.wanted=function() return true end
+    T.orderSummary=function()
+        local fish={}
+        for _,name in ipairs({"Fish one","Fish two","Fish three","Fish four"}) do fish[#fish+1]={name=name,have=0,need=1} end
+        return {{name="Chef's Table",bonus=1,market=true,fish=fish}}
+    end
+    fight(5,20); t=fight(8,20)
+    assert(t:find("THIS LURE CAN ALSO CATCH",1,true) and t:find("ORDER",1,true),t)
+    assert(t:find("Fish four",1,true) and t:find("POACH Dealer 9",1,true),t)
+    T.spawnable,T.wanted,T.orderSummary=spawnable,wanted,summary
+    files["fight.txt"]=nil; tick(nil,1200)
+end
+-- Dealer 9 in Leonida: its own name on the approach card, and a read-only Jobs tab.
+do
+    walk(900,200,10,270); settle(10)
+    see("DEALER 9"); absent("CLUBHOUSE")
+    tap("right"); settle(2)
+    see("SELL FISH"); see("JOBS"); absent("LICENCES")
+    tap("right"); settle(2)
+    see("YOUR JOB"); see("JOB STAGES"); see("Accept and skip jobs on your phone.")
+    see("Hog Box"); see("BIDS 160%")
+    local before=cash
+    tap("a"); settle(2); assert(cash==before); see("JOB STAGES")
+    tap("right"); settle(2); absent("JOB STAGES")
+    tap("b"); settle()
+    files["theme.txt"]="Classic\n"; T.loadTheme(); settle(10)
+    tap("right"); settle(2); see("LICENCES"); absent("JOBS")
+    tap("b"); settle()
+end
 -- ViceHook 0.27's vh.perf: the Club's own frame time, logged once a minute.
 assert(not logged("Club perf"))
 for _=1,250 do tick(nil,250) end

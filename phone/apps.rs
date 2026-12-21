@@ -198,9 +198,10 @@ impl Runtime {
     /// Read a tile's view, at most 16 KiB of UTF-8, as at 0.3.
     fn read(&self, i: usize) -> String {
         let Some(app) = self.host.registry.tile(i) else { return EMPTY_VIEW.into() };
-        if i == 0 {
-            // UI01: Club/theme.txt holds "Leonida" or "Classic"; missing or unreadable means Classic.
-            let theme = std::fs::read_to_string(self.scripts.join(&app.dir).join("theme.txt")).unwrap_or_default();
+        // UI01: Club/theme.txt (the first tile's folder) holds "Leonida" or "Classic"; missing or
+        // unreadable means Classic. Every tile shares the card renderer, so each read applies it.
+        if let Some(club) = self.host.registry.tile(0) {
+            let theme = std::fs::read_to_string(self.scripts.join(&club.dir).join("theme.txt")).unwrap_or_default();
             cards::set_theme(&theme);
         }
         let mut body = String::new();
@@ -360,7 +361,7 @@ mod cards {
     // sets the theme from Club/theme.txt each time it reads the view (Runtime::read).
     static LEONIDA: AtomicBool = AtomicBool::new(false);
     pub fn set_theme(name: &str) {
-        LEONIDA.store(name.trim().eq_ignore_ascii_case("leonida"), Ordering::Relaxed);
+        LEONIDA.store(name.split_whitespace().next() == Some("Leonida"), Ordering::Relaxed);
     }
     pub fn leonida() -> bool {
         LEONIDA.load(Ordering::Relaxed)
