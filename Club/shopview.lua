@@ -8,7 +8,8 @@
 -- o = {aspect=16/9, input="pad"|"keyboard", keys={up=,down=,left=,right=,a=,b=} (keyboard),
 --      measure=function(text, size, font) -> width in height units or nil, tick=,
 --      shop="Tackle & Supply", site="Key Lento landing", fixture=true|nil, marker=true|nil,
---      wide=true when fonts 2-4 may be drawn in a wider fallback (measure then includes it too)}
+--      wide=true when fonts 2-4 may be drawn in a wider fallback (measure then includes it too),
+--      theme="Leonida"|"Classic" (UI01, default Classic), dealer=true at the Dealer 9 counter}
 local CREDIT = type(rawget(_G, "vh")) == "table" and rawget(vh, "club_trip") and "UNPAID CASH" or "CLUB CREDIT"
 local V = {VERSION=1}
 
@@ -22,6 +23,33 @@ local C = {
     padA=0x4cc779ff, padB=0xf0645aff, padGrey=0x60798aff, outline=0xffffff38,
 }
 V.C = C
+-- UI01 themes. o.theme == "Leonida" swaps these colours into C for the frame; anything else keeps
+-- the Classic values above unchanged. o.dealer marks the Dealer 9 counter (black market look).
+local CLASSIC = {}
+for k, c in pairs(C) do CLASSIC[k] = c end
+local LEONIDA = {
+    club = {panel=0x0e1022f2, header=0x12152bfa, chip=0x181b33f2, row=0x151830e8, rowFocus=0x262a4cff,
+        tab=0x181b33f2, tabOff=0x0e1022e8, coral=0xff8a4cff, coralDeep=0xff3e8aff, gold=0x6fe38aff,
+        cream=0xf4f1eaff, mint=0x36e2c4ff, mintSoft=0x36e2c4ff, white=0xf4f1eaff, text=0xe6e3ecff,
+        muted=0xa9a7beff, dim=0x6e6c8aff, faint=0x2a2d4aff, warn=0xffb547ff, bad=0xff5c93ff,
+        ok=0x36e2c4ff, navy=0x0e1022ff},
+    dealer = {panel=0x0b0a10f4, header=0x0f0d16fa, chip=0x17131ff2, row=0x141019e8, rowFocus=0x2a1430ff,
+        tab=0x17131ff2, tabOff=0x0b0a10e8, coral=0xff2e88ff, coralDeep=0xff2e88ff, gold=0xffc65cff,
+        cream=0xf2eef4ff, mint=0xff5c9eff, mintSoft=0xff5c9eff, white=0xf2eef4ff, text=0xe8e2eaff,
+        muted=0xa79fb2ff, dim=0x6c6478ff, faint=0x2c2234ff, warn=0xffc65cff, bad=0xff5c93ff,
+        ok=0xffc65cff, navy=0x0b0a10ff},
+}
+V.SUNSET = {0xff3e8aff, 0xff8a4cff, 0xffc65cff}
+local applied
+local function theme(o)
+    local key = (o and o.theme == "Leonida") and (o.dealer and "dealer" or "club") or "classic"
+    if key == applied then return key end
+    applied = key
+    for k, c in pairs(CLASSIC) do C[k] = c end
+    if key ~= "classic" then for k, c in pairs(LEONIDA[key]) do C[k] = c end end
+    return key
+end
+V.theme = theme
 local F = {body=0, bold=2, semi=3, light=4}
 V.F = F
 
@@ -248,11 +276,39 @@ end
 local function header(cv, o, y)
     local x, w, h = G.x, G.w, G.header
     cv.rect(x, y, w, h, C.header)
-    cv.rect(x, y, 0.007, h, C.coral)
-    sun(cv, x+0.052, y+0.052, 0.026)
-    cv.text((o.shop or "Tackle & Supply"):upper(), x+0.095, y+0.009, 0.040, C.white, 0, F.bold, w-0.30)
-    cv.text(((o.site or "Club counter").."  ·  Fishing Club counter"):upper(), x+0.096, y+0.058, 0.0185,
-        C.mintSoft, 0, F.semi, w-0.30)
+    local leonida = o.theme == "Leonida"
+    if leonida then
+        -- Sunset stripe along the top instead of the coral side bar.
+        if o.dealer then cv.rect(x, y, w, 0.005, C.coral)
+        else for i, c in ipairs(V.SUNSET) do cv.rect(x+(i-1)*w/3, y, w/3, 0.005, c) end end
+    else
+        cv.rect(x, y, 0.007, h, C.coral)
+    end
+    if leonida and o.dealer then
+        -- Dealer 9: an outlined "9" badge and a hazard band under the header.
+        local s = 0.066
+        cv.frame(x+0.02, y+0.011, s, s, C.coral, 0.004)
+        cv.mid("9", x+0.02+s/2, y+0.011, s, 0.052, C.coral, 1, F.bold)
+        local by, bh, step = y+h, 0.006, 0.024
+        local bx = x
+        while bx < x+w-step/2 do
+            cv.poly({bx, by+bh, bx+step*0.5, by, bx+step*0.5+0.012, by, bx+0.012, by+bh}, C.coralDeep)
+            bx = bx+step
+        end
+    else
+        sun(cv, x+0.052, y+0.052, 0.026)
+    end
+    local title = o.shop or "Tackle & Supply"
+    local sub = ((o.site or "Club counter").."  ·  Fishing Club counter"):upper()
+    if leonida and o.dealer then title, sub = "Dealer 9", "BLACK MARKET  ·  PORT GELLHORN" end
+    cv.text(title:upper(), x+0.095, y+0.009, 0.040, C.white, 0, F.bold, w-0.30)
+    cv.text(sub, x+0.096, y+0.058, 0.0185, C.mintSoft, 0, F.semi, w-0.30)
+    if leonida and o.dealer then
+        local stamp = "OFF THE BOOKS"
+        local sw = cv.width(stamp, 0.018, F.bold)+0.024
+        cv.frame(x+w-sw-0.02, y+0.048, sw, 0.03, C.coral, 0.002)
+        cv.mid(stamp, x+w-sw/2-0.02, y+0.048, 0.03, 0.018, C.coral, 1, F.bold)
+    end
     if o.fixture then
         local label = "TEST FIXTURE"
         local tw = cv.width(label, 0.017, F.bold)+0.02
@@ -321,7 +377,11 @@ local function tabs(cv, o, v, y)
         local bg = on and C.coral or t.offered and C.tab or C.tabOff
         local fg = on and C.navy or t.offered and C.text or C.dim
         cv.rect(x, y+0.006, w, h-0.012, bg)
-        if on then cv.rect(x, y+h-0.006, w, 0.006, C.cream) end
+        if on and o.theme == "Leonida" and o.dealer then
+            cv.rect(x, y+h-0.006, w, 0.006, C.gold)
+        elseif on and o.theme == "Leonida" then
+            for k, c in ipairs(V.SUNSET) do cv.rect(x+(k-1)*w/3, y+h-0.006, w/3, 0.006, c) end
+        elseif on then cv.rect(x, y+h-0.006, w, 0.006, C.cream) end
         local label = t.label:upper()
         local badge = t.offered and t.count > 0 and tostring(t.count) or (not t.offered and "CLOSED") or nil
         local bw = badge and cv.width(badge, 0.016, F.bold)+0.014 or 0
@@ -370,7 +430,7 @@ local function icon(cv, r, x, cy, focus)
     end
 end
 
-local function rowAt(cv, o, v, r, x, y, w, h, focus)
+local function rowAt(cv, o, v, r, x, y, w, h, focus, compact)
     cv.rect(x, y, w, h, focus and C.rowFocus or C.row)
     if focus then
         cv.rect(x, y, 0.006, h, C.coral)
@@ -381,10 +441,12 @@ local function rowAt(cv, o, v, r, x, y, w, h, focus)
     local cy = y+h/2
     icon(cv, r, x+0.022, cy, focus)
     local right = x+w-0.012
-    local actionW = 0.17
+    -- compact: beside the THIS SALE column the action is only the A glyph (the verb is in the
+    -- prompt bar), so the fish names keep their room.
+    local actionW = compact and 0.045 or 0.17
     local priceR = right-actionW-0.012
     local nameX = x+0.066
-    local nameMax = priceR-nameX-0.085
+    local nameMax = priceR-nameX-(compact and 0.07 or 0.085)
     local nameColor = not r.enabled and not r.held and C.muted or focus and C.white or C.text
     if r.action then nameColor = r.enabled and (focus and C.white or C.mintSoft) or C.muted end
     cv.text(r.name or r.label, nameX, y+0.006, 0.0235, nameColor, 0, F.body, nameMax)
@@ -399,12 +461,12 @@ local function rowAt(cv, o, v, r, x, y, w, h, focus)
     if r.enabled then
         local gh = 0.03
         local gw = glyph(cv, o, "a", ax+0.006, cy, gh, not focus)
-        if focus then cv.mid(r.verb or "Select", ax+gw+0.016, y, h, 0.0205, C.white, 0, F.semi, actionW-gw-0.02) end
+        if focus and not compact then cv.mid(r.verb or "Select", ax+gw+0.016, y, h, 0.0205, C.white, 0, F.semi, actionW-gw-0.02) end
     elseif r.held then
         cv.box(ax+0.006, cy-0.013, 0.07, 0.026, 0.006, alpha(C.ok, 0x38))
         cv.mid("HELD", ax+0.041, cy-0.013, 0.026, 0.0165, C.ok, 1, F.bold)
     elseif r.reason then
-        local room = r.price and actionW or actionW+0.09
+        local room = (r.price and actionW or actionW+0.09)+(compact and 0.09 or 0)
         cv.mid(r.reason, right, y, h, cv.fit(r.reason, 0.0175, F.semi, room), r.reason == "Not offered here" and C.dim
             or C.warn, 2, F.semi, room)
     end
@@ -483,34 +545,138 @@ local function extras(cv, v, top, bottom)
 end
 
 -- Screens --------------------------------------------------------------------------------
+-- Leonida confirm card: how long the current confirm has been open, and a colour per line.
+local confirmSince
+local function confirmAge(tick)
+    confirmSince = confirmSince or tick
+    return tick-confirmSince
+end
+local function lineColour(s, i)
+    local l = s:lower()
+    if l:find("bonus", 1, true) then return C.gold end
+    if l:find("count", 1, true) and l:find("toward", 1, true) then return C.mint end
+    if l:find("pays saved", 1, true) or l:find("saved for", 1, true) then return C.warn end
+    if l:find("stays unpaid", 1, true) then return C.warn end
+    if l:find("wallet", 1, true) then return C.ok end
+    return i == 1 and C.coral or C.muted
+end
+
+-- Leonida THIS SALE column beside the fish list (trip builds): what the marked fish do to the
+-- orders, any saved purchase and the wallet, from the counter's cached T.saleLines preview.
+local SIDE = 0.32
+local function saleColumn(cv, o, v, sx, top, sw, h)
+    local st = v.status or {}
+    cv.rect(sx, top-0.004, sw, h+0.008, alpha(C.row, 0xd0))
+    if o.dealer then cv.rect(sx, top-0.004, sw, 0.003, C.coral)
+    else for i, c in ipairs(V.SUNSET) do cv.rect(sx+(i-1)*sw/3, top-0.004, sw/3, 0.003, c) end end
+    cv.text("THIS SALE", sx+0.018, top+0.014, 0.022, C.white, 0, F.bold)
+    local lines, n = st.preview, st.selected or 0
+    if not lines or n == 0 then
+        cv.text("Mark fish to see what", sx+0.018, top+0.058, 0.0185, C.muted, 0, F.body, sw-0.036)
+        cv.text("this sale pays and completes.", sx+0.018, top+0.086, 0.0185, C.muted, 0, F.body, sw-0.036)
+        return
+    end
+    -- Summary: how many fish and what they fetch, then what the sale does.
+    cv.text(n == 1 and "1 FISH" or n.." FISH", sx+0.018, top+0.052, 0.018, C.muted, 0, F.semi)
+    cv.text("$"..(st.total or 0), sx+sw-0.018, top+0.044, 0.03, C.gold, 2, F.bold)
+    cv.rect(sx+0.018, top+0.086, sw-0.036, 0.0012, C.faint)
+    local ly, cash = top+0.1, nil
+    for i, s in ipairs(lines) do
+        local amount = s:match("^Then pays %$([%d,]+) into your wallet")
+        if amount then cash = amount
+        elseif i <= 6 then
+            -- "Order complete: bonus +$160" → label left, amount right in the line's colour.
+            local label, amount2 = s:match("^(.-):?%s*([%+%-]%$[%d,]+)$")
+            if label then label = label:gsub("^Pays saved ", "Saved: ") end
+            local mark = lineColour(s, 2)
+            s = s:gsub(" count toward ", " for ")
+            cv.poly(circle(sx+0.024, ly+0.011, 0.005, 12), mark)
+            if label and amount2 then
+                local aw = cv.text(amount2, sx+sw-0.018, ly, 0.0185, mark, 2, F.bold)
+                cv.text(label, sx+0.038, ly, 0.0175, C.text, 0, F.body, sw-0.07-aw)
+            else
+                cv.text(s, sx+0.038, ly, 0.0175, C.text, 0, F.body, sw-0.05)
+            end
+            ly = ly+0.03
+        end
+    end
+    if cash then
+        local by = top+h-0.075
+        cv.rect(sx+0.018, by-0.008, sw-0.036, 0.0015, C.faint)
+        cv.text("TO YOUR WALLET", sx+0.018, by+0.004, 0.0155, C.muted, 0, F.semi)
+        cv.text("+$"..cash, sx+0.018, by+0.026, 0.036, C.ok, 0, F.bold, sw-0.036)
+    end
+end
+
+-- UI01: the Dealer 9 Jobs tab, read-only: the current job, the later stages and the bid.
+local function jobsPanel(cv, v, top, h)
+    local j, x, w = v.jobs, G.x+0.024, G.w-0.048
+    cv.text("YOUR JOB", x, top+0.012, 0.0175, C.muted, 0, F.semi)
+    cv.text((j.rank.."  ·  bids "..j.bid.."%"):upper(), x+w, top+0.012, 0.0175, C.gold, 2, F.bold)
+    local y = top+0.04
+    if j.active then
+        local bw = cv.text("+$"..j.active.bonus, x+w, y, 0.028, C.gold, 2, F.bold)
+        cv.text(j.active.name:upper(), x, y, 0.028, C.white, 0, F.bold, w-bw-0.02)
+        y = y+0.038
+        for _, f in ipairs(j.active.fish) do
+            local cw = cv.text(f.have.." / "..f.need, x+w, y, 0.019, f.have >= f.need and C.ok or C.muted, 2, F.semi)
+            cv.text(f.name, x, y, 0.019, C.text, 0, F.body, w-cw-0.02)
+            y = y+0.026
+        end
+    else
+        cv.text(j.state or "", x, y, 0.024, C.text, 0, F.semi, w)
+        y = y+0.038
+    end
+    cv.rect(x, y+0.006, w, 0.0012, C.faint)
+    cv.text("JOB STAGES", x, y+0.016, 0.0175, C.muted, 0, F.semi)
+    y = y+0.044
+    for _, s in ipairs(j.stages) do
+        local open = s.left == 0
+        local rw = cv.text(open and "OPEN" or "after "..s.left..(s.left == 1 and " job" or " jobs"), x+w, y, 0.018,
+            open and C.ok or C.dim, 2, F.bold)
+        cv.text(s.stage.."   "..s.names, x, y, 0.018, open and C.text or C.dim, 0, F.body, w-rw-0.02)
+        y = y+0.026
+    end
+    cv.text("Bid rate on job and endangered fish. Other poached fish: 80% of list.", x, top+h-0.028, 0.0165,
+        C.muted, 0, F.body, w)
+end
+
 local function listScreen(cv, o, v, y)
     local top = y
     local listH = G.rows*(G.row+G.gap)-G.gap
     local x, w = G.x, G.w
+    local side = o.theme == "Leonida" and v.tab == "sell" and CREDIT == "UNPAID CASH"
+    if side then
+        saleColumn(cv, o, v, x+w-SIDE, top, SIDE, listH)
+        w = w-SIDE-0.012
+    end
     cv.rect(x, top-0.004, w, listH+0.008, alpha(C.panel, 0xb0))
     local verb, dimA
-    if #v.rows == 0 then
+    if v.jobs then
+        jobsPanel(cv, v, top, listH)
+    elseif #v.rows == 0 then
         emptyState(cv, v, top, listH)
     else
         local first, last, at, pinned = window(v)
         for i = first, last do
             local r = v.rows[i]
             local ry = top+(i-first)*(G.row+G.gap)
-            rowAt(cv, o, v, r, x, ry, w, G.row, r.id == v.focus)
+            rowAt(cv, o, v, r, x, ry, w, G.row, r.id == v.focus, side)
         end
         local used = (last-first+1)*(G.row+G.gap)
         if pinned then
             local r = v.rows[pinned]
-            rowAt(cv, o, v, r, x, top+used, w, G.row, r.id == v.focus)
+            rowAt(cv, o, v, r, x, top+used, w, G.row, r.id == v.focus, side)
             used = used+G.row+G.gap
         end
         v._more = {up=first > 1, down=last < (pinned and pinned-1 or #v.rows)}
         local f = v.rows[at]
         verb, dimA = f and (f.verb or "Select"), f and not f.enabled
-        if last-first+1 < G.rows then extras(cv, v, top+used+0.004, top+listH) end
+        if last-first+1 < G.rows and not side then extras(cv, v, top+used+0.004, top+listH) end
         v._index = at
     end
     -- Footer: notice, or the tab's summary.
+    w = G.w
     local fy = top+listH+G.pad
     cv.rect(x, fy, w, G.footer, C.chip)
     local st = v.status or {}
@@ -528,6 +694,8 @@ local function listScreen(cv, o, v, y)
         cv.mid("TOTAL", x+0.4-cv.width("+$"..(st.total or 0), 0.03, F.bold)-tw-0.012, fy, G.footer, 0.0205, C.muted, 0, F.semi)
     elseif v.tab == "licences" then
         cv.mid("Prices come from your Club credit.", x+0.02, fy, G.footer, 0.0195, C.muted, 0, F.body, w-0.16)
+    elseif v.tab == "jobs" then
+        cv.mid("Accept and skip jobs on your phone.", x+0.02, fy, G.footer, 0.0195, C.muted, 0, F.body, w-0.16)
     elseif v.tab == "cooler" then
         cv.mid("Upgrades survive pass expiry.", x+0.02, fy, G.footer, 0.0195, C.muted, 0, F.body, w-0.16)
     else
@@ -571,11 +739,29 @@ local function confirmScreen(cv, o, v, y, listBottom)
     local title = of.kind == "sell" and "CONFIRM SALE" or of.kind == "pass" and "CONFIRM PASS" or "CONFIRM UPGRADE"
     cv.text(title, x+0.025, top+0.02, 0.031, C.coral, 0, F.bold)
     local ly = top+0.066
+    local leonida = o.theme == "Leonida"
+    -- Leonida: the lines appear one after another inside the existing confirm delay (300 ms, see
+    -- counter.lua CONFIRM_DELAY_MS), each with a marker coloured by what it means.
+    local age = leonida and math.type(o.tick) == "integer" and confirmAge(o.tick) or nil
     for i = 1, shown do
         local s = lines[i]
         if i == shown and #lines > shown then s = "+ "..(#lines-shown+1).." more" end
-        cv.text(s:gsub("^%s+", ""), x+0.03, ly, 0.0215, i == 1 and C.white or C.text, 0, F.body, w-0.06)
+        s = s:gsub("^%s+", "")
+        if leonida then
+            local fade = age and math.min(1, math.max(0, (age-(i-1)*45)/90)) or 1
+            local mark = lineColour(s, i)
+            local a = math.floor(0x30+(0xff-0x30)*fade)
+            cv.poly(circle(x+0.036, ly+0.012, 0.0055, 12), alpha(mark, a))
+            cv.text(s, x+0.052, ly, 0.0215, alpha(i == 1 and C.white or C.text, a), 0, F.body, w-0.08)
+        else
+            cv.text(s, x+0.03, ly, 0.0215, i == 1 and C.white or C.text, 0, F.body, w-0.06)
+        end
         ly = ly+0.032
+    end
+    if leonida and age then
+        -- The confirm prompt is live once this bar is full.
+        local f = math.min(1, age/300)
+        cv.rect(x+0.025, ly+0.002, (w-0.05)*f, 0.003, C.coral)
     end
     cv.rect(x+0.025, ly+0.006, w-0.05, 0.0015, C.faint)
     if of.cash then
@@ -720,6 +906,8 @@ end
 -- Builds the command list for one frame of the counter view.
 function V.layout(v, o)
     o = o or {}
+    theme(o)
+    if type(v) ~= "table" or v.screen ~= "confirm" then confirmSince = nil end
     local cv = canvas(o)
     if type(v) ~= "table" then return cv.out end
     if v.screen == "closed" then
@@ -763,6 +951,7 @@ end
 -- while the player walks up. o = {aspect=, x= (height units), y=, distance= metres, near=bool,
 -- tick=, measure=}. A coral disc with a fish, a pointer, and the shop's name and distance.
 function V.pin(o)
+    theme(o)
     local cv = canvas(o)
     local d = math.max(0, o.distance or 0)
     local r = 0.017+0.009*math.max(0, 1-d/90)
@@ -780,7 +969,7 @@ function V.pin(o)
     cv.poly(body, C.cream)
     cv.poly({x-r*0.28, y, x-r*0.62, y-r*0.3, x-r*0.54, y, x-r*0.62, y+r*0.3}, C.cream)
     cv.poly(circle(x+r*0.36, y-r*0.06, r*0.07, 8), C.navy)
-    local label = "TACKLE & SUPPLY"
+    local label = (o.shop or "Tackle & Supply"):upper()
     local sub = o.near and "Fishing Club counter" or ("%d m"):format(math.floor(d+0.5))
     local size, subSize = 0.0175, 0.0165
     local w = math.max(cv.width(label, size, F.bold), cv.width(sub, subSize, F.semi))+0.024

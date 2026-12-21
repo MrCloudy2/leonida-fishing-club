@@ -162,6 +162,24 @@ return function(place,trial)
         if ok and type(m)=="table" and type(m.layout)=="function" then look=m end
     end
     local ASPECT=16/9
+    -- UI01: Club/theme.txt says Leonida or Classic. Read at most once a second, never per frame.
+    local themeAt,themeNow=-1e9,"Classic"
+    local function themeName()
+        local now=vh.ticks()
+        if now-themeAt>=1000 then
+            themeAt=now
+            local ok,t=pcall(vh.read_file,"theme.txt")
+            themeNow=(ok and type(t)=="string" and t:match("^%s*Leonida%f[%A]")) and "Leonida" or "Classic"
+        end
+        return themeNow
+    end
+    -- The counter's name: Dealer 9 and the Clubhouse in the Leonida trip look.
+    local function shopName(id)
+        if themeName()=="Leonida" and rawget(vh,"club_trip") then
+            return id=="port_gellhorn" and "Dealer 9" or "Clubhouse"
+        end
+        return "Tackle & Supply"
+    end
     -- vh.text_width measures font 0 only, and each call crosses into the game's text code. Results
     -- are kept until the window changes size (a probe once a second). Other fonts are scaled from
     -- font 0 but never below look.WIDE: a system without Bahnschrift (Wine) draws a wider fallback.
@@ -397,6 +415,7 @@ return function(place,trial)
                     if x then
                         local ok,err=pcall(function()
                             look.paint(look.pin{aspect=ASPECT,x=x*ASPECT,y=y,distance=d,near=d<=radius*3,
+                                theme=themeName(),dealer=at.id=="port_gellhorn" or nil,shop=shopName(at.id),
                                 tick=vh.ticks(),measure=measure},vh.draw,ASPECT)
                         end)
                         if not ok then lookFailed=true; vh.log("Drawn storefront failed, using the Club window",tostring(err)) end
@@ -426,8 +445,10 @@ return function(place,trial)
                 local ok,err=pcall(function()
                     look.paint(look.layout(v,{aspect=ASPECT,input=keyboard and "keyboard" or "pad",
                         keys=keyboard and letters or nil,measure=measure,tick=vh.ticks(),wide=gdi or nil,
-                        shop="Tackle & Supply",site=act and act.name or v.title,fixture=trial or nil,
-                        marker=marker()}),vh.draw,ASPECT)
+                        shop=shopName(act and act.id),
+                        site=themeName()=="Leonida" and act and act.id=="port_gellhorn" and "Port Gellhorn"
+                            or act and act.name or v.title,fixture=trial or nil,
+                        marker=marker(),theme=themeName(),dealer=act and act.id=="port_gellhorn" or nil}),vh.draw,ASPECT)
                 end)
                 timed()
                 if ok then return end
