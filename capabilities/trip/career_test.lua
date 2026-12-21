@@ -190,6 +190,14 @@ assert(not op({kind="career", op="reserve", item="tag:"..YELLOW}))   -- prohibit
 assert(not op({kind="career", op="reserve", item="permit3"}))         -- Offshore needs Coastal first
 assert(op({kind="career", op="reserve", item="permit2"}))
 assert(op({kind="career", op="cancel", item="permit2"}) and #st().reserve == 0)
+-- A purchase the unpaid cash covers is not queued behind a dearer one still being saved for.
+do
+    local own = career:parse({})
+    own.reserve = {{item="permit3", cost=10000}}
+    local done, debit, note = career:op(own, {kind="reserve", item="tag:"..HOG}, {rank=1, level=2}, tag+100)
+    assert(done and debit == tag and own.tags[HOG] == 1 and note:match("^bought"), note)
+    assert(#own.reserve == 1 and own.reserve[1].item == "permit3")
+end
 
 -- Partial wallet claim (cap or saving) is allowed for the trip and settles only what it paid.
 local v2 = view()

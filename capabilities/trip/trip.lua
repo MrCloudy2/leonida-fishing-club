@@ -192,12 +192,8 @@ function T.saleLines(q,state)
     local delivered,bonus=T.career:preview(st,items)
     local out={}
     if delivered>0 then
-        local names={}
-        for _,track_ in ipairs(Career.TRACKS) do
-            local o=st.orders[track_]
-            if o.recipe then names[#names+1]=T.career.recipes[o.recipe].name end
-        end
-        out[#out+1]=delivered.." fish count toward "..table.concat(names," and ")
+        local o=st.orders[T.saleTrack()]
+        out[#out+1]=delivered.." fish count toward "..T.career.recipes[o.recipe].name
     end
     if bonus>0 then out[#out+1]="Order complete: bonus +"..T.money(bonus) end
     local pending=(state and state.pending or 0)+(q.credit or 0)+bonus
@@ -211,7 +207,10 @@ function T.saleLines(q,state)
     end
     local held=math.min(pending-debit,T.career:reserved(copy))
     if held>0 then out[#out+1]="Keeps "..T.money(held).." saved for "..T.career:itemName(copy.reserve[1].item) end
-    out[#out+1]="Then pays "..T.money(pending-debit-held).." into your wallet"
+    local pay,cash=pending-debit-held,T.wallet()
+    local room=cash and math.max(0,20000-cash) or pay
+    out[#out+1]="Then pays "..T.money(math.min(pay,room)).." into your wallet"
+    if pay>room then out[#out+1]="Wallet cap $20,000: "..T.money(pay-room).." stays unpaid" end
     return out
 end
 function T.configure(c)
@@ -240,15 +239,21 @@ function T.buyer(id)
     site=id
 end
 -- seen: per-listing counts, so the dealer never takes more legal fish than its job still needs.
-function T.accept(e,seen)
+function T.accept(e,seen,cooler)
     if e.id:match("^legacy:") then return false end
     if site=="key_lento" then return e.legal==true end
     if site~="port_gellhorn" then return false end
     if not e.legal then return true end
     seen=seen or {}
+    -- Poached fish of this species can only be sold here, and count toward the job first.
+    if not seen[e.key] then
+        local n=0
+        for _,f in ipairs(cooler or {}) do if f.key==e.key and not f.legal then n=n+1 end end
+        seen[e.key]=n
+    end
     for _,m in ipairs(T.career:missing(careerState(),"dealer")) do
-        if m.key==e.key and (seen[e.key] or 0)<m.left then
-            seen[e.key]=(seen[e.key] or 0)+1
+        if m.key==e.key and seen[e.key]<m.left then
+            seen[e.key]=seen[e.key]+1
             return true
         end
     end
@@ -1884,7 +1889,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     end
 end
 -- The Catch Log tile in card format: every species landed, then the latest catches.
-function T.logbook(records)
+function T.logbook(records,level)
     if not T.career then return nil end
     local st=careerState()
     local out={}
@@ -1906,7 +1911,7 @@ function T.logbook(records)
         local r=records[key]
         add("*t"..tierOf(key).."|"..key.."|"..clean(cat.fish[key]).."|"..weight(r.biggest))
         add(":"..Info.TIER_NAMES[tierOf(key)].."|"..r.count.." landed")
-        fishPage(add,key,{record=r},st,1)
+        fishPage(add,key,{record=r},st,math.max(1,level or 1))
     end
     add("@Recent")
     local j=journalRead()
@@ -1919,7 +1924,7 @@ function T.logbook(records)
         if cat.fish[e.key] then
             add("*t"..tierOf(e.key).."|"..e.session.."-"..e.landing.."|"..clean(short(e.key)).."|"..weight(e.oz))
             add(":"..e.day.." "..e.time.."|"..clean(e.place))
-            fishPage(add,e.key,{catch=e,oz=e.oz},st,1)
+            fishPage(add,e.key,{catch=e,oz=e.oz},st,math.max(1,level or 1))
         end
     end
     return table.concat(out,"\n").."\n"

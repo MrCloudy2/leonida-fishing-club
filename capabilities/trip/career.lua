@@ -380,10 +380,12 @@ function C:op(st, op, ctx, pending)
         local cost, why = self:cost(st, op.item, ctx)
         if not cost then return nil, why end
         for _, r in ipairs(st.reserve) do if r.item == op.item then return nil, "Already saving for it" end end
-        if #st.reserve >= C.MAX_RESERVE then return nil, "Saving list full" end
-        st.reserve[#st.reserve+1] = {item=op.item, cost=cost}
+        -- Covered by the unpaid cash: buy it now, ahead of anything dearer still being saved for.
+        local now = pending >= cost
+        if not now and #st.reserve >= C.MAX_RESERVE then return nil, "Saving list full" end
+        table.insert(st.reserve, now and 1 or #st.reserve+1, {item=op.item, cost=cost})
         local debit = self:fund(st, ctx, pending)
-        return st, debit, "reserve "..op.item.." "..cost
+        return st, debit, (now and "bought " or "reserve ")..op.item.." "..cost
     elseif op.kind == "cancel" then
         for i, r in ipairs(st.reserve) do
             if r.item == op.item then table.remove(st.reserve, i) return st, 0, "cancel "..op.item end

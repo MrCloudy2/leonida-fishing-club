@@ -448,6 +448,26 @@ saved=files;launch(4244)(saved);settle(8);T=vh.club_trip
 assert(claims==paid and files["club.txt"]:find("\nmember 2 ",1,true) and #st().done==2 and st().rank==2)
 assert(files["phone.txt"]:find("Coastal permit",1,true))
 snap("late")
+-- Dealer acceptance: poached fish in the cooler fill a job before any licensed one is taken.
+do
+    local job={{key=HOG,left=2}}
+    local missing=T.career.missing
+    T.career.missing=function() return job end
+    local site=T.accept
+    T.buyer("port_gellhorn")
+    local fish={{id="a",key=HOG,legal=false},{id="b",key=HOG,legal=false},{id="c",key=HOG,legal=true},{id="d",key=HOG,legal=true}}
+    local seen={}
+    for i,e in ipairs(fish) do assert(T.accept(e,seen,fish)==(i<=2),e.id) end
+    fish={fish[1],fish[3],fish[4]}; seen={}
+    assert(T.accept(fish[1],seen,fish) and T.accept(fish[2],seen,fish) and not T.accept(fish[3],seen,fish))
+    T.career.missing=missing
+end
+-- The Catch Log reads the permits held, not the starter level.
+do
+    local recs={[HOG]={count=1,biggest=32,latest=32}}
+    assert(T.logbook(recs,1):find("Needs ",1,true))
+    assert(not T.logbook(recs,3):find("Needs ",1,true))
+end
 -- ViceHook 0.27's vh.perf: the Club's own frame time, logged once a minute.
 assert(not logged("Club perf"))
 for _=1,250 do tick(nil,250) end

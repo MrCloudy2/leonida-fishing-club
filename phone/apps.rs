@@ -295,7 +295,7 @@ impl Runtime {
                 // X cycles the Species sort outside a detail, as at 0.3.
                 let nav = self.host.nav_mut(i);
                 let tab = &tabs[nav.tab.min(tabs.len() - 1)];
-                if !input.repeat && tab.name == "Species" && !nav.detail {
+                if !input.repeat && tab.name == "Species" && tab.cards.is_empty() && !nav.detail {
                     self.sorts[i] = (sort + 1) % SORT.len();
                     nav.item = 0;
                     continue;
@@ -820,7 +820,10 @@ mod cards {
             return v.clone();
         }
         let v = std::fs::read(g.0.join(format!("{key}.rgba"))).ok().and_then(|b| {
-            let (w, h) = (u16::from_le_bytes([*b.get(4)?, b[5]]) as usize, u16::from_le_bytes([*b.get(6)?, b[7]]) as usize);
+            if b.len() < 8 {
+                return None;
+            }
+            let (w, h) = (u16::from_le_bytes([b[4], b[5]]) as usize, u16::from_le_bytes([b[6], b[7]]) as usize);
             (b.starts_with(b"LFCP") && (1..=400).contains(&w) && (1..=300).contains(&h) && b.len() == 8 + w * h * 4)
                 .then(|| std::sync::Arc::new((w, h, b[8..].to_vec())))
         });

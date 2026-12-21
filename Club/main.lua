@@ -640,6 +640,7 @@ local function publish()
                     vh.notify(op.op=="accept" and "Order accepted" or tostring(why):match("^refuse") and "Order refused: the next offer waits"
                         or op.op=="skip" and "New offer ready"
                         or op.op=="abandon" and "Order abandoned" or op.op=="cancel" and "Saving stopped"
+                        or tostring(why):match("^bought") and "Bought"
                         or tostring(why):match("^reserve") and "Purchase reserved" or "Done")
                     payoutDue=true
                 elseif op.kind=="discard" then vh.notify("Fish thrown out")
@@ -650,7 +651,7 @@ local function publish()
         end
         trip.phone(view,offer,minute,add,button,change,function() offer=nil end,request)
         vh.write_file("phone.txt",table.concat(body,"\n").."\n")
-        vh.write_file("logbook.txt",trip.logbook and trip.logbook(records)
+        vh.write_file("logbook.txt",trip.logbook and trip.logbook(records,level)
             or #history>0 and table.concat(history,"\n") or "No club catches yet")
         return
     end
