@@ -4,7 +4,7 @@
 
 A story-mode fishing mod for **GTA VI on LarpCity and VODKA**. Land fish, fill a field guide, beat your best five-fish round and earn rewards through Club contracts. The Club and Catch Log run on the in-game phone.
 
-**EARLY ALPHA · public source · 0.3.1 internal test build · no binary release** · Xbox Series 1.0.2.1 · ViceMenu 0.18.0
+**EARLY ALPHA · public source · 0.3.1 internal test build · no binary release** · Xbox Series 1.0.2.1 · ViceMenu 0.27.1
 
 [Roadmap](ROADMAP.md) · [Task board](TASKS.md) · [Contributing](CONTRIBUTING.md) · [Branch evidence](docs/state.md) · [Mod survey](research/prior-art.md) · [Build and test](docs/development.md) · [Phone app API](phone/README.md) · [Fishing research](research/README.md)
 
@@ -76,9 +76,9 @@ Use up and down to select an upgrade or discard the first fish without payment. 
 
 1. Close the game. Back up the entire test save and mods directory. Use a separate story-mode profile. The Club currently shares progress across characters and save slots in one installation.
 2. Use Xbox Series 1.0.2.1 (timestamp 1794606036). Build the [test package](docs/development.md) or use a trusted Club build. This repository contains source only.
-3. Copy the package's mods directory over the test profile's mods directory. This replaces ViceHook.dll with the Club build and installs the official ViceMenu.asi 0.18.0. Keep the existing ViceMenu.ini. Check every loaded mods folder for duplicate hooks, including renamed copies. Use only one. Verify its hash after other installs. The [official installer](https://github.com/0x000NULL/vicehook/releases/tag/v0.18.0) can replace custom builds. Disable the previous CatchMonitor, manual traces and other phone renderers. Preserve the Club state files when updating.
+3. Copy the package's mods directory over the test profile's mods directory. This replaces ViceHook.dll with the Club build and installs the official ViceMenu.asi 0.27.1. Keep the existing ViceMenu.ini. Check every loaded mods folder for duplicate hooks, including renamed copies. Use only one. Verify its hash after other installs. The [official installer](https://github.com/0x000NULL/vicehook/releases/tag/v0.18.0) can replace custom builds. Disable the previous CatchMonitor, manual traces and other phone renderers. Preserve the Club state files when updating.
 4. Enable native mods and set `CLUB_PHONE=1` in the launcher environment. On Linux use the port's supported Proton launcher. Allow the pipeline cache to warm up.
-5. Check `mods/ViceHook.log` for “ViceHook 0.18.0 (dev a822b7b Club)”, “Club ready” and “automatic landings ready”. Check `logs/club-phone.log` for “local phone apps started”. If troubleshooting, leave CLUB_PHONE unset to run the detector and ViceMenu without the phone renderer.
+5. Check `mods/ViceHook.log` for “ViceHook 0.27.1 (dev 3f0355f Club)”, “Club ready” and “automatic landings ready”. Check `logs/club-phone.log` for “local phone apps started”. If troubleshooting, leave CLUB_PHONE unset to run the detector and ViceMenu without the phone renderer.
 
 **Experimental wallet claims** request the full pending amount for the current character. Only test on a backed-up save in free roam with enough room under $20,000. Confirm the before/after balance and save the game. An uncertain payment locks further claims for review. Keep club.txt, receipt.txt and ViceHook.log together. The game and Club save independently, so rolling back a save can lose a payment or change a deadline.
 
@@ -107,4 +107,4 @@ Original core code is available under [MIT](LICENSE). The [phone component](phon
 
 ## Credits
 
-The Club uses [ViceHook and ViceMenu](https://github.com/0x000NULL/vicehook/tree/v0.18.0), [MinHook](https://github.com/TsudaKageyu/minhook/tree/v1.3.3), the [Larp phone renderer](https://github.com/aaddrruuss/larp-phone-mod) and its ReVIctory base. The modified phone component is GPL-3.0-only. The build includes its modified sources and notices. Story credit logic draws on [Kerosene](https://github.com/ACDevkit/Kerosene/blob/main/src/wallet.cpp) under [MIT](Kerosene-LICENSE). Model keys use the [ped catalogue](https://github.com/DurtyFree/gta-vi-data-dumps/blob/main/peds.json). See [guide sources and caveats](docs/integration.md#guide-quality). No original game files, saves or runtime caches are distributed.
+The Club uses [ViceHook and ViceMenu](https://github.com/0x000NULL/vicehook/tree/v0.27.1), [MinHook](https://github.com/TsudaKageyu/minhook/tree/v1.3.3), the [Larp phone renderer](https://github.com/aaddrruuss/larp-phone-mod) and its ReVIctory base. The modified phone component is GPL-3.0-only. The build includes its modified sources and notices. Story credit logic draws on [Kerosene](https://github.com/ACDevkit/Kerosene/blob/main/src/wallet.cpp) under [MIT](Kerosene-LICENSE). Model keys use the [ped catalogue](https://github.com/DurtyFree/gta-vi-data-dumps/blob/main/peds.json). See [guide sources and caveats](docs/integration.md#guide-quality). No original game files, saves or runtime caches are distributed.

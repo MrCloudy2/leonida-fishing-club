@@ -21,8 +21,9 @@ manifest before first use. Relaunch the same sibling without restaging to retain
      and payout, then the last catch. Track the Clubhouse, Dealer 9 or the home pier, mark the next fish's area,
      hide the marker, pay unpaid cash into the wallet.
    - **Orders**: one legal and one dealer order side by side, each with its buyer, bonus, delivered count and
-     the fish still to catch. Accept, skip (free, new offer at once), mark the next fish's area or abandon (the
-     second press confirms; partial bonus progress is lost, cash from earlier sales is never taken back).
+     the fish still to catch. Accept, skip (once free per order, new offer at once), mark the next fish's area
+     or abandon (the second press confirms; partial bonus progress is lost, cash from earlier sales is never
+     taken back). A second skip or an abandon refuses the order (see below).
    - **Cooler**: every fish with its class, price at its buyer and whether an order wants it, then recent sales
      and order bonuses.
    - **Licence**: permanent passes as cards, harvest tags, the endangered list and what sales are being saved for.
@@ -83,8 +84,10 @@ branch). A replayed quote returns the original receipt and pays nothing.
   delivered to a dealer job count at the dealer price. A legal completion pays $40, 80, 130 or 200 per requested
   fish by rank; a dealer completion pays 40, 50, 60 or 75 % of the bundle's dealer bids, both +25 % per extra
   species. Cooldowns after a completion are 5 and
-  3 minutes of active play at Starter, halved at Regular and none from Specialist. Skips are free and never
-  reset a cooldown. Active time advances only on free-roam frames, at most a second per frame, and is saved
+  3 minutes of active play at Starter, halved at Regular and none from Specialist. Each order has one free
+  skip. A second skip, or abandoning an accepted order, refuses it: that track's next offer waits 5 minutes
+  (club) or 3 minutes (dealer) of active play at every rank, then comes with a free skip again. Skips never
+  shorten a cooldown. Active time advances only on free-roam frames, at most a second per frame, and is saved
   with the Club about once a minute.
 - **Money**: story cash only. Without a verified debit, permits and tags are bought from unsettled sale
   proceeds. *Buy* debits unpaid cash at once. *Save for* reserves the item: the next sales pay it in full, never
@@ -129,7 +132,7 @@ There is no verified early large-lure unlock. No credit is taken for gear.
 ## Evidence and reuse
 
 - V02, 0.13.0, Xbox 1.0.2.1, VODKA 0.7.5. At a58c7bc the home Bombora reached the Isla entrance in about two minutes. Phone navigation and empty counter opened. The water probe passed and the Squalo could be driven but had no rod. At 9d351bd the disposable save resumed at Isla. The operator invoked the published Borrow action through the local phone inbox. The Bombora spawned 13 m away. The owner boarded and confirmed empty holders.
-- [ViceHook 253970c](https://github.com/0x000NULL/vicehook/tree/253970c86cd931351a26370b34de96e5970820dd) (MIT) provided script-thread spawning, buffers and markers through LOOP2. LOOP2 moves the Club to [0.18.0 a822b7b](https://github.com/0x000NULL/vicehook/tree/a822b7bcb3da07ce0d763bbbf238eafcd8dd625a). Its Lua API only adds calls. The trial lure grant now uses upstream `giveItem` (count fixed in 0.17) instead of a local patch.
+- [ViceHook 253970c](https://github.com/0x000NULL/vicehook/tree/253970c86cd931351a26370b34de96e5970820dd) (MIT) provided script-thread spawning, buffers and markers through LOOP2. LOOP2 moves the Club to [0.18.0 a822b7b](https://github.com/0x000NULL/vicehook/tree/a822b7bcb3da07ce0d763bbbf238eafcd8dd625a), then [0.27.1 3f0355f](https://github.com/0x000NULL/vicehook/tree/3f0355fbf38e41e9000ab6252ce04a7a60064d9e). Its Lua API only adds calls. The trial lure grant now uses upstream `giveItem` (count fixed in 0.17) instead of a local patch.
 - [Boatworks](https://github.com/sjackp/brians-boatworks-marina/tree/b16cc790a32df8d1f84c9167d39218614be05ac0) (all rights reserved) is a marina purchase system. Avoid its lift and reuse no code. GitHub fishing results included EasyFishing and FiveM icons, neither supplies a usable rod. The mod listing returned no content. [Missing rod reports](https://gta6walkthrough.org/guides/fishing-rod-locations/) suggest the wheel, locker and trunk. The owner found Fishing Rod in Equipment 3 of 3 aboard the Bombora. No purchase was required.
 
 - At 9d351bd the owner used Equipment 3 of 3 aboard the Bombora. From departure to the free lead took 66 seconds, then 77 seconds to the first Littlehead Porgy. It added no stock. Two of four Stoplight Parrotfish went into practice stock through the phone, one of each class. At 889666e the next launch returned to the home balcony instead of the boat. The Club loaded both original sources, all five journal entries and zero credit. The HUD and sonar toggle rendered.

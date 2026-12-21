@@ -329,7 +329,7 @@ local function priced(s, cat, req)
             seen[id] = true
             if not e then return nil, "fish not in cooler" end
             if cat.trip and s.owner=="loop1" then
-                if not cat.trip.accept(e, buyer) then return nil, "Wrong buyer" end
+                if not cat.trip.accept(e, buyer, s.cooler) then return nil, "Wrong buyer" end
             elseif e.legal ~= true then return nil, "not a legal entry" end
             local g = cat.fish[e.key] and cat.guide[e.key]
             if not g then return nil, "unknown species" end

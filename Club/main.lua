@@ -635,12 +635,15 @@ local function publish()
             if v then
                 adopt(v)
                 vh.log("Trip",op.kind,op.op or (op.legal==nil and "" or op.legal and "legal" or "off-book"),
-                    op.track or op.item or (op.catch and op.catch.key) or "",tostring(why),"revision",v.revision,"pending",pending)
+                    op.track or op.item or op.id or (op.catch and op.catch.key) or "",tostring(why),"revision",v.revision,"pending",pending)
                 if op.kind=="career" then
-                    vh.notify(op.op=="accept" and "Order accepted" or op.op=="skip" and "New offer ready"
+                    vh.notify(op.op=="accept" and "Order accepted" or tostring(why):match("^refuse") and "Order refused: the next offer waits"
+                        or op.op=="skip" and "New offer ready"
                         or op.op=="abandon" and "Order abandoned" or op.op=="cancel" and "Saving stopped"
+                        or tostring(why):match("^bought") and "Bought"
                         or tostring(why):match("^reserve") and "Purchase reserved" or "Done")
                     payoutDue=true
+                elseif op.kind=="discard" then vh.notify("Fish thrown out")
                 end
                 return true
             elseif view.locked or why=="stale snapshot" or tostring(why):match("^uncertain") then hold(why)
@@ -648,7 +651,7 @@ local function publish()
         end
         trip.phone(view,offer,minute,add,button,change,function() offer=nil end,request)
         vh.write_file("phone.txt",table.concat(body,"\n").."\n")
-        vh.write_file("logbook.txt",trip.logbook and trip.logbook(records)
+        vh.write_file("logbook.txt",trip.logbook and trip.logbook(records,level)
             or #history>0 and table.concat(history,"\n") or "No club catches yet")
         return
     end
@@ -892,6 +895,7 @@ local function landed(id,key,lb)
     if total==1 then vh.notify("First catch! Open Fishing Club on your phone.") end
 end
 local nextRead=0
+local nextPerf=60000
 local fightOff=false
 vh.on_frame(function()
     if trip then trip.tick() end
@@ -912,6 +916,12 @@ vh.on_frame(function()
     local now=vh.ticks()
     if now<nextRead then return end
     nextRead=now+250
+    -- This mod's own Lua time a frame (ViceHook 0.27+), once a minute for the filtered log.
+    if now>=nextPerf and rawget(vh,"perf") then
+        nextPerf=now+60000
+        local avg,most=vh.perf()
+        vh.log("Club perf",("%.2f"):format(avg or -1),("%.2f"):format(most or -1))
+    end
     -- Every managed step (expiry, claims, actions, landings) is for the linked owner only.
     if view and not review then
         local id=identity()

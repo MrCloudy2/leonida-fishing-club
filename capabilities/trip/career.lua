@@ -38,6 +38,10 @@ C.LEGAL_BONUS = {40, 80, 130, 200}         -- fixed completion reward per reques
 C.DEALER_BONUS = {40, 50, 60, 75}          -- percent of the order's dealer bids, by rank
 C.VARIETY = 25                             -- percent more bonus per extra species in a bundle
 C.KEEP_DONE, C.KEEP_BUYS, C.MAX_RESERVE = 6, 6, 3
+-- One free skip per order (owner, LOOP2 playtest). A second skip, or abandoning an accepted
+-- order, refuses it: the next offer on that track waits this long in active play at every rank,
+-- then comes with a free skip again.
+C.REFUSE = {legal=300000, dealer=180000}
 C.RECIPES = {
     legal = {
         {id="pier", name="Pier Pair", stage=1, fish={{"Stoplight Parrotfish", 2}}},
@@ -158,7 +162,9 @@ end
 -- State ---------------------------------------------------------------------------------------
 -- career clock <ms>                          active play time
 -- career rank <n>                            highest rank seen (first appearance is logged once)
--- career order <track> <serial> <skips> <recipe|-> <until> <bonus> <prev|-> <progress|->
+-- career order <track> <serial> <skips> <recipe|-> <until> <bonus> <prev|-> <progress|-> <free>
+--   free: 1 the free skip is left, 0 it is used, 2 refused (waiting, free again afterwards).
+--   Saves without it load with the free skip left.
 -- career deliver <track> <serial> <item id> <receipt>
 -- career done <track> <serial> <recipe> <receipt> <bonus>
 -- career tag <key> <count>
@@ -178,7 +184,8 @@ function C:parse(lines)
                 local prog = {}
                 if w[10] and w[10] ~= "-" then for n in w[10]:gmatch("%d+") do prog[#prog+1] = int(n) end end
                 st.orders[w[3]] = {serial=int(w[4]) or 1, skips=int(w[5]) or 0, recipe=w[6] ~= "-" and w[6] or nil,
-                    ["until"]=int(w[7]) or 0, bonus=int(w[8]) or 0, prev=w[9] ~= "-" and w[9] or nil, progress=prog}
+                    ["until"]=int(w[7]) or 0, bonus=int(w[8]) or 0, prev=w[9] ~= "-" and w[9] or nil, progress=prog,
+                    free=int(w[11]) or 1}
             elseif k == "deliver" then st.deliver[#st.deliver+1] = {track=w[3], serial=int(w[4]), id=w[5], receipt=w[6]}
             elseif k == "done" then st.done[#st.done+1] = {track=w[3], serial=int(w[4]), recipe=w[5], receipt=w[6], bonus=int(w[7])}
             elseif k == "tag" then st.tags[w[3]] = int(w[4]) or 0
@@ -187,7 +194,7 @@ function C:parse(lines)
         end
     end
     for _, t in ipairs(C.TRACKS) do
-        st.orders[t] = st.orders[t] or {serial=1, skips=0, ["until"]=0, bonus=0, progress={}}
+        st.orders[t] = st.orders[t] or {serial=1, skips=0, ["until"]=0, bonus=0, progress={}, free=1}
     end
     st.rankNow = self:rank(st.distinct)
     return st
@@ -197,8 +204,8 @@ function C:lines(st)
     local out = {"career clock "..math.max(0, st.clock), "career rank "..st.rank}
     for _, t in ipairs(C.TRACKS) do
         local o = st.orders[t]
-        out[#out+1] = ("career order %s %d %d %s %d %d %s %s"):format(t, o.serial, o.skips, o.recipe or "-",
-            o["until"], o.bonus, o.prev or "-", #o.progress > 0 and table.concat(o.progress, ",") or "-")
+        out[#out+1] = ("career order %s %d %d %s %d %d %s %s %d"):format(t, o.serial, o.skips, o.recipe or "-",
+            o["until"], o.bonus, o.prev or "-", #o.progress > 0 and table.concat(o.progress, ",") or "-", o.free)
     end
     for _, d in ipairs(st.deliver) do out[#out+1] = ("career deliver %s %d %s %s"):format(d.track, d.serial, d.id, d.receipt) end
     for _, d in ipairs(st.done) do out[#out+1] = ("career done %s %d %s %s %d"):format(d.track, d.serial, d.recipe, d.receipt, d.bonus) end
@@ -329,6 +336,17 @@ function C:missing(st, track)
     return out
 end
 
+-- Whether the next skip on a track is free (a refusal wait that ran out gives it back).
+function C:freeSkip(st, track)
+    local o = st.orders[track]
+    return o.free == 1 or (o.free == 2 and o["until"] <= st.clock)
+end
+-- A refused offer or an abandoned order: wait C.REFUSE, keeping any longer cooldown.
+function C:refuse(st, track)
+    local o = st.orders[track]
+    o["until"], o.free = math.max(o["until"], st.clock+C.REFUSE[track]), 2
+end
+
 -- Operations (run inside a ledger commit) -----------------------------------------------------
 -- Returns st, debit, note | nil, reason. Never touches money except the returned debit.
 function C:op(st, op, ctx, pending)
@@ -339,7 +357,12 @@ function C:op(st, op, ctx, pending)
         local o = st.orders[track]
         if op.kind == "skip" then
             o.skips, o.prev = o.skips+1, r.id
-            return st, 0, "skip "..r.id
+            if self:freeSkip(st, track) then
+                o.free = 0
+                return st, 0, "skip "..r.id
+            end
+            self:refuse(st, track)
+            return st, 0, "refuse "..r.id
         end
         o.recipe, o.bonus, o.progress = r.id, self:bonus(track, r, ctx.rank), {}
         for i = 1, #r.fish do o.progress[i] = 0 end
@@ -348,6 +371,7 @@ function C:op(st, op, ctx, pending)
         local o = st.orders[track]
         if not o.recipe or o.recipe ~= op.recipe then return nil, "No active order" end
         o.prev, o.recipe, o.bonus, o.progress, o.skips = o.recipe, nil, 0, {}, o.skips+1
+        self:refuse(st, track)
         local kept = {}
         for _, d in ipairs(st.deliver) do if d.track ~= track then kept[#kept+1] = d end end
         st.deliver = kept
@@ -356,10 +380,12 @@ function C:op(st, op, ctx, pending)
         local cost, why = self:cost(st, op.item, ctx)
         if not cost then return nil, why end
         for _, r in ipairs(st.reserve) do if r.item == op.item then return nil, "Already saving for it" end end
-        if #st.reserve >= C.MAX_RESERVE then return nil, "Saving list full" end
-        st.reserve[#st.reserve+1] = {item=op.item, cost=cost}
+        -- Covered by the unpaid cash: buy it now, ahead of anything dearer still being saved for.
+        local now = pending >= cost
+        if not now and #st.reserve >= C.MAX_RESERVE then return nil, "Saving list full" end
+        table.insert(st.reserve, now and 1 or #st.reserve+1, {item=op.item, cost=cost})
         local debit = self:fund(st, ctx, pending)
-        return st, debit, "reserve "..op.item.." "..cost
+        return st, debit, (now and "bought " or "reserve ")..op.item.." "..cost
     elseif op.kind == "cancel" then
         for i, r in ipairs(st.reserve) do
             if r.item == op.item then table.remove(st.reserve, i) return st, 0, "cancel "..op.item end
@@ -469,7 +495,7 @@ function C:settle(st, items, receipt, ctx)
             for _, d in ipairs(st.deliver) do if d.track ~= track then kept[#kept+1] = d end end
             st.deliver = kept
             o.prev, o.recipe, o.progress, o.bonus = r.id, nil, {}, 0
-            o.serial, o.skips = o.serial+1, 0
+            o.serial, o.skips, o.free = o.serial+1, 0, 1
             o["until"] = st.clock+C.RANKS[ctx.rank].cool[track]
         end
     end

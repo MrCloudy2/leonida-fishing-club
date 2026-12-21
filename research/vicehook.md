@@ -1,3 +1,24 @@
+# LOOP2 · Club on ViceHook 0.27.1 · 20 December 2026
+
+The owner asked for the newest ViceHook. The pins move from 0.18.0 to [0.27.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.27.1), tag commit `3f0355f`. The archive SHA-256 matches GitHub's asset digest, and ViceHook.dll and ViceMenu.asi match the release notes. The Club patches to trace.cpp, overlay.cpp, trampoline.c and input.cpp apply unchanged, in both the release and the trip build. The build adds the 15 new upstream DLL sources: bundle, radio, gamefields, keyclaims, entityowners, textures, pose, peddress, plate, updates, picture, catalog, gameatlas, thumbs and handling. ViceMenu still runs Lua mods from `scripts\`, so the package keeps ViceHook.dll, ViceMenu.asi and the phone DLL. ViceLua, ViceLuau, ViceJS, ViceModSdk, the .NET runner, the loaders and vicerpf are not packaged. Every upstream `vh.*` call the Club makes still exists. Plugin manifests are optional, and the phone DLL declares no needs. Offline suites pass; the live check is the next guarded trial.
+
+Player-visible upstream behaviour since 0.18:
+- ViceMenu asks once whether to turn on its update check. It is off until the player says yes, and with it off ViceHook makes no request.
+- ViceMenu names up to three active mods when an autosave starts (0.24). Misc turns the warning off.
+- `giveItem` returns true only when the ped really got the item (0.20), so the debug large-lure log is now accurate.
+- 0.27.1 fixes a startup crash in 0.25–0.27.0 seen on larp under Wine and some VODKA setups.
+
+Frame time on 0.27.1: ViceMenu now names a Lua mod whose average frame time passes 5 ms. The first live run named the Club at 11.6 ms, 21 s after the spawn-map grid finished. The cost was the phone refresh, not the fight readout or file reads. Every 4 s while the player moved, and during order cooldowns, the Club rebuilt every fish page. Each rebuild redrew a mini map per species, searched every spawn section for the nearest one, and re-parsed the career ledger for each price. On the host with the private spawn map, a refresh took 79 ms on average and up to 400 ms. The maps and nearest picks are now cached until the player's map cell or position changes, spot picks are linear, and the rank parse is memoised. A refresh now takes 6 ms on average, the other frames 0.4 ms, and all 219 phone writes in the trip test are byte-identical. The Club logs `Club perf <avg> <most>` from the new `vh.perf()` once a minute, so the next live run measures it in the game.
+
+New since 0.18, worth adopting in later rounds:
+- **Phone:** `vh.phone.show/hide/is_open/screen` draws a recorded layer on the game's own phone screen (0.24), `vh.phone.home_apps`, `vh.phone.selected_app` and the `phone_select` event (0.26), and `vh.phone.wallpaper_set` (0.27).
+- **Drawing:** styled text with outline, shadow, gradient and shrink-to-fit, the game's own fonts (`drawGameText`, `vh.game_atlas`, sharp SDF text), cached layers that draw a whole panel in one call, background blur (0.20–0.21), and `vh.draw.gradient` with exact clip rectangles (0.24).
+- **Pictures:** `mapSpriteAdd`, `vh.map_sprite` and `vh.map_sprite_swap` for custom map marker sprites, `vh.ui_picture_swap` to replace a stock phone icon, and `textureReplace` for live texture swaps (0.20–0.25).
+- **Input:** `vh.input_claim` declares the Club's keys so clashes show in ViceMenu → Keys in use (0.20). The input-owner stack stops two open menus from both taking one key press (0.21).
+- **Game data:** `catalogGet` gives the game's items, vehicles and shop entries as JSON with stable keys (0.21). `vh.item_count` and `vh.shop_items` (0.19) could replace the inventory guesswork for lures.
+- **Vehicles:** `entityOwnerSet` tags the quick boat as the Club's (0.21), and per-car speed and turn caps exist (0.24–0.27).
+- **Tooling:** `vh test`, the vhsim simulator, a VS Code extension that reloads a Lua mod on save, `captureScreen`, the console `bundle` for bug reports, and fault reports that name `module+offset` (0.19–0.21).
+
 # LOOP2 · Club on ViceHook 0.18.0 · 19 December 2026
 
 LOOP2 moves the build pins to [0.18.0](https://github.com/0x000NULL/vicehook/releases/tag/v0.18.0) at `a822b7b`. The archive SHA-256 matches GitHub's asset digest, and ViceMenu.asi matches the release notes. The Club patches to trace.cpp, overlay.cpp, trampoline.c and input.cpp apply unchanged. The trial's local `giveItemCount` patch is dropped: upstream `giveItem(ped, item, count)` exists since 0.14 and has sent counts correctly since 0.17. The build adds upstream's hidpad, audio, present and textlabel sources. The Lua API from 0.13 to 0.18 only adds calls, and none that the Club uses changed. Offline suites pass; the live check is the next guarded trial.

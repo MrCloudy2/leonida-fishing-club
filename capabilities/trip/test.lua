@@ -38,7 +38,7 @@ local function launch(session)
                 pages[title]=p
                 return p
             end,
-            read_file=function(n) return files[n] end,
+            read_file=function(n) return files[n] end,perf=function() return 1.25,4 end,
             write_file=function(n,v) if n=="club.txt" then writes=writes+1 end files[n]=v end,
             mouse=function() return {x=0,y=0} end,pad=function() return pad end,
             key_down=function() return false end,key_pressed=function() return false end,block_input=function() end,
@@ -227,7 +227,7 @@ for _,bad in ipairs({" fast|"," fastpick|"," lure|"," recover|"," scan|"," look|
 end
 assert(spawns==0,"no automatic test spawn")
 walk(60,211,1,0);settle(20);assert(spawns==0,"no automatic loaner near the dock")
--- Fishing Debug is a separate ViceMenu page and opt-in, linked from the Club page (ViceHook 0.18 lists
+-- Fishing Debug is a separate ViceMenu page and opt-in, linked from the Club page (ViceHook 0.18+ lists
 -- only a mod's first page).
 local dbg=assert(pages["Fishing Debug"])
 local linked=false
@@ -313,9 +313,24 @@ land(PARROT,1.5);assert(files["trip-offer.txt"]:match(" 0 0\n$"),files["trip-off
 assert(not has("dealer") and has("legal"));press("release")
 land(YELLOW,1.5);assert(files["trip-offer.txt"]:match(" 1 0\n$") and logged("Endangered: black market locked"))
 assert(not has("dealer") and not has("legal") and tab("Overview"):find("*warn|catch|",1,true));press("release")
+-- Cooler Throw out: one discard revision frees the slot and moves no money.
+land(PARROT,1.2);press("legal")
+local before_=T.lastState
+local tossed=before_.cooler[#before_.cooler]
+local n0,p0=#before_.cooler,before_.pending
+assert(tab("Cooler"):find("Throw out this fish",1,true),tab("Cooler"))
+press("toss_"..tossed.id)
+local after_=T.lastState
+assert(#after_.cooler==n0-1 and after_.pending==p0,#after_.cooler)
+for _,e in ipairs(after_.cooler) do assert(e.id~=tossed.id) end
+assert(logged("Trip discard  "..tossed.id),table.concat(logs,"\n"))
+assert(not has("toss_"..tossed.id))
 local legalOffer=T.career:offer(st(),"legal",ctx)
 assert(legalOffer.stage==1)
+assert(tab("Orders"):find("Skip for another (free once)",1,true),tab("Orders"))
 press("skip_legal")
+-- The free skip is used: the next one would refuse the order and wait.
+assert(tab("Orders"):find("Refuse  ·  next offer in 5:00",1,true),tab("Orders"))
 local second=T.career:offer(st(),"legal",ctx)
 assert(second.id~=legalOffer.id,"skip gives another recipe at once")
 press("take_legal")
@@ -442,11 +457,37 @@ assert(cash==5000+legalHog-100 and files["club.txt"]:match("^v1 %d+ %d+ %d+ 0 ")
 assert((st().orders.dealer.progress[1] or 0)>=1)   -- Yellowtail sold since then also count
 press("drop_dealer")
 assert(not st().orders.dealer.recipe and #st().deliver==0 and st().orders.dealer.prev==D.id)
-assert(tab("Orders"):find(":Black market order|New",1,true))
+-- Abandoning refuses the job: the dealer track waits before the next offer.
+assert(tab("Orders"):find(":Next order in 3:00",1,true) and tab("Orders"):find("Order refused",1,true),tab("Orders"))
+assert(st().orders.dealer.free==2)
 -- Restart keeps tags, permit, receipts and the done orders; no payment repeats.
 local paid=claims
 saved=files;launch(4244)(saved);settle(8);T=vh.club_trip
 assert(claims==paid and files["club.txt"]:find("\nmember 2 ",1,true) and #st().done==2 and st().rank==2)
 assert(files["phone.txt"]:find("Coastal permit",1,true))
 snap("late")
-print("LOOP2 career trip passed: phone, debug page, orders, partial delivery, skip, cooldown, tags, permits, wallet cap, restart")
+-- Dealer acceptance: poached fish in the cooler fill a job before any licensed one is taken.
+do
+    local job={{key=HOG,left=2}}
+    local missing=T.career.missing
+    T.career.missing=function() return job end
+    local site=T.accept
+    T.buyer("port_gellhorn")
+    local fish={{id="a",key=HOG,legal=false},{id="b",key=HOG,legal=false},{id="c",key=HOG,legal=true},{id="d",key=HOG,legal=true}}
+    local seen={}
+    for i,e in ipairs(fish) do assert(T.accept(e,seen,fish)==(i<=2),e.id) end
+    fish={fish[1],fish[3],fish[4]}; seen={}
+    assert(T.accept(fish[1],seen,fish) and T.accept(fish[2],seen,fish) and not T.accept(fish[3],seen,fish))
+    T.career.missing=missing
+end
+-- The Catch Log reads the permits held, not the starter level.
+do
+    local recs={[HOG]={count=1,biggest=32,latest=32}}
+    assert(T.logbook(recs,1):find("Needs ",1,true))
+    assert(not T.logbook(recs,3):find("Needs ",1,true))
+end
+-- ViceHook 0.27's vh.perf: the Club's own frame time, logged once a minute.
+assert(not logged("Club perf"))
+for _=1,250 do tick(nil,250) end
+assert(logged("Club perf 1.25 4.00"))
+print("LOOP2 career trip passed: phone, debug page, orders, partial delivery, skip, cooldown, tags, permits, wallet cap, restart, perf log")

@@ -116,7 +116,13 @@ local function careerState()
     return st
 end
 T.state=function() return careerState() end
-function T.rank() return T.career:rank(T.career:parse(T.lines() or {}).distinct) end
+-- Every price on every phone page asks for the rank: parse the ledger lines only when they change.
+local rankText,rankValue
+function T.rank()
+    local text=table.concat(T.lines() or {},"\n")
+    if text~=rankText then rankText,rankValue=text,T.career:rank(T.career:parse(T.lines() or {}).distinct) end
+    return rankValue
+end
 function T.listed(key) return T.career and T.career:list(key) or 0 end
 -- buyer "club" or "market"; nil means the counter the player stands at (the dealer pays dealer
 -- rates for a legal fish its job takes).
@@ -186,12 +192,8 @@ function T.saleLines(q,state)
     local delivered,bonus=T.career:preview(st,items)
     local out={}
     if delivered>0 then
-        local names={}
-        for _,track_ in ipairs(Career.TRACKS) do
-            local o=st.orders[track_]
-            if o.recipe then names[#names+1]=T.career.recipes[o.recipe].name end
-        end
-        out[#out+1]=delivered.." fish count toward "..table.concat(names," and ")
+        local o=st.orders[T.saleTrack()]
+        out[#out+1]=delivered.." fish count toward "..T.career.recipes[o.recipe].name
     end
     if bonus>0 then out[#out+1]="Order complete: bonus +"..T.money(bonus) end
     local pending=(state and state.pending or 0)+(q.credit or 0)+bonus
@@ -205,7 +207,10 @@ function T.saleLines(q,state)
     end
     local held=math.min(pending-debit,T.career:reserved(copy))
     if held>0 then out[#out+1]="Keeps "..T.money(held).." saved for "..T.career:itemName(copy.reserve[1].item) end
-    out[#out+1]="Then pays "..T.money(pending-debit-held).." into your wallet"
+    local pay,cash=pending-debit-held,T.wallet()
+    local room=cash and math.max(0,20000-cash) or pay
+    out[#out+1]="Then pays "..T.money(math.min(pay,room)).." into your wallet"
+    if pay>room then out[#out+1]="Wallet cap $20,000: "..T.money(pay-room).." stays unpaid" end
     return out
 end
 function T.configure(c)
@@ -234,15 +239,21 @@ function T.buyer(id)
     site=id
 end
 -- seen: per-listing counts, so the dealer never takes more legal fish than its job still needs.
-function T.accept(e,seen)
+function T.accept(e,seen,cooler)
     if e.id:match("^legacy:") then return false end
     if site=="key_lento" then return e.legal==true end
     if site~="port_gellhorn" then return false end
     if not e.legal then return true end
     seen=seen or {}
+    -- Poached fish of this species can only be sold here, and count toward the job first.
+    if not seen[e.key] then
+        local n=0
+        for _,f in ipairs(cooler or {}) do if f.key==e.key and not f.legal then n=n+1 end end
+        seen[e.key]=n
+    end
     for _,m in ipairs(T.career:missing(careerState(),"dealer")) do
-        if m.key==e.key and (seen[e.key] or 0)<m.left then
-            seen[e.key]=(seen[e.key] or 0)+1
+        if m.key==e.key and seen[e.key]<m.left then
+            seen[e.key]=seen[e.key]+1
             return true
         end
     end
@@ -755,8 +766,13 @@ local function displayAt(p)
     if c<0 or r<0 or c>=G.dw or r>=G.dh then return nil end
     return r*G.dw+c
 end
+-- A grid cell's mini map cell, computed once: the phone pages ask for it thousands of times.
 local function displayIndex(c,r)
-    return displayAt({x=G.x0+(c+0.5)*G.step,y=G.y1-(r+0.5)*G.step})
+    local i=r*G.cols+c
+    G.disp=G.disp or {}
+    local d=G.disp[i]
+    if d==nil then d=displayAt({x=G.x0+(c+0.5)*G.step,y=G.y1-(r+0.5)*G.step}) or false; G.disp[i]=d end
+    return d or nil
 end
 local function rle(cells,n)
     local out,last,count={},nil,0
@@ -786,8 +802,16 @@ function T.mapBase()
     return G.base
 end
 -- Overlay for some species: f = spawns, h = club hotspot, p = you, t = the marker you follow.
+-- Cached per species set until the player's or the marker's mini map cell changes: every phone
+-- refresh draws one map per fish page, and building them all took tens of ms a refresh.
 function T.mapFor(keys)
     if not G.done or G.none then return nil end
+    local t=target and displayAt(points[target])
+    local me=displayAt(pos)
+    local sig=tostring(t).." "..tostring(me)
+    if G.mapSig~=sig then G.mapSig,G.maps=sig,{} end
+    local id=table.concat(keys," ")
+    if G.maps[id] then return G.maps[id] end
     local cells={}
     for _,key in ipairs(keys) do
         for _,i in ipairs(G.fish[key] or {}) do local d=displayIndex(cellOf(i)); if d then cells[d]="f" end end
@@ -795,11 +819,10 @@ function T.mapFor(keys)
             if p.key==key then local d=displayAt(p); if d then cells[d]="h" end end
         end
     end
-    local t=target and displayAt(points[target])
     if t then cells[t]="t" end
-    local me=displayAt(pos)
     if me then cells[me]="p" end
-    return G.dw.." "..G.dh.." "..rle(cells,G.dw*G.dh)
+    G.maps[id]=G.dw.." "..G.dh.." "..rle(cells,G.dw*G.dh)
+    return G.maps[id]
 end
 -- Selectable spots for one species: its club hotspot and up to `n` spawn sections spread over
 -- its range (farthest-point picks, cached per species), nearest to the player first.
@@ -818,16 +841,20 @@ function T.spots(key,n)
         end
         local cx,cy=0,0
         for _,q in ipairs(xy) do cx,cy=cx+q[1]/#xy,cy+q[2]/#xy end
+        -- Farthest-point picks: the first nearest the centre, then each farthest from all picks so
+        -- far. near[k] keeps each section's distance to its nearest pick (one pass per pick).
+        local near={}
+        for k,q in ipairs(xy) do near[k]=-((q[1]-cx)^2+(q[2]-cy)^2) end
         for _=1,math.min(8,#xy) do
             local far,fd=nil,-math.huge
-            for k,q in ipairs(xy) do
-                local d=math.huge
-                for _,c in ipairs(picks) do d=math.min(d,(q[1]-c.x)^2+(q[2]-c.y)^2) end
-                if #picks==0 then d=-((q[1]-cx)^2+(q[2]-cy)^2) end
-                if d>fd then far,fd=k,d end
-            end
+            for k=1,#xy do if near[k]>fd then far,fd=k,near[k] end end
             if not far or (#picks>0 and fd<(G.step*3)^2) then break end
-            picks[#picks+1]={x=xy[far][1],y=xy[far][2],z=0}
+            local px,py=xy[far][1],xy[far][2]
+            picks[#picks+1]={x=px,y=py,z=0}
+            for k,q in ipairs(xy) do
+                local d=(q[1]-px)^2+(q[2]-py)^2
+                if #picks==1 or d<near[k] then near[k]=d end
+            end
         end
         G.spread[key]=picks
     end
@@ -842,16 +869,25 @@ function T.spots(key,n)
     return out
 end
 -- The nearest spawn section of a species to the player, as a temporary marker point.
+-- The pick is cached per species until the player moves 50 m; the distance is always fresh.
 function T.nearest(key)
     if not G.done or G.none or not pos then return nil end
-    local best,bd
-    for _,i in ipairs(G.fish[key] or {}) do
-        local c,r=cellOf(i)
-        local x,y=G.x0+(c+0.5)*G.step,G.y1-(r+0.5)*G.step
-        local d=(x-pos.x)^2+(y-pos.y)^2
-        if not bd or d<bd then best,bd={x=x,y=y,z=0},d end
+    local qx,qy=pos.x//50,pos.y//50
+    if G.nearX~=qx or G.nearY~=qy then G.nearX,G.nearY,G.near=qx,qy,{} end
+    local hit=G.near[key]
+    if hit==nil then
+        local cols,x0,y1,s,px,py=G.cols,G.x0,G.y1,G.step,pos.x,pos.y
+        local bx,by,bd
+        for _,i in ipairs(G.fish[key] or {}) do
+            local x,y=x0+(i%cols+0.5)*s,y1-(i//cols+0.5)*s
+            local d=(x-px)^2+(y-py)^2
+            if not bd or d<bd then bx,by,bd=x,y,d end
+        end
+        hit=bx and {bx,by} or false
+        G.near[key]=hit
     end
-    return best,bd and math.sqrt(bd)
+    if not hit then return nil end
+    return {x=hit[1],y=hit[2],z=0},math.sqrt((hit[1]-pos.x)^2+(hit[2]-pos.y)^2)
 end
 -- Leonida Biting here, after the first canvas design: sunset stripe, eyebrow and big title, a
 -- two-part lure chip, one tile per fish with a fish icon, where it sells and its price, ORDER
@@ -1386,7 +1422,7 @@ function T.debug(parent)
         debugPage=vh.page("Fishing Debug")
         debugBuild()
     end
-    -- ViceHook 0.18 lists only a mod's first page under Lua mods: link it from the Club page, which
+    -- ViceHook 0.18+ lists only a mod's first page under Lua mods: link it from the Club page, which
     -- main.lua rebuilds, so the link is added again after every rebuild.
     if parent and parent.link then parent:link("Fishing Debug",debugPage) end
     -- UI01: the theme switch on the player's Club page (main.lua rebuilds it, so the label follows).
@@ -1889,7 +1925,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
             fishRows(e.r.fish,e.have)
             for _,n in ipairs(e.need) do fishMarks(button,n.key,short(n.key)) end
             route(ROUTE[track_],track_=="legal" and "Clubhouse" or "black market")
-            button("drop_"..track_,"Abandon order (bonus lost)",act{kind="career",track=track_,recipe=e.r.id,op="abandon"})
+            button("drop_"..track_,"Abandon  ·  bonus lost, wait "..clockText(Career.REFUSE[track_]),act{kind="career",track=track_,recipe=e.r.id,op="abandon"})
         elseif e.offer then
             local bonus=T.career:bonus(track_,e.offer,rank)
             card(style,key,e.offer.name,"+"..money(bonus))
@@ -1906,7 +1942,10 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
             add("# FISH NEEDED")
             fishRows(e.offer.fish)
             button("take_"..track_,"Accept order",act{kind="career",track=track_,recipe=e.offer.id,op="accept"})
-            button("skip_"..track_,"Skip for another (free)",act{kind="career",track=track_,recipe=e.offer.id,op="skip"})
+            -- One free skip per order; the next one refuses it and the track waits (career.lua).
+            local free=T.career:freeSkip(st,track_)
+            button("skip_"..track_,free and "Skip for another (free once)" or ("Refuse  ·  next offer in "..clockText(Career.REFUSE[track_])),
+                act{kind="career",track=track_,recipe=e.offer.id,op="skip"})
             for _,f in ipairs(e.offer.fish) do fishMarks(button,f.key,short(f.key)) end
         elseif e.why=="locked" then
             local done=T.career:clubDone(st)
@@ -1921,7 +1960,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
             card(style,key,track_=="legal" and "Club order" or "Black market","")
             if e.why=="cooldown" then
                 face("Next order in "..clockText(e.wait))
-                face("Fish still sell as usual meanwhile")
+                face(e.o.free==2 and "Order refused. Fish still sell meanwhile" or "Fish still sell as usual meanwhile")
                 add("Next order|"..clockText(e.wait))
                 add("The wait only counts while you play.")
             else
@@ -1975,6 +2014,8 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
         face(weight(e.oz),order and ("For "..order) or (e.legal and "Clubhouse" or "Black market"))
         fishPage(add,e.key,{catch=journalFor(e.id),oz=e.oz,legal=e.legal,order=order},st,s.level,spot)
         route(e.legal and "shop" or "dealer9",e.legal and "Clubhouse" or "black market")
+        -- Two presses: frees the slot, pays nothing and gives no tag back.
+        button("toss_"..e.id,"Throw out this fish",act{kind="discard",id=e.id})
     end
     if #s.cooler==0 then
         card("info","empty","Nothing aboard","")
@@ -2090,7 +2131,7 @@ function T.phone(view,offer,minute,add,button,change,consume,payout)
     end
 end
 -- The Catch Log tile in card format: every species landed, then the latest catches.
-function T.logbook(records)
+function T.logbook(records,level)
     if not T.career then return nil end
     local st=careerState()
     local out={}
@@ -2112,7 +2153,7 @@ function T.logbook(records)
         local r=records[key]
         add("*t"..tierOf(key).."|"..key.."|"..clean(cat.fish[key]).."|"..weight(r.biggest))
         add(":"..Info.TIER_NAMES[tierOf(key)].."|"..r.count.." landed")
-        fishPage(add,key,{record=r},st,1)
+        fishPage(add,key,{record=r},st,math.max(1,level or 1))
     end
     add("@Recent")
     local j=journalRead()
@@ -2125,7 +2166,7 @@ function T.logbook(records)
         if cat.fish[e.key] then
             add("*t"..tierOf(e.key).."|"..e.session.."-"..e.landing.."|"..clean(short(e.key)).."|"..weight(e.oz))
             add(":"..e.day.." "..e.time.."|"..clean(e.place))
-            fishPage(add,e.key,{catch=e,oz=e.oz},st,1)
+            fishPage(add,e.key,{catch=e,oz=e.oz},st,math.max(1,level or 1))
         end
     end
     return table.concat(out,"\n").."\n"

@@ -217,7 +217,7 @@ function M:rows(env, metres)
         present[e.id] = true
         local g = cat.guide[e.key]
         local label = (cat.fish[e.key] or e.key).."   "..weight(e.oz).."   "..tag(e.id, s.session)
-        if g and ((cat.trip and cat.trip.accept(e, buyer)) or (not cat.trip and e.legal)) then
+        if g and ((cat.trip and cat.trip.accept(e, buyer, s.cooler)) or (not cat.trip and e.legal)) then
             local price = cat.trip and cat.trip.price(e.key,e.oz,e.legal) or g.price
             local on = self.selected[e.id] == true
             if on then total, count = total+price, count+1 end
@@ -506,7 +506,9 @@ function M:remember(token, base, new, receipt, tick)
         items={}}
     p.lines=offerLines(self,self.offer,true)
     if (receipt.payout or 0) > 0 then p.lines[#p.lines+1] = "Cash owed   $"..receipt.payout.."   wallet payment not yet confirmed" end
-    p.lines[#p.lines+1]=CREDIT.."   $"..new.pending
+    -- A trip sale's commit also adds order bonuses and pays saved purchases, so this figure would
+    -- be wrong. The counter header shows the committed balance.
+    if not (self.cat.trip and receipt.kind=="sell") then p.lines[#p.lines+1]=CREDIT.."   $"..new.pending end
     for i, id in ipairs(receipt.items) do p.items[i] = id end
     for i, r in ipairs(base.receipts) do p.receipts[i] = rtext(r) end
     for i, s in ipairs(base.past) do p.past[i] = s end
