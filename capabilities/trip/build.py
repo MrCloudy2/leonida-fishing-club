@@ -42,6 +42,15 @@ coords["areas"]="{"+",".join(entries)+"}"
 main = club/"main.lua"
 main.write_text("(function(...)\n"+(here/"trip.lua").read_text()+"\nend)({"+
                 ",".join(k+"="+v for k,v in coords.items())+"})\n"+main.read_text())
+shutil.copy2(here/"career.lua", club/"career.lua")   # LOOP2 orders, ranks, tags and permits
+shutil.copy2(here/"fishinfo.lua", club/"fishinfo.lua")   # phone species pages: tiers, notes, shapes
+sys.path.insert(0, str(here))
+import assets
+assets.write_sounds(club)   # sale, order and black market sounds (vh.audio, ViceHook 0.14+)
+# Fish portraits rendered from the player's own game files. Private: never committed or shipped.
+if os.getenv("CLUB_PORTRAITS"):
+    keys = [line.split()[0] for line in (club/"species.txt").read_text().splitlines() if line.strip()]
+    print("portraits packed:", assets.pack_portraits(os.environ["CLUB_PORTRAITS"], club/"portraits", keys))
 (club/"locations.txt").write_text("locations v1\n" +
     f"site key_lento {' '.join(map(str,points['shop']))} enable radius=4 vertical=2 name=Isla_clubhouse\n"+
     f"site port_gellhorn {' '.join(map(str,points['dealer9']))} enable radius=4 vertical=3 name=Dealer_9\n")

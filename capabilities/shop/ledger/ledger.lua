@@ -326,7 +326,9 @@ clubStep = function(base, cat, old, new, session)
     elseif claim == base.claim then
         ok = w1 == w0 and dp >= 0 and dp <= L.MAX_REWARD*dt
     elseif k0 == "idle" and k1 == "claim" then
-        ok = dt == 0 and dp == 0 and w1 == w0+1 and s1 == w1 and a1 == base.pending and a1 > 0
+        -- The LOOP2 trip may pay part of the balance (wallet cap, proceeds saved for a purchase).
+        local part = cat.trip and base.owner == "loop1" and a1 and a1 < base.pending
+        ok = dt == 0 and dp == 0 and w1 == w0+1 and s1 == w1 and (a1 == base.pending or part) and a1 > 0
     elseif k0 == "claim" and k1 == "idle" then
         ok = dt == 0 and w1 == w0 and (dp == 0 or dp == -a0)
     elseif k0 == "claim" and claim == "review "..base.claim then
@@ -347,12 +349,68 @@ local function apply(base, cat, op, club)
     if base.claim ~= "idle" then return nil, "wallet claim pending" end
     -- Only the separately packaged practice catalogue supports simulated retention.
     if cat.trip and base.owner=="loop1" then
+        local T=cat.trip
+        local career=T.career
         if op.kind=="practice" then
             if type(op.legal)~="boolean" then return nil,"class missing" end
-            local n,id=shop.keep(base,cat,op.catch,op.ctx)
+            local st,b=nil,base
+            if career then
+                -- LOOP2: permits gate legal keeps, rank gates the dealer, a protected legal keep
+                -- spends one tag in this same commit. Off-book retention skips the permit check.
+                st=career:parse(club)
+                local ok,why=career:keep(st,op.catch and op.catch.key,op.legal,T.ctx(base,st))
+                if not ok then return nil,why end
+                if not op.legal then
+                    b=copyState(base,cat)
+                    b.level=#shop.licences
+                    b.expiry=math.max(b.expiry,(type(op.ctx)=="table" and math.tointeger(op.ctx.minute) or 0)+1)
+                end
+            end
+            local n,id=shop.keep(b,cat,op.catch,op.ctx)
             if not n then return nil,id end
+            n.level,n.expiry=base.level,base.expiry
             n.cooler[#n.cooler].legal=op.legal
+            if st then career:write(club,st) end
             return n,id
+        elseif op.kind=="career" and career then
+            local st=career:parse(club)
+            st.clock=math.max(st.clock,T.now())
+            local ctx=T.ctx(base,st)
+            local level=ctx.level
+            local done,debit,note=career:op(st,{kind=op.op,track=op.track,recipe=op.recipe,item=op.item},ctx,base.pending)
+            if not done then return nil,debit end
+            local n=copyState(base,cat)
+            n.pending=n.pending-debit
+            if ctx.level~=level then n.level=ctx.level end
+            if not shop.validate(n,cat) then return nil,"refused" end
+            career:write(club,st)
+            return n,note
+        elseif op.kind=="confirm" and career then
+            local n,receipt,prior=shop.confirm(base,cat,op.quote,op.ctx)
+            if not n then return nil,receipt,prior end
+            if receipt.kind=="sell" then
+                -- One sale, its order deliveries, at most one bonus per completed order and any
+                -- reserved purchase it funds: all in this revision or none of it.
+                local st=career:parse(club)
+                st.clock=math.max(st.clock,T.now())
+                local ctx=T.ctx(base,st)
+                local byId,items={},{}
+                for _,e in ipairs(base.cooler) do byId[e.id]=e end
+                -- The counter decides the buyer: the dealer takes legal fish only for its job.
+                local track=T.saleTrack and T.saleTrack() or nil
+                for _,id in ipairs(receipt.items) do
+                    local e=byId[id]
+                    items[#items+1]={id=id,key=e.key,legal=e.legal,track=track}
+                end
+                local _,bonus=career:settle(st,items,receipt.id,ctx)
+                n.pending=n.pending+bonus
+                local level=ctx.level
+                n.pending=n.pending-career:fund(st,ctx,n.pending)
+                if ctx.level~=level then n.level=ctx.level end
+                if not shop.validate(n,cat) then return nil,"refused" end
+                career:write(club,st)
+            end
+            return n,receipt
         elseif op.kind=="lead" then
             if cat.trip.owned(club) or base.pending<cat.trip.cost then return nil,"Lead unavailable" end
             local n=copyState(base,cat)
@@ -466,7 +524,8 @@ local function act(storage, cat, view, op)
 end
 
 function L.practice(storage, cat, view, op)
-    if op.kind=="practice" or op.kind=="lead" then return act(storage,cat,view,op) end
+    -- discard: the trip Cooler's Throw out. Removes one entry by id, no money changes.
+    if op.kind=="practice" or op.kind=="lead" or op.kind=="career" or op.kind=="discard" then return act(storage,cat,view,op) end
 end
 
 function L.quote(view, cat, ctx, request)

@@ -685,3 +685,112 @@ fn catalogue_opens_then_marks_only_the_selected_area() {
     assert_eq!(host.input(0, body, press(Key::Accept)),
         Event::Write { path: "Club/action.txt".into(), data: "t area_2".into() });
 }
+
+#[test]
+fn cards_parse_faces_rows_and_page_actions() {
+    let body = "@Orders\n%head $10\n*club|club|Pier Pair|+$80\n:Club order|New\n:2 Parrotfish\nDeliver to|Clubhouse\n!t1 take|Accept order\n!+t1 area_1|Mark spot\n!|Abandon|No order\n*lock|market|Black market|Locked\n:Finish 2 more club orders to unlock";
+    let tabs = view::parse(body);
+    let t = &tabs[0];
+    assert_eq!(t.rows, ["%head $10"]);
+    assert!(t.buttons.is_empty() && t.entries.is_empty());
+    assert_eq!(t.cards.len(), 2);
+    let c = &t.cards[0];
+    assert_eq!((c.style, c.key, c.title, c.badge), ("club", "club", "Pier Pair", "+$80"));
+    assert_eq!(c.face, ["Club order|New", "2 Parrotfish"]);
+    assert_eq!(c.rows, ["Deliver to|Clubhouse"]);
+    assert_eq!(c.buttons.iter().map(|b| (b.id, b.instant)).collect::<Vec<_>>(), [("t1 take", false), ("t1 area_1", true), ("", false)]);
+    assert!(t.cards[1].locked() && t.offers("t1 take") && !t.offers("t1 nothing"));
+    assert_eq!(t.focus_keys(), ["club", "market"]);
+}
+
+#[test]
+fn card_pages_open_confirm_and_send_instant_actions() {
+    let mut host = Host::new(reg("v2.txt"));
+    let body = "@Orders\n*club|club|Pier Pair|+$80\n!t1 take|Accept order\n!+t1 area_1|Mark spot\n!|Abandon|No order yet\n*lock|market|Black market|Locked\n:Finish 2 more club orders to unlock\n*gold|rank|Starter|Rank 1";
+    host.open(0, body, false, None);
+    // A opens the card page; nothing is sent.
+    assert_eq!(host.input(0, body, press(Key::Accept)), Event::Handled);
+    assert!(host.nav(0).detail && host.nav(0).action == 0);
+    // A money action needs two presses.
+    assert_eq!(host.input(0, body, press(Key::Accept)), Event::Handled);
+    assert_eq!(host.nav(0).confirm.as_deref(), Some("t1 take"));
+    assert_eq!(host.input(0, body, press(Key::Accept)), Event::Write { path: "Club/action.txt".into(), data: "t1 take".into() });
+    host.written(0, true);
+    // A marker action goes on the first press.
+    host.input(0, body, press(Key::Down));
+    assert_eq!(host.input(0, body, press(Key::Accept)), Event::Write { path: "Club/action.txt".into(), data: "t1 area_1".into() });
+    host.written(0, true);
+    // A disabled action shows its reason.
+    host.input(0, body, press(Key::Down));
+    assert_eq!(host.input(0, body, press(Key::Accept)), Event::Handled);
+    assert_eq!(host.message(0), "No order yet");
+    // Left and right page through open cards, skipping the locked one.
+    host.input(0, body, press(Key::Right));
+    assert_eq!(host.nav(0).item, 2);
+    assert!(host.nav(0).detail);
+    // B leaves the page, then a locked card never opens and says why.
+    host.input(0, body, press(Key::Back));
+    assert!(!host.nav(0).detail);
+    host.input(0, body, press(Key::Up));
+    assert_eq!(host.nav(0).item, 1);
+    assert_eq!(host.input(0, body, press(Key::Accept)), Event::Handled);
+    assert!(!host.nav(0).detail);
+    assert_eq!(host.message(0), "Finish 2 more club orders to unlock");
+    assert_eq!(host.input(0, body, press(Key::Back)), Event::Closed);
+}
+
+#[test]
+fn card_refresh_keeps_the_page_and_action_but_drops_a_confirmation() {
+    let mut host = Host::new(reg("v2.txt"));
+    let old = "@Orders\n*club|club|Pier Pair|\n!t1 take|Accept\n!t1 skip|Skip";
+    let new = "@Orders\n*info|note|News|\n*club|club|Pier Pair|\n!t2 take|Accept\n!t2 skip|Skip";
+    host.open(0, old, false, None);
+    host.input(0, old, press(Key::Accept));
+    host.input(0, old, press(Key::Down));
+    host.input(0, old, press(Key::Accept));
+    assert_eq!(host.nav(0).confirm.as_deref(), Some("t1 skip"));
+    host.refresh(0, new, old);
+    let n = host.nav(0);
+    assert!(n.detail && n.item == 1 && n.action == 1 && n.confirm.is_none());
+}
+
+#[test]
+fn card_map_opens_full_screen_and_sends_the_picked_spot() {
+    let mut host = Host::new(reg("v2.txt"));
+    let body = "@Catalogue\n*t1|fish1|Parrotfish|Common\n%fish t1 0 55583DCC6F7F4F4D\n%map 2 2 ffw2\n%spot t1 spot_a|Club hotspot|0\n%spot t1 spot_b|Spawn area|3\n%spot t1 bad|No cell|x\n!+t1 area_1|Mark hotspot\n*t2|fish2|Grunt|Common\n!+t1 area_2|Mark hotspot";
+    let tabs = view::parse(body);
+    let c = &tabs[0].cards[0];
+    assert!(c.has_map() && c.lead() == 1 && c.action_count() == 2);
+    assert_eq!(c.spots(), vec![("t1 spot_a", "Club hotspot", 0), ("t1 spot_b", "Spawn area", 3)]);
+    assert_eq!(c.action_keys(), vec!["#map".to_string(), "t1 area_1".to_string()]);
+    assert!(tabs[0].offers("t1 spot_b") && !tabs[0].offers("t1 bad"));
+    assert!(!tabs[0].cards[1].has_map() && tabs[0].cards[1].lead() == 0);
+    host.open(0, body, false, None);
+    host.input(0, body, press(Key::Accept));
+    // The first action opens the map; nothing is sent.
+    assert_eq!(host.input(0, body, press(Key::Accept)), Event::Handled);
+    assert_eq!(host.nav(0).map, Some(0));
+    // Arrows pick spots and wrap.
+    host.input(0, body, press(Key::Down));
+    assert_eq!(host.nav(0).map, Some(1));
+    host.input(0, body, press(Key::Right));
+    assert_eq!(host.nav(0).map, Some(0));
+    host.input(0, body, press(Key::Up));
+    assert_eq!(host.nav(0).map, Some(1));
+    // A sends the spot on the first press and keeps the map open.
+    assert_eq!(host.input(0, body, press(Key::Accept)), Event::Write { path: "Club/action.txt".into(), data: "t1 spot_b".into() });
+    host.written(0, true);
+    assert_eq!(host.nav(0).map, Some(1));
+    // A refresh that drops spots clamps the pick; B closes the map, then the page.
+    let fewer = body.replace("%spot t1 spot_b|Spawn area|3\n", "");
+    host.refresh(0, &fewer, body);
+    assert_eq!(host.nav(0).map, Some(0));
+    host.input(0, &fewer, press(Key::Back));
+    assert!(host.nav(0).map.is_none() && host.nav(0).detail);
+    // The card's own buttons follow the map opener.
+    host.input(0, &fewer, press(Key::Down));
+    assert_eq!(host.input(0, &fewer, press(Key::Accept)), Event::Write { path: "Club/action.txt".into(), data: "t1 area_1".into() });
+    host.written(0, true);
+    host.input(0, &fewer, press(Key::Back));
+    assert!(!host.nav(0).detail && host.nav(0).map.is_none());
+}

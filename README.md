@@ -4,31 +4,33 @@
 
 A story-mode fishing mod for **GTA VI on LarpCity and VODKA**. Land fish, fill a field guide, beat your best five-fish round and earn rewards through Club contracts. The Club and Catch Log run on the in-game phone.
 
-**EARLY ALPHA · public source · 0.3.1 internal test build · no binary release** · Xbox Series 1.0.2.1 · ViceMenu 0.13.0
+**EARLY ALPHA · public source · 0.3.1 internal test build · no binary release** · Xbox Series 1.0.2.1 · ViceMenu 0.27.1
 
 [Roadmap](ROADMAP.md) · [Task board](TASKS.md) · [Contributing](CONTRIBUTING.md) · [Branch evidence](docs/state.md) · [Mod survey](research/prior-art.md) · [Build and test](docs/development.md) · [Phone app API](phone/README.md) · [Fishing research](research/README.md)
 
-![Six screens from the offline renderer showing Overview, sorted Species, fish details, Cooler, Cup and Quests](docs/club.png)
+![Six trip phone screens from the offline renderer: Overview cards, Orders, a black-market order page, permanent passes under Licence, the Catalogue and a species page](docs/club.png)
 
-*Offline render with sample catches. The Club tracks its own records, so the game's lifetime records may differ.*
+*Offline render of the trip phone with sample data and the drawn fish silhouettes. Players who render their own fish portraits see those instead, and species pages also show the spawn map.*
 
-## Cash trips (first alpha, trial build)
+## Cash trips and career (alpha, trial build)
 
-The core loop works end to end in the `CLUB_TRIP` trial build: find a fish, fight it, store it, sell it for story cash. Tested live on VODKA 0.7.5, 18 December 2026.
+The core loop works end to end in the `CLUB_TRIP` trial build: find a fish, fight it, store or poach it, sell it for story cash and climb the career. Tested live on VODKA 0.7.5 and 0.8.1, 18–19 December 2026.
 
-<p align="center"><img src="docs/images/store-prompt.jpg" alt="Northern Red Snapper landed with the native STORE A and THROW BACK B prompt" width="49%"> <img src="docs/images/fight-readout.jpg" alt="Fight readout showing REEL, fish energy, line tension and line out" width="49%"></p>
+<p align="center"><img src="docs/images/bite-panel.jpg" alt="Biting here panel with the Small Saltwater lure chip and the fish around the lure, each with its club price or Release" width="49%"> <img src="docs/images/reel-panel.jpg" alt="Reel panel showing STOP REELING, the line tension gauge, fish stamina and line out" width="49%"></p>
 
-* **Native Store prompt.** A landed fish shows the game's own catch screen with **Store (A)** next to Throw Back (B). Store records a simulated keep in the six-slot Club cooler. Physical stow is unverified. Use only a disposable save because sales change story cash.
-* **Fight readout**, on by default in the trial. It shows **REEL** or **STOP REELING**, a fight counter, a countdown to the next fight, line tension with the 50 % shake mark, fish energy and line out. Afterwards it reports LANDED, LINE SNAPPED or FISH GOT AWAY. Fish fight in windows: about 5 s of struggle roughly every 12 s, each one weaker than the last. Reel in the calm and ease off during a struggle.
-* **Real story cash.** Selling at the shop or the dealer pays the takings straight into your wallet through the game's own transaction. Each species has a listed price of 6× the field guide value, plus $2 per pound and a 25 % bonus above the challenge weight. The black-market dealer pays 25 % more. The first live sale paid $776.
-* **Catalogue with fishing areas.** Every species lists its cash price and a purple map area to fish in. Navigation uses the native map.
-* **Phone Overview** shows cash on you, cooler fill, last catch, fishing XP and your gear. *Navigate* can spawn a fast boat (Dinghy or Speeder) into the water ahead of you. *Large lure test* requests a Large Saltwater lure, but the game discarded the early grant.
-* **What bites here.** While the lure is out, a panel lists the fish the game just spawned for your lure, the other fish swimming nearby that another lure would bring, and every species the game's spawn map allows at your spot.
-* **Shop and black market** sit at temporary pins until real vendors are placed.
+* **Biting here.** While the lure is out, a panel in the upper right, clear of the game's control prompts, shows the lure on your rod, the fish that spawned around it and what else that lure can catch here. Each fish shows its club price, Poach or Release.
+* **Reel panel.** Once hooked, the panel shows a big cue (Reel in, Stop reeling, Ease off), a tension gauge with the snap zone, fish stamina and the line out with the fish closing on the rod. Afterwards it reports Landed, Line snapped or Fish got away.
+* **Native Store and Poach prompt.** A landed fish shows the game's own catch screen. **Store** keeps it for the Club, **Poach** keeps it for the black market (endangered fish, or fish you have no licence or tag for), and B throws it back.
+* **Phone career.** Overview, Orders, Cooler, Licence and Catalogue are cards that open into their own pages. Repeatable club and dealer orders pay bonuses on top of the sale. Ranks come from the number of species you have landed. Permanent passes and harvest tags are paid for from sales. The black market opens after two club orders and pays well for endangered fish without any quest.
+* **One-press navigation.** Every Go to, Track, Mark hotspot and map-spot button sets the game's waypoint, so the GPS route appears at once.
+* **Real story cash.** Selling to the Clubhouse or Dealer 9 pays straight into your wallet through the game's own transaction. A payment never repeats and never creates debt.
+* **Fishing Debug** is a separate opt-in page under ViceMenu → Lua mods → Leonida Fishing Club, with the quick boat, loaners and markers. The phone has no test controls.
 
-A Monte Carlo model (`capabilities/trip/balance.py`) puts a six-fish trip at about $400 for small fish and $2,000–2,800 for large ones, or roughly $0.5–5k per hour.
+Early trips earn a few thousand dollars an hour. Ranks, permits and poaching push that past $20k an hour, and prices will be tuned later so a long grind reaches millions. Rules, prices and the before-and-after economy are in the [trip guide](capabilities/trip/README.md).
 
-**Known issues.** On Wine the overlay draws over other windows placed on top of the game (ViceHook overlay design). Big fish still play their own hold-and-throw animation after Store. The Large Saltwater lure cannot be granted early. The game accepts the give and drops it, and the shop padlock is a story-progress check (Cal's fishing challenges). See research/fish/README.md. VODKA 0.7.x can crash mid-play with a GPU "device removed" error (VODKA issues #1050/#4086/#3923). Fixes are open upstream but not merged. The line snaps when tension reaches 100 %. Live tests confirmed it, and the readout counts down to that point.
+<p align="center"><img src="docs/images/store-prompt.jpg" alt="Northern Red Snapper landed with the native STORE A and THROW BACK B prompt" width="49%"></p>
+
+**Known issues.** On Wine the overlay draws over other windows placed on top of the game (ViceHook overlay design). Big fish still play their own hold-and-throw animation after Store. The Large Saltwater lure cannot be granted early. The game accepts the give and drops it, and the shop padlock is a story-progress check (Cal's fishing challenges). See research/fish/README.md. On NVIDIA with Proton, VODKA 0.7.x can lose the GPU mid-play ("device removed"). VODKA 0.8.1 includes the upstream fix (PR #2424), so use 0.8.1 or newer. The first launch after a shader rebuild can stop at the title screen; relaunching works. The lure is read from the rod using offsets found by static research and falls back to the fish around the cast. The line snaps when tension reaches 100 %.
 
 ## Your first trip
 
@@ -73,9 +75,9 @@ Use up and down to select an upgrade or discard the first fish without payment. 
 
 1. Close the game. Back up the entire test save and mods directory. Use a separate story-mode profile. The Club currently shares progress across characters and save slots in one installation.
 2. Use Xbox Series 1.0.2.1 (timestamp 1794606036). Build the [test package](docs/development.md) or use a trusted Club build. This repository contains source only.
-3. Copy the package's mods directory over the test profile's mods directory. This replaces ViceHook.dll with the Club build and installs the official ViceMenu.asi 0.13.0. Keep the existing ViceMenu.ini. Check every loaded mods folder for duplicate hooks, including renamed copies. Use only one. Verify its hash after other installs. The [official installer](https://github.com/0x000NULL/vicehook/releases/tag/v0.13.0) can replace custom builds. Disable the previous CatchMonitor, manual traces and other phone renderers. Preserve the Club state files when updating.
+3. Copy the package's mods directory over the test profile's mods directory. This replaces ViceHook.dll with the Club build and installs the official ViceMenu.asi 0.27.1. Keep the existing ViceMenu.ini. Check every loaded mods folder for duplicate hooks, including renamed copies. Use only one. Verify its hash after other installs. The [official installer](https://github.com/0x000NULL/vicehook/releases/tag/v0.18.0) can replace custom builds. Disable the previous CatchMonitor, manual traces and other phone renderers. Preserve the Club state files when updating.
 4. Enable native mods and set `CLUB_PHONE=1` in the launcher environment. On Linux use the port's supported Proton launcher. Allow the pipeline cache to warm up.
-5. Check `mods/ViceHook.log` for “ViceHook 0.13.0 (dev 253970c Club)”, “Club ready” and “automatic landings ready”. Check `logs/club-phone.log` for “local phone apps started”. If troubleshooting, leave CLUB_PHONE unset to run the detector and ViceMenu without the phone renderer.
+5. Check `mods/ViceHook.log` for “ViceHook 0.27.1 (dev 3f0355f Club)”, “Club ready” and “automatic landings ready”. Check `logs/club-phone.log` for “local phone apps started”. If troubleshooting, leave CLUB_PHONE unset to run the detector and ViceMenu without the phone renderer.
 
 **Experimental wallet claims** request the full pending amount for the current character. Only test on a backed-up save in free roam with enough room under $20,000. Confirm the before/after balance and save the game. An uncertain payment locks further claims for review. Keep club.txt, receipt.txt and ViceHook.log together. The game and Club save independently, so rolling back a save can lose a payment or change a deadline.
 
@@ -104,4 +106,4 @@ Original core code is available under [MIT](LICENSE). The [phone component](phon
 
 ## Credits
 
-The Club uses [ViceHook and ViceMenu](https://github.com/0x000NULL/vicehook/tree/v0.13.0), [MinHook](https://github.com/TsudaKageyu/minhook/tree/v1.3.3), the [Larp phone renderer](https://github.com/aaddrruuss/larp-phone-mod) and its ReVIctory base. The modified phone component is GPL-3.0-only. The build includes its modified sources and notices. Story credit logic draws on [Kerosene](https://github.com/ACDevkit/Kerosene/blob/main/src/wallet.cpp) under [MIT](Kerosene-LICENSE). Model keys use the [ped catalogue](https://github.com/DurtyFree/gta-vi-data-dumps/blob/main/peds.json). See [guide sources and caveats](docs/integration.md#guide-quality). No original game files, saves or runtime caches are distributed.
+The Club uses [ViceHook and ViceMenu](https://github.com/0x000NULL/vicehook/tree/v0.27.1), [MinHook](https://github.com/TsudaKageyu/minhook/tree/v1.3.3), the [Larp phone renderer](https://github.com/aaddrruuss/larp-phone-mod) and its ReVIctory base. The modified phone component is GPL-3.0-only. The build includes its modified sources and notices. Story credit logic draws on [Kerosene](https://github.com/ACDevkit/Kerosene/blob/main/src/wallet.cpp) under [MIT](Kerosene-LICENSE). Model keys use the [ped catalogue](https://github.com/DurtyFree/gta-vi-data-dumps/blob/main/peds.json). See [guide sources and caveats](docs/integration.md#guide-quality). No original game files, saves or runtime caches are distributed.

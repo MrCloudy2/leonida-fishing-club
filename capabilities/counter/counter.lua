@@ -212,11 +212,12 @@ function M:rows(env, metres)
     if cat.trip then rows={} end
     local present, total, count, legal = {}, 0, 0, 0
     local firstFish = #rows+1
+    local buyer = {}   -- trip: how many of each legal fish the dealer's job still takes
     for _, e in ipairs(s.cooler) do
         present[e.id] = true
         local g = cat.guide[e.key]
         local label = (cat.fish[e.key] or e.key).."   "..weight(e.oz).."   "..tag(e.id, s.session)
-        if g and ((cat.trip and cat.trip.accept(e)) or (not cat.trip and e.legal)) then
+        if g and ((cat.trip and cat.trip.accept(e, buyer, s.cooler)) or (not cat.trip and e.legal)) then
             local price = cat.trip and cat.trip.price(e.key,e.oz,e.legal) or g.price
             local on = self.selected[e.id] == true
             if on then total, count = total+price, count+1 end
@@ -226,7 +227,7 @@ function M:rows(env, metres)
                 detail=weight(e.oz).."   "..tag(e.id, s.session), price="$"..price, verb=on and "Unmark" or "Mark"}
         else
             rows[#rows+1] = {id="fish:"..e.id, fish=e.id, label="[Illicit] "..label, enabled=false,
-                reason="Not bought here", tab="sell", name=cat.fish[e.key] or e.key,
+                reason=cat.trip and cat.trip.why and cat.trip.why(e) or "Not bought here", tab="sell", name=cat.fish[e.key] or e.key,
                 detail=weight(e.oz).."   "..tag(e.id, s.session)..(cat.trip and " / Wrong buyer" or "   illicit"), illicit=true}
         end
     end
@@ -493,7 +494,9 @@ function M:remember(token, base, new, receipt, tick)
         items={}}
     p.lines=offerLines(self,self.offer,true)
     if (receipt.payout or 0) > 0 then p.lines[#p.lines+1] = "Cash owed   $"..receipt.payout.."   wallet payment not yet confirmed" end
-    p.lines[#p.lines+1]=CREDIT.."   $"..new.pending
+    -- A trip sale's commit also adds order bonuses and pays saved purchases, so this figure would
+    -- be wrong. The counter header shows the committed balance.
+    if not (self.cat.trip and receipt.kind=="sell") then p.lines[#p.lines+1]=CREDIT.."   $"..new.pending end
     for i, id in ipairs(receipt.items) do p.items[i] = id end
     for i, r in ipairs(base.receipts) do p.receipts[i] = rtext(r) end
     for i, s in ipairs(base.past) do p.past[i] = s end
@@ -621,6 +624,14 @@ offerLines = function(self, q, paid)
         if not paid then
             local cash = (q.payout or 0) > 0
             lines[#lines+1] = "Sell "..#q.items.." fish for $"..(cash and q.payout.." cash" or q.credit)
+            -- LOOP2 trip: order progress, completion bonus and saved purchases, before confirming.
+            local trip = self.cat.trip
+            if trip and trip.saleLines and self.env then
+                local ok, extra = pcall(trip.saleLines, q, self.env.state)
+                if ok and type(extra) == "table" then
+                    for _, l in ipairs(extra) do lines[#lines+1] = l end
+                end
+            end
         end
         for _, it in ipairs(q.items) do
             lines[#lines+1] = "  "..(self.cat.fish[it.key] or it.key).."   "..weight(it.oz).."   $"..it.price
@@ -636,6 +647,7 @@ end
 
 -- A plain view model: title, info lines, focusable rows, focus id, notice and hint.
 function M:render(env, why, rows, info, metres)
+    self.env = env
     local v = {screen=self.screen, title="Club tackle counter", info=info or {}, rows=rows or {},
         focus=self.focus}
     if self.screen == "closed" then
